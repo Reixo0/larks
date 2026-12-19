@@ -178,11 +178,8 @@ class _SuggestionStrip extends StatelessWidget {
               child: Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6 * dp),
-                  child: Text(
+                  child: _SuggestionText(
                     slots[index] ?? '',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
                     style: ShellText.cardTitle.copyWith(
                       color: scheme.onSurface,
                       fontSize: 17.0 * dp,
@@ -199,6 +196,79 @@ class _SuggestionStrip extends StatelessWidget {
         ],
         _HideButton(dp: dp, onTap: onDismiss),
       ],
+    );
+  }
+}
+
+/// A suggestion as Gboard draws one that is too long for its slot
+/// (measured on Android 2026-12-19, evox-capture-20261219 40-43): first
+/// squeezed sideways, never smaller, down to [_minSqueeze] of its width;
+/// past that, still squeezed that much, it loses letters from the middle
+/// ("internaci…lización"), so both ends of the word stay readable.
+class _SuggestionText extends StatelessWidget {
+  const _SuggestionText(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  static const double _minSqueeze = 0.7;
+
+  double _width(String value, TextDirection direction) {
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: style),
+      textDirection: direction,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxWidth;
+        var shown = text;
+        var width = _width(shown, direction);
+        if (room.isFinite && width > room / _minSqueeze) {
+          // Keep as many letters as fit at the full squeeze, half from
+          // each end (the extra one at the start, as Gboard does).
+          final letters = text.characters.toList();
+          var keep = letters.length - 1;
+          while (keep > 2) {
+            final head = (keep + 1) ~/ 2;
+            final tail = keep - head;
+            shown =
+                '${letters.take(head).join()}\u2026'
+                '${letters.skip(letters.length - tail).join()}';
+            width = _width(shown, direction);
+            if (width <= room / _minSqueeze) break;
+            keep--;
+          }
+        }
+        final squeeze = !room.isFinite || width <= room
+            ? 1.0
+            : math.max(_minSqueeze, room / width);
+        final line = Text(
+          shown,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.clip,
+          style: style,
+        );
+        if (squeeze == 1.0) return line;
+        return SizedBox(
+          width: room,
+          child: ClipRect(
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              child: Transform.scale(scaleX: squeeze, scaleY: 1, child: line),
+            ),
+          ),
+        );
+      },
     );
   }
 }

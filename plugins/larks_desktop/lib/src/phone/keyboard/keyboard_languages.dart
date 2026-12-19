@@ -91,7 +91,12 @@ class KeyboardLanguage {
     final accents = <String, List<String>>{};
     await for (final line in text) {
       if (first) {
-        if (!line.startsWith('larks-keyboard-language\t')) return null;
+        // Packs made before the rename to Larks (2026-12-14) start with
+        // the old name: the published ones and those already downloaded.
+        if (!line.startsWith('larks-keyboard-language\t') &&
+            !line.startsWith('denial-keyboard-language\t')) {
+          return null;
+        }
         first = false;
         continue;
       }

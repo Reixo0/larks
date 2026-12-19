@@ -39,6 +39,9 @@ use crate::lexicon::{LoadError, decode};
 
 /// The first line of every pack, then its format version.
 pub const MAGIC: &str = "larks-keyboard-language";
+/// The first line of packs made before the rename to Larks (2026-12-14),
+/// still the published ones and those already downloaded: same format.
+pub const OLD_MAGIC: &str = "denial-keyboard-language";
 pub const FORMAT: u32 = 1;
 /// A pack's file name ends in this.
 pub const SUFFIX: &str = ".dkl";
@@ -163,7 +166,7 @@ impl Pack {
             let number = index + 1;
             if number == 1 {
                 let mut fields = line.split('\t');
-                if fields.next() != Some(MAGIC) {
+                if !matches!(fields.next(), Some(MAGIC | OLD_MAGIC)) {
                     return Err(bad(number, "not a keyboard language pack"));
                 }
                 let format: u32 = fields
