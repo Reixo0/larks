@@ -9868,6 +9868,60 @@ abstract class AppLocalizations {
   /// **'Location in use'**
   String get privacyLocationInUse;
 
+  /// Title of the dialog the shade's privacy chip opens, as on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone, camera and location'**
+  String get privacyDialogTitle;
+
+  /// Under the privacy dialog's title, as on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent app use'**
+  String get privacyDialogSubtitle;
+
+  /// Privacy dialog row: the camera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get privacyCamera;
+
+  /// Privacy dialog row: the microphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone'**
+  String get privacyMicrophone;
+
+  /// Privacy dialog row: the location.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get privacyLocation;
+
+  /// Privacy dialog row: which apps use the sensor now.
+  ///
+  /// In en, this message translates to:
+  /// **'In use by {apps}'**
+  String privacyInUseBy(String apps);
+
+  /// Privacy dialog row: the sensor is in use by an app that didn't say its name.
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get privacyInUse;
+
+  /// Privacy dialog card, expanded: stops the app using the sensor, as on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Close this app'**
+  String get privacyCloseApp;
+
+  /// Privacy dialog card, expanded: opens the privacy settings with each app's switches, as on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage access'**
+  String get privacyManageAccess;
+
   /// Notification settings on a long press: the choice that lets this kind of notification alert, as on Android.
   ///
   /// In en, this message translates to:

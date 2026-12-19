@@ -5295,6 +5295,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyLocationInUse => '位置信息正在使用';
 
   @override
+  String get privacyDialogTitle => '麦克风、摄像头和位置信息';
+
+  @override
+  String get privacyDialogSubtitle => '近期应用使用情况';
+
+  @override
+  String get privacyCamera => '摄像头';
+
+  @override
+  String get privacyMicrophone => '麦克风';
+
+  @override
+  String get privacyLocation => '位置信息';
+
+  @override
+  String privacyInUseBy(String apps) {
+    return '正被$apps使用';
+  }
+
+  @override
+  String get privacyInUse => '正在使用';
+
+  @override
+  String get privacyCloseApp => '关闭此应用';
+
+  @override
+  String get privacyManageAccess => '管理访问权限';
+
+  @override
   String get notificationGutsDefault => '默认';
 
   @override

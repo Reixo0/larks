@@ -5553,6 +5553,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyLocationInUse => 'Location in use';
 
   @override
+  String get privacyDialogTitle => 'Microphone, camera and location';
+
+  @override
+  String get privacyDialogSubtitle => 'Recent app use';
+
+  @override
+  String get privacyCamera => 'Camera';
+
+  @override
+  String get privacyMicrophone => 'Microphone';
+
+  @override
+  String get privacyLocation => 'Location';
+
+  @override
+  String privacyInUseBy(String apps) {
+    return 'In use by $apps';
+  }
+
+  @override
+  String get privacyInUse => 'In use';
+
+  @override
+  String get privacyCloseApp => 'Close this app';
+
+  @override
+  String get privacyManageAccess => 'Manage access';
+
+  @override
   String get notificationGutsDefault => 'Default';
 
   @override

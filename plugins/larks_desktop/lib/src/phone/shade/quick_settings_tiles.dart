@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'avd_icon.dart';
 import 'slider_haptics.dart';
 
 import 'dart:math' as math;
@@ -66,6 +67,7 @@ class QuickTile extends StatefulWidget {
     this.onSettings,
     this.onLongDetails,
     this.iconSvg,
+    this.avd,
     this.iconTurns = 0,
   });
 
@@ -74,6 +76,10 @@ class QuickTile extends StatefulWidget {
   /// A vector icon (white on clear, tinted like [icon]) drawn instead of
   /// [icon], for tiles whose AOSP icon has no font glyph.
   final String? iconSvg;
+
+  /// Android's animated icon for the tile's state (a key of qsTileAvds),
+  /// drawn instead of [iconSvg]: a change of state plays the new one.
+  final String? avd;
 
   /// The icon's rotation in turns (the compass needle).
   final double iconTurns;
@@ -371,7 +377,10 @@ class _QuickTileState extends State<QuickTile>
   Widget _icon(Color color) {
     final svg = widget.iconSvg;
     final size = widget.wide ? largeTileIconSize : smallTileIconSize;
-    final Widget icon = svg == null
+    final avd = widget.avd;
+    final Widget icon = avd != null
+        ? AvdIcon(name: avd, size: size, color: color)
+        : svg == null
         ? Icon(widget.icon, size: size, color: color)
         : SvgPicture.string(
             svg,
@@ -426,11 +435,7 @@ class _QuickTileState extends State<QuickTile>
     final squish = QsTileSquish.of(context);
     final Widget squishedWell = squish == null
         ? well
-        : _SquishedWell(
-            radius: wellRadius,
-            squish: squish,
-            child: well,
-          );
+        : _SquishedWell(radius: wellRadius, squish: squish, child: well);
     final labels = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1345,10 +1350,11 @@ class PixelPagedTileGrid extends StatelessWidget {
     int columns = PixelQs.columns,
     int maxRows = rowsPerPage,
   }) => gridHeight(
-    pagesOf(tiles, columns: columns, maxRows: maxRows).fold(
-      0,
-      (rows, page) => math.max(rows, rowsOf(page, columns: columns)),
-    ),
+    pagesOf(
+      tiles,
+      columns: columns,
+      maxRows: maxRows,
+    ).fold(0, (rows, page) => math.max(rows, rowsOf(page, columns: columns))),
   );
 
   @override

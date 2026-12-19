@@ -951,7 +951,8 @@ class RenderShadeStack extends RenderBox
           y = centre - h / 2;
           alpha = _keyframed(e, _hiddenAlpha);
           clip = _ShadeClip.none;
-          hittable = false;
+          // Only the privacy chip in it takes touches (its dialog).
+          hittable = alpha > 0.5;
         case ShadePart.carrier:
           x = width - w;
           final centre = lerpDouble(
@@ -1111,7 +1112,8 @@ class RenderShadeStack extends RenderBox
           x = width - w;
           y = _splitHeaderCentre - h / 2;
           alpha = 1;
-          hittable = false;
+          // Only the privacy chip in it takes touches (its dialog).
+          hittable = p >= 0.5;
         case ShadePart.carrier:
           x = width - _width(ShadePart.icons) - w - 10;
           y = _splitHeaderCentre - h / 2;

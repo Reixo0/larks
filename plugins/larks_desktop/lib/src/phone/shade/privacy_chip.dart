@@ -1,4 +1,6 @@
 import 'dart:async' show Timer;
+import 'dart:io' as io show pid;
+import 'dart:io' show Directory, File, Link, Process;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -12,7 +14,10 @@ import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
 import '../../core/motion/android_motion.dart';
+import '../theme/phone_scheme.dart';
+import 'quick_settings_dialogs.dart';
 import 'shade_expansion.dart';
+import 'shade_launch.dart' show openPhoneSettingsFromShade;
 
 // Android's privacy indicator: OngoingPrivacyChip in the status bar (a
 // system event that shrinks to the privacy dot), the dot itself
@@ -145,27 +150,36 @@ class HeaderPrivacyChip extends ConsumerWidget {
       ),
     );
     return Semantics(
+      button: true,
       label: _description(context, ref.watch(privacyUsageProvider)),
-      child: Container(
-        height: 32 * s,
-        padding: EdgeInsetsDirectional.only(start: 4 * s, end: 5 * s),
-        decoration: BoxDecoration(
-          color: _headerPill,
-          borderRadius: BorderRadius.circular(16 * s),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (media.isNotEmpty) item(media, _green, _onGreen),
-            if (media.isNotEmpty && location) SizedBox(width: 2 * s),
-            if (location) item(const [PrivacyKind.location], _blue, _onBlue),
-            SizedBox(width: 2 * s),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 16 * s,
-              color: const Color(0xFFE0E6EE),
-            ),
-          ],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          showPrivacyDialog(ref, box.localToGlobal(Offset.zero) & box.size);
+        },
+        child: Container(
+          height: 32 * s,
+          padding: EdgeInsetsDirectional.only(start: 4 * s, end: 5 * s),
+          decoration: BoxDecoration(
+            color: _headerPill,
+            borderRadius: BorderRadius.circular(16 * s),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (media.isNotEmpty) item(media, _green, _onGreen),
+              if (media.isNotEmpty && location) SizedBox(width: 2 * s),
+              if (location) item(const [PrivacyKind.location], _blue, _onBlue),
+              SizedBox(width: 2 * s),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16 * s,
+                color: const Color(0xFFE0E6EE),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -473,5 +487,376 @@ class PrivacyDot extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Android's privacy dialog (PrivacyDialogV2), from the shade header's chip:
+/// "Microphone, camera and location", "Recent app use", a card per sensor in
+/// use with the apps using it, and Done. Measured on EvolutionX: 80 dp cards
+/// 8 dp apart with a 32 dp icon circle in the sensor's light colour, 16 and
+/// 14 sp text. Larks keeps no access history, so there is no "recently used"
+/// row and no "See recent access".
+void showPrivacyDialog(WidgetRef ref, Rect origin) {
+  showQuickSettingsDialog(
+    ref,
+    keyName: 'privacy-dialog',
+    debugLabel: 'Privacy',
+    origin: origin,
+    builder: (close) => _PrivacyDialogContent(
+      onDone: close.call,
+      onManage: () {
+        openPhoneSettingsFromShade(ref, 'privacy');
+        close.now();
+      },
+    ),
+  );
+}
+
+class _PrivacyDialogContent extends ConsumerWidget {
+  const _PrivacyDialogContent({required this.onDone, required this.onManage});
+
+  final VoidCallback onDone;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = phoneSchemeOf(context);
+    final l10n = context.l10n;
+    final usage = ref.watch(privacyUsageProvider);
+    final rows = <(PrivacyKind, String, List<String>)>[
+      if (usage.camera)
+        (PrivacyKind.camera, l10n.privacyCamera, usage.cameraApps),
+      if (usage.microphone)
+        (PrivacyKind.microphone, l10n.privacyMicrophone, usage.microphoneApps),
+      if (usage.location)
+        (PrivacyKind.location, l10n.privacyLocation, usage.locationApps),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          child: Column(
+            children: [
+              Text(
+                l10n.privacyDialogTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 24,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.privacyDialogSubtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final row in rows)
+                  _PrivacyCard(
+                    key: ValueKey(row.$1),
+                    kind: row.$1,
+                    title: row.$2,
+                    apps: row.$3,
+                    onManage: onManage,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onDone,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: scheme.outline),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    l10n.quickSettingsDone,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One sensor's card in the privacy dialog (privacy_dialog_item_v2): the
+/// header, which expands the card, and under it a full-width bordered
+/// "Close this app" per app it can close and "Manage access". 80 dp header,
+/// 28 dp corners and 8 dp between cards, as measured on EvolutionX.
+class _PrivacyCard extends StatefulWidget {
+  const _PrivacyCard({
+    super.key,
+    required this.kind,
+    required this.title,
+    required this.apps,
+    required this.onManage,
+  });
+
+  final PrivacyKind kind;
+  final String title;
+  final List<String> apps;
+  final VoidCallback onManage;
+
+  @override
+  State<_PrivacyCard> createState() => _PrivacyCardState();
+}
+
+class _PrivacyCardState extends State<_PrivacyCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = phoneSchemeOf(context);
+    final l10n = context.l10n;
+    final apps = widget.apps;
+    Widget button(String label, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.all(color: scheme.outline),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: scheme.primaryFixed,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final closable = _expanded
+        ? [
+            for (final app in apps)
+              if (PrivacyAppCloser.canClose(app)) app,
+          ]
+        : const <String>[];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: SizedBox(
+                height: 80,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: scheme.primaryFixed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: _icon(
+                          widget.kind,
+                          16,
+                          scheme.onPrimaryFixedVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              apps.isEmpty
+                                  ? l10n.privacyInUse
+                                  : l10n.privacyInUseBy(apps.join(', ')),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Container(
+                        width: 24,
+                        height: 24,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _expanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 20,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final app in closable)
+                    button(
+                      closable.length > 1
+                          ? '${l10n.privacyCloseApp} ($app)'
+                          : l10n.privacyCloseApp,
+                      () => PrivacyAppCloser.close(app),
+                    ),
+                  button(l10n.privacyManageAccess, widget.onManage),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Closes an app the privacy watcher names, as Android's "Close this app"
+/// force-stops it: SIGTERM to this user's processes running that program.
+/// Only Linux apps: Android apps run in LarksDroid's container under other
+/// ids (and its own service is left alone), and Larks' own processes and
+/// the sound and camera services never count.
+abstract final class PrivacyAppCloser {
+  static const Set<String> _never = {
+    'larksd',
+    'larks-shell',
+    'pipewire',
+    'pipewire-pulse',
+    'wireplumber',
+    'braun',
+    'braun-loopback',
+    'systemd',
+  };
+
+  static List<int> _pids(String app) {
+    if (_never.contains(app) || app.contains('/')) return const [];
+    final me = io.pid;
+    final out = <int>[];
+    final Directory proc;
+    try {
+      proc = Directory('/proc');
+    } on Object {
+      return const [];
+    }
+    final uid = _uid();
+    if (uid == null) return const [];
+    for (final entry in proc.listSync(followLinks: false)) {
+      final pid = int.tryParse(
+        entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => ''),
+      );
+      if (pid == null || pid == me) continue;
+      try {
+        final status = File('/proc/$pid/status').readAsLinesSync();
+        final line = status.firstWhere((l) => l.startsWith('Uid:'));
+        if (line.split(RegExp(r'\s+'))[1] != '$uid') continue;
+        final exe = Link('/proc/$pid/exe').targetSync();
+        if (exe.split('/').last.replaceAll(' (deleted)', '') != app) continue;
+        final cgroup = File('/proc/$pid/cgroup').readAsStringSync();
+        if (cgroup.contains('larksdroid')) continue;
+        out.add(pid);
+      } on Object {
+        continue;
+      }
+    }
+    return out;
+  }
+
+  static int? _uid() {
+    try {
+      final line = File('/proc/self/status')
+          .readAsLinesSync()
+          .firstWhere((l) => l.startsWith('Uid:'));
+      return int.tryParse(line.split(RegExp(r'\s+'))[1]);
+    } on Object {
+      return null;
+    }
+  }
+
+  static bool canClose(String app) => _pids(app).isNotEmpty;
+
+  static void close(String app) {
+    for (final pid in _pids(app)) {
+      Process.killPid(pid);
+    }
   }
 }

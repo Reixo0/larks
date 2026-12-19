@@ -860,6 +860,14 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                   : bluetooth.devices.any((d) => d.connected)
                   ? QsTileIcons.bluetoothConnected
                   : QsTileIcons.bluetoothOn,
+              // BluetoothTile's icons.
+              avd: bluetooth.powerChanging
+                  ? 'qs_bluetooth_icon_search'
+                  : !bluetooth.powered
+                  ? 'qs_bluetooth_icon_off'
+                  : bluetooth.devices.any((d) => d.connected)
+                  ? 'qs_bluetooth_icon_on'
+                  : 'qs_bluetooth_icon_disconnected',
               onSettings: () => _openSettingsPage('bluetooth'),
               title: l10n.commonBluetooth,
               subtitle: bluetoothStatusLabel(bluetooth, l10n),
@@ -908,6 +916,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
             return QuickTile(
               icon: Icons.airplanemode_active_rounded,
               iconSvg: QsTileIcons.airplane,
+              avd: airplane.on ? 'qs_airplane_icon_on' : 'qs_airplane_icon_off',
               onSettings: () => _openSettingsPage('mobile'),
               title: l10n.quickSettingsAirplane,
               active: airplane.on,
@@ -929,6 +938,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
         build: (wide) => QuickTile(
           icon: Icons.do_not_disturb_on_rounded,
           iconSvg: doNotDisturb ? QsTileIcons.dndOn : QsTileIcons.dndOff,
+          avd: doNotDisturb ? 'qs_dnd_icon_on' : 'qs_dnd_icon_off',
           onSettings: () => _openSettingsPage('notifications'),
           title: l10n.quickSettingsDoNotDisturb,
           active: doNotDisturb,
@@ -951,6 +961,9 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                 ? Icons.screen_lock_rotation_rounded
                 : Icons.screen_rotation_rounded,
             iconSvg: QsTileIcons.autoRotate,
+            avd: rotationLock.locked
+                ? 'qs_auto_rotate_icon_off'
+                : 'qs_auto_rotate_icon_on',
             title: l10n.quickSettingsAutoRotate,
             onSettings: () => _openSettingsPage('display'),
             active: !rotationLock.locked,
@@ -995,6 +1008,9 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                 iconSvg: flashlight.on
                     ? QsTileIcons.flashlightOn
                     : QsTileIcons.flashlightOff,
+                avd: flashlight.on
+                    ? 'qs_flashlight_icon_on'
+                    : 'qs_flashlight_icon_off',
                 title: l10n.quickSettingsFlashlight,
                 // FlashlightTile with strength control: the level while on.
                 subtitle: flashlight.on
@@ -1027,6 +1043,9 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
           iconSvg: profile == PowerProfile.powerSave
               ? QsTileIcons.batterySaverOn
               : QsTileIcons.batterySaverOff,
+          avd: profile == PowerProfile.powerSave
+              ? 'qs_battery_saver_icon_on'
+              : 'qs_battery_saver_icon_off',
           onSettings: () => _openSettingsPage('battery'),
           title: l10n.quickSettingsBatterySaver,
           active: profile == PowerProfile.powerSave,
@@ -1143,6 +1162,9 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                 iconSvg: recording.recording || recording.countingDown
                     ? QsTileIcons.screenRecordOn
                     : QsTileIcons.screenRecordOff,
+                avd: recording.recording || recording.countingDown
+                    ? 'qs_screen_record_icon_on'
+                    : 'qs_screen_record_icon_off',
                 title: recording.countingDown
                     ? 'Starting in ${recording.countdownSeconds}...'
                     : recording.recording
@@ -1251,6 +1273,9 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
               iconSvg: snapshot.hotspotActive
                   ? QsTileIcons.hotspotOn
                   : QsTileIcons.hotspotOff,
+              avd: snapshot.hotspotActive
+                  ? 'qs_hotspot_icon_on'
+                  : 'qs_hotspot_icon_off',
               onSettings: () => _openSettingsPage('hotspot'),
               title: l10n.quickSettingsHotspot,
               // AOSP HotspotTile: the connected devices while on.
@@ -1887,6 +1912,9 @@ class _PixelHeader extends ConsumerWidget {
         style: text,
       ),
     };
+    // The privacy chip opens its dialog; the rest of the header ignores
+    // touches, which go to the shade.
+    if (child is HeaderPrivacyChip) return child;
     return IgnorePointer(child: child);
   }
 }
