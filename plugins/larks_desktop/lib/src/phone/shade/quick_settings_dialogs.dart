@@ -31,8 +31,8 @@ import 'status_glyphs.dart' show SignalBars;
 import 'status_icon_art.dart' show networkType5gArt;
 
 /// Icons in the dialogs, in the shade's `415.7 dp` (`PixelShadeViewport`)
-/// units.
-const double _iconSize = phoneIconSize;
+/// units. Not yet measured against Android's dialogs.
+const double _iconSize = 22;
 
 /// Shows one of Android 17's quick-settings dialogs, grown out of the tile
 /// at [origin] (on screen). [builder] gets the dialog's close, which

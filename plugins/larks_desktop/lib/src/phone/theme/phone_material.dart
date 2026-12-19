@@ -21,6 +21,11 @@ ShellThemeData phoneShellTheme(
   required bool windowBlurs,
   required double strength,
 }) => base.copyWith(
+  // Android's system UI face (config_bodyFontFamily on EvolutionX), at
+  // Android's sizes; a font chosen in the appearance settings still wins.
+  fontFamily: base.fontFamily.isEmpty
+      ? ShellText.clockFontFamily
+      : base.fontFamily,
   colors: brightness == Brightness.light
       ? ShellColorScheme.light
       : ShellColorScheme.dark,

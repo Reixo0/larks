@@ -213,8 +213,9 @@ class _StatusBarLyricsState extends ConsumerState<StatusBarLyrics> {
                   overflow: TextOverflow.ellipsis,
                   textScaler: TextScaler.noScaling,
                   style: ShellText.base.copyWith(
-                    fontFamily: 'Google Sans',
+                    fontFamily: ShellText.clockFontFamily,
                     fontSize: 12.5 * dp,
+                    fontVariations: const [FontVariation('opsz', 12.5)],
                     fontWeight: FontWeight.w500,
                     color: widget.color,
                   ),

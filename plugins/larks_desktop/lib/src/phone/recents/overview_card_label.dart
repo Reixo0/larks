@@ -135,7 +135,7 @@ class OverviewCardLabel extends ConsumerWidget {
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
                       color: scheme.onSurface,
-                      fontSize: lerp(14, 16) * phoneTextScale,
+                      fontSize: lerp(14, 16),
                       fontWeight: FontWeight.w500,
                       height: 1.2,
                       decoration: TextDecoration.none,
@@ -213,7 +213,7 @@ class OverviewTaskMenu extends StatelessWidget {
                         textScaler: TextScaler.noScaling,
                         style: TextStyle(
                           color: scheme.onSurface,
-                          fontSize: 16 * dp * phoneTextScale,
+                          fontSize: 16 * dp,
                           fontWeight: FontWeight.w400,
                           height: 1.2,
                           decoration: TextDecoration.none,

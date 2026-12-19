@@ -882,7 +882,11 @@ class _SilentSectionHeader extends StatelessWidget {
             style: TextStyle(
               color: scheme.onSurface,
               fontSize: 14,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
+              fontVariations: const [
+                FontVariation('wght', 600),
+                FontVariation('opsz', 14),
+              ],
             ),
           ),
         ),

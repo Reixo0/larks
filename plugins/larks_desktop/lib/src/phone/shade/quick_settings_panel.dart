@@ -354,10 +354,7 @@ class PixelShadeViewport extends StatelessWidget {
                     size: size,
                     // Text keeps its apparent size in either width.
                     textScaler: TextScaler.linear(
-                      media.textScaler.scale(1) *
-                          phoneTextScale *
-                          width /
-                          androidWidth,
+                      media.textScaler.scale(1) * width / androidWidth,
                     ),
                     devicePixelRatio: media.devicePixelRatio * scale,
                     padding: _divideInsets(media.padding, scale),
@@ -1871,17 +1868,7 @@ class _PixelHeader extends ConsumerWidget {
         style: text,
       ),
     };
-    // The owner keeps the header's time, date and status text at their
-    // full size: undo the shade's text scale here.
-    final media = MediaQuery.of(context);
-    return MediaQuery(
-      data: media.copyWith(
-        textScaler: TextScaler.linear(
-          media.textScaler.scale(1) / phoneTextScale,
-        ),
-      ),
-      child: IgnorePointer(child: child),
-    );
+    return IgnorePointer(child: child);
   }
 }
 

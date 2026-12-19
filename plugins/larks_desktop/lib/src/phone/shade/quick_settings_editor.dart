@@ -937,7 +937,7 @@ class _AvailableTile extends StatelessWidget {
                                   )
                                 : Icon(
                                     spec.icon,
-                                    size: phoneIconSize,
+                                    size: 32,
                                     color: scheme.onSurface,
                                   ),
                           ),

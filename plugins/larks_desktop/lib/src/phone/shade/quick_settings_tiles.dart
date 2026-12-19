@@ -457,7 +457,7 @@ class _QuickTileState extends State<QuickTile>
               color: labelColor.withValues(alpha: classic && active ? 0.85 : 1),
               fontSize: 12,
               height: 1.33,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w400,
             ),
           ),
       ],
@@ -1231,7 +1231,8 @@ class _RoundButtonState extends State<_RoundButton> {
               opacity: enabled ? 1 : 0.38,
               child: Icon(
                 widget.icon,
-                size: phoneIconSize,
+                // FooterActions.kt: 20 dp in a 40 dp circle.
+                size: 20,
                 color: widget.iconColor,
               ),
             ),

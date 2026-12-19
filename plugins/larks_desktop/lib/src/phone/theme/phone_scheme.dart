@@ -398,15 +398,6 @@ ColorScheme phoneSchemeOf(BuildContext context) {
 ((Color, Brightness, ShellPaletteStyle, double, bool), ColorScheme)?
 _schemeCache;
 
-/// Text in the phone's system UI is set in Android's sizes, but Roboto Flex
-/// runs larger than Android's Google Sans: this brings it to the same
-/// apparent size (the owner's choice, checked against EvolutionX).
-const double phoneTextScale = 0.945;
-
-/// Icons in the phone's system UI, in dp. Android draws QS tile icons
-/// larger (28 dp, 32 dp in small tiles); the owner prefers these.
-const double phoneIconSize = 22;
-
 /// Android 17's custom "surface effect" colours, from the same palettes as
 /// [ColorScheme] (looked up on EvolutionX: `cmd overlay lookup android
 /// android:color/system_surface_effect_N_dark`). They are see-through: the

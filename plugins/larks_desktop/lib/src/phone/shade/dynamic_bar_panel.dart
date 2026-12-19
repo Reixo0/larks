@@ -55,8 +55,12 @@ TextStyle _type(
   Color color, {
   double tracking = 0,
 }) => ShellText.base.copyWith(
-  fontFamily: 'Google Sans',
+  fontFamily: ShellText.clockFontFamily,
   fontSize: size,
+  fontVariations: [
+    FontVariation('wght', weight.toDouble()),
+    FontVariation('opsz', size),
+  ],
   height: line / size,
   letterSpacing: tracking,
   fontWeight: FontWeight.values[(weight ~/ 100 - 1).clamp(0, 8)],

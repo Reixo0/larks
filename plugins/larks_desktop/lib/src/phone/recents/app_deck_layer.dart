@@ -1016,7 +1016,7 @@ class _OverviewAction extends StatelessWidget {
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   color: scheme.onSurface,
-                  fontSize: 14 * dp * phoneTextScale,
+                  fontSize: 14 * dp,
                   fontWeight: FontWeight.w600,
                   height: 1,
                   decoration: TextDecoration.none,

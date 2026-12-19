@@ -17,6 +17,7 @@ import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/state.dart'
     show audioDevicesProvider, bluetoothProvider;
 import 'package:larks_flutter_sdk/system_services.dart';
+import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/state/reference_shell_controller.dart';
@@ -740,8 +741,9 @@ class _OutputChip extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Google Sans',
+                    fontFamily: ShellText.clockFontFamily,
                     fontSize: 12,
+                    fontVariations: const [FontVariation('opsz', 12)],
                     fontWeight: FontWeight.w500,
                     color: colors.onButton,
                   ),
@@ -934,8 +936,9 @@ class _SongTextState extends State<_SongText>
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontFamily: 'Google Sans',
+            fontFamily: ShellText.clockFontFamily,
             fontSize: 16,
+            fontVariations: [FontVariation('opsz', 16)],
             height: 1.5,
             fontWeight: FontWeight.w500,
             color: Color(0xFFFFFFFF),
@@ -946,8 +949,9 @@ class _SongTextState extends State<_SongText>
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontFamily: 'Google Sans',
+            fontFamily: ShellText.clockFontFamily,
             fontSize: 14,
+            fontVariations: [FontVariation('opsz', 14)],
             height: 1.43,
             color: Color(0xFFFFFFFF),
           ),

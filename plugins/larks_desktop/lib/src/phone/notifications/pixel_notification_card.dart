@@ -61,9 +61,9 @@ abstract final class PixelNotificationMetrics {
 }
 
 /// Sets a notification in Android's own face: Google Sans Flex
-/// (config_bodyFontFamily on the owner's EvolutionX) at Android's sp sizes.
-/// The phone UI's [phoneTextScale] sizes Roboto Flex to look like Google
-/// Sans, so it is undone here. Applied once per card tree.
+/// (config_bodyFontFamily on the owner's EvolutionX) at Android's sp sizes,
+/// even when another font is chosen for the rest of the phone. Applied once
+/// per card tree.
 class _AndroidNotificationType extends StatelessWidget {
   const _AndroidNotificationType({required this.child});
 
@@ -75,18 +75,10 @@ class _AndroidNotificationType extends StatelessWidget {
         null) {
       return child;
     }
-    final media = MediaQuery.of(context);
     return _AndroidTypeScope(
-      child: MediaQuery(
-        data: media.copyWith(
-          textScaler: TextScaler.linear(
-            media.textScaler.scale(1) / phoneTextScale,
-          ),
-        ),
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(fontFamily: ShellText.clockFontFamily),
-          child: child,
-        ),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: ShellText.clockFontFamily),
+        child: child,
       ),
     );
   }
@@ -1406,10 +1398,16 @@ class _PixelActions extends StatelessWidget {
                     child: Text(
                       action.label,
                       maxLines: 1,
+                      // Android sets actions in the title's face
+                      // (title-small-emphasized: SemiBold).
                       style: TextStyle(
                         color: scheme.primary,
                         fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
+                        fontVariations: PixelNotificationMetrics.axes(
+                          14,
+                          weight: 600,
+                        ),
                       ),
                     ),
                   ),
