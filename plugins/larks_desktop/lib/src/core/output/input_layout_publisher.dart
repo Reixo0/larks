@@ -65,6 +65,10 @@ class _InputLayoutPublisherState extends ConsumerState<InputLayoutPublisher> {
           edgePanelViewportScroll: state.edgePanelViewportScroll,
           lockLayerVisible: state.lockLayerVisible,
           systemOverlay: state.systemOverlay,
+          // Edge swipes over an app that hides the bars show them for a
+          // moment; when they hide again the edges go back to the app.
+          statusBarHidden: state.statusBarHidden,
+          navigationBarHidden: state.navigationBarHidden,
         ),
       ),
     );
