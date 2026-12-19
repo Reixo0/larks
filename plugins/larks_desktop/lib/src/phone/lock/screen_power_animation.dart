@@ -163,6 +163,11 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
     // When larksd provides a frozen GPU texture for screen-off, hide the live
     // shell (Opacity 0 skips painting children) and transform only that single
     // flat Texture quad — matching Android's ElectronBeam screenshot quad.
+    // Android's ColorFade keeps its surface in the panel's natural
+    // orientation (NaturalSurfaceLayout): over a landscape app the beam still
+    // collapses along the panel's upright axes. The phone's panel is upright.
+    final viewSize = MediaQuery.sizeOf(context);
+    final turned = viewSize.width > viewSize.height;
     return ColoredBox(
       color: const Color(0xFF000000),
       child: AnimatedBuilder(
@@ -251,6 +256,12 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
               );
           }
 
+          if (turned) {
+            (scaleX, scaleY) = (scaleY, scaleX);
+            if (_mode == _PowerAnimMode.offCrt && overlay != null) {
+              overlay = RotatedBox(quarterTurns: 1, child: overlay);
+            }
+          }
           final liveVisible = contentVisible && !useFrozen;
           return Stack(
             fit: StackFit.expand,

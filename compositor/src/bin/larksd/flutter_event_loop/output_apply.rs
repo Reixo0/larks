@@ -666,6 +666,7 @@ impl Session<'_, '_> {
             .or_else(|| frontend.settings.locked_sensor_rotation());
         let requested_rotation = orientation_sensor::select_rotation(pending_sensor_rotation, held);
         if requested_rotation == output_configuration.sensor_rotation
+            || events.ambient_display.screen_off_animating()
             || scheduler.has_pending_scanout_work()
             || flutter.output_rotation_animation_active()
             || scanouts
@@ -682,9 +683,17 @@ impl Session<'_, '_> {
             .iter()
             .find(|scanout| output_topology::orientation_sensor_output(&scanout.output.name))
             .map(|scanout| scanout.output.transform);
-        let frozen = freeze_rotation_frame(
-            renderer, allocator, topology, scheduler, swapchain, flutter,
-        );
+        // A dark screen (the lock screen turned upright after the screen-off
+        // animation) turns at once: nothing is shown to animate, and the
+        // wake must not start inside a rotation.
+        let dark = scanouts.iter().any(|scanout| {
+            output_topology::orientation_sensor_output(&scanout.output.name) && !scanout.powered
+        });
+        let frozen = if dark {
+            Ok(None)
+        } else {
+            freeze_rotation_frame(renderer, allocator, topology, scheduler, swapchain, flutter)
+        };
         if let Err(error) = &frozen {
             warn!(%error, "could not freeze the frame before rotating");
         }
@@ -698,7 +707,7 @@ impl Session<'_, '_> {
             requested_rotation,
             events,
             flutter,
-            if frozen.is_some() {
+            if frozen.is_some() || dark {
                 flutter_runtime::OutputGeometryTransition::Immediate
             } else {
                 flutter_runtime::OutputGeometryTransition::AnimatedRotation

@@ -156,6 +156,15 @@ struct Refresh {
     shown: bool,
 }
 
+impl AmbientDisplay {
+    /// The screen-off animation plays: the screen keeps its rotation until
+    /// it is dark, as Android turns the lock screen upright only once the
+    /// screen is off, so the animation shows the app as it was.
+    pub(super) fn screen_off_animating(&self) -> bool {
+        self.screen_off_held.is_some()
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct AmbientDisplay {
     /// Outputs a Wayland client is turning off, such as the proximity sensor's
