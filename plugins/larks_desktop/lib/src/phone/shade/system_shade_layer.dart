@@ -1,5 +1,7 @@
 import 'dart:async' show StreamSubscription;
 
+import 'privacy_chip.dart';
+
 import 'package:larks_desktop/src/phone/shade/qs_tile_layout.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_metrics.dart';
@@ -8,6 +10,7 @@ import 'package:larks_desktop/src/phone/shade/shade_back.dart';
 import 'package:larks_flutter_sdk/state.dart' show larksBridgeProvider;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_flutter_sdk/settings.dart';
 
 import 'quick_settings_panel.dart';
 import 'shade_expansion.dart';
@@ -217,6 +220,24 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
                 ),
               ),
             ShadeStatusBar(expansion: _expansion),
+            Builder(
+              builder: (context) {
+                final dp = PixelShadeViewport.scaleFor(
+                  MediaQuery.sizeOf(context),
+                );
+                final statusBar = ref.watch(
+                  shellSettingsProvider.select((s) => s.statusBar),
+                );
+                return PrivacyDot(
+                  dp: dp,
+                  // The status row's centre (status_bar.dart's geometry).
+                  centreY:
+                      MediaQuery.paddingOf(context).top +
+                      (statusBar.paddingTop + 13.85) * dp,
+                  expansion: _expansion,
+                );
+              },
+            ),
           ],
         ),
       ),

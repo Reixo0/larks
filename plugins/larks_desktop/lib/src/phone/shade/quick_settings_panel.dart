@@ -46,6 +46,7 @@ import 'screen_record_dialog.dart';
 import 'torch_strength_dialog.dart';
 import 'quick_settings_dialogs.dart';
 import 'quick_settings_editor.dart';
+import 'privacy_chip.dart';
 import 'quick_settings_tiles.dart';
 import 'qs_tile_icons.dart';
 import 'qs_tile_layout.dart';
@@ -1870,11 +1871,16 @@ class _PixelHeader extends ConsumerWidget {
       ),
       // The cluster is drawn in Larks's units; in dp it would come out
       // larger than Android's.
-      _HeaderPart.icons => StatusCluster(
-        battery: ref.watch(batteryProvider),
-        color: scheme.onSurface,
-        scale: phoneStatusIconScale,
-      ),
+      // Android's shade header: the privacy chip takes the status icons'
+      // place while a sensor is in use.
+      _HeaderPart.icons =>
+        ref.watch(privacyKindsProvider).isNotEmpty
+            ? const HeaderPrivacyChip(scale: phoneStatusIconScale)
+            : StatusCluster(
+                battery: ref.watch(batteryProvider),
+                color: scheme.onSurface,
+                scale: phoneStatusIconScale,
+              ),
       _HeaderPart.carrier => Text(
         (ref.watch(mobileNetworkProvider).value?.operatorName ?? '')
             .toUpperCase(),

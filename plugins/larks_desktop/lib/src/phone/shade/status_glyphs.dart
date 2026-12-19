@@ -233,94 +233,6 @@ class SignalGlyph extends StatelessWidget {
   }
 }
 
-/// Marks while an app uses the camera, the microphone or the location: a
-/// green pill for the camera and microphone, the location pin in the status
-/// color. Empty while nothing is in use.
-class PrivacyUsageMarks extends ConsumerWidget {
-  const PrivacyUsageMarks({
-    super.key,
-    this.color,
-    this.scale = 1,
-    this.showMedia = true,
-    this.showLocation = true,
-  });
-
-  final Color? color;
-  final double scale;
-
-  /// The tuner's camera and microphone indicator.
-  final bool showMedia;
-
-  /// The tuner's location indicator.
-  final bool showLocation;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final usage = ref.watch(privacyUsageProvider);
-    final media = showMedia && (usage.camera || usage.microphone);
-    final location = showLocation && usage.location;
-    if (!media && !location) return const SizedBox.shrink();
-    final foreground = color ?? context.shellColors.textPrimary;
-    final l10n = context.l10n;
-    String label(String text, List<String> apps) =>
-        apps.isEmpty ? text : '$text: ${apps.join(', ')}';
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (media)
-          Semantics(
-            label: [
-              if (usage.camera)
-                label(l10n.privacyCameraInUse, usage.cameraApps),
-              if (usage.microphone)
-                label(l10n.privacyMicrophoneInUse, usage.microphoneApps),
-            ].join('. '),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: 5 * scale,
-                vertical: 2 * scale,
-              ),
-              decoration: BoxDecoration(
-                color: ShellPrivacyColors.inUse,
-                borderRadius: BorderRadius.circular(9 * scale),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (usage.camera)
-                    Icon(
-                      Icons.videocam_rounded,
-                      size: 12 * scale,
-                      color: ShellPrivacyColors.onInUse,
-                    ),
-                  if (usage.camera && usage.microphone)
-                    SizedBox(width: 2 * scale),
-                  if (usage.microphone)
-                    Icon(
-                      Icons.mic_rounded,
-                      size: 12 * scale,
-                      color: ShellPrivacyColors.onInUse,
-                    ),
-                ],
-              ),
-            ),
-          ),
-        if (media && location) SizedBox(width: 6 * scale),
-        if (location)
-          Semantics(
-            label: label(l10n.privacyLocationInUse, usage.locationApps),
-            child: Icon(
-              Icons.location_on_rounded,
-              size: 13 * scale,
-              color: foreground,
-            ),
-          ),
-        SizedBox(width: 10 * scale),
-      ],
-    );
-  }
-}
-
 /// Logical pixels per Android dp for the status cluster in the shade
 /// header, which is drawn in the shade's dp: Android's own size, as in the
 /// status bar.
@@ -403,12 +315,6 @@ class StatusCluster extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PrivacyUsageMarks(
-          color: color,
-          scale: 0.75 * s,
-          showMedia: tuner.shows(StatusIcon.cameraPrivacy),
-          showLocation: tuner.shows(StatusIcon.locationPrivacy),
-        ),
         for (final art in icons)
           SystemStatusIcon(art, color: foreground, scale: s),
         if (traffic) NetworkTrafficMonitor(color: foreground, scale: s),

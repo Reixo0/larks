@@ -37,6 +37,7 @@ import 'clock_chip.dart';
 import 'cutout_progress_ring.dart';
 import 'dynamic_bar.dart';
 import 'status_bar_lyrics.dart';
+import 'privacy_chip.dart';
 import 'status_logo.dart';
 
 /// EvolutionX's status bar settings (Settings > Evolver > Status bar).
@@ -158,19 +159,23 @@ class _StatusGeometry {
         top: top,
         height: height,
         end: (_baseEnd + settings.paddingEnd) * dp,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _StatusCluster(color: color, dp: dp),
-            // clock_right: after the battery, 4 dp either side
-            // (status_bar_clock_starting_padding, _end_padding).
-            if (position == StatusClockPosition.right && clock != null)
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: chip ? 0 : 4 * dp),
-                child: clock,
-              ),
-            ?rightLogo,
-          ],
+        child: StatusPrivacyEvent(
+          dp: dp,
+          endInset: (_baseEnd + settings.paddingEnd) * dp,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _StatusCluster(color: color, dp: dp),
+              // clock_right: after the battery, 4 dp either side
+              // (status_bar_clock_starting_padding, _end_padding).
+              if (position == StatusClockPosition.right && clock != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: chip ? 0 : 4 * dp),
+                  child: clock,
+                ),
+              ?rightLogo,
+            ],
+          ),
         ),
       ),
     ];
