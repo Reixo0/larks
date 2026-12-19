@@ -13,6 +13,11 @@ abstract final class PixelNotificationMetrics {
   /// Room the top line leaves for the expand pill.
   static const double contentEnd = 60;
   static const double rightIcon = 48;
+
+  /// The right icon's end margin, clear of the expand pill (measured on
+  /// EvolutionX: it ends 53 dp from the card's edge), and its corners.
+  static const double rightIconEnd = 53;
+  static const double rightIconRadius = 8;
   static const double pillWidth = 26;
   static const double pillHeight = 18;
   static const double actionsStart = 56;
@@ -277,7 +282,12 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         : notification.summary.isEmpty
         ? l10n.notificationGeneric
         : notification.summary;
-    final messages = notification.messages;
+    // Skip empty-text messages (such as image-only messages until the bridge
+    // forwards per-message media), which would otherwise render as blank lines.
+    final messages = <DesktopNotificationMessage>[
+      for (final message in notification.messages)
+        if (message.text.trim().isNotEmpty) message,
+    ];
     // A conversation shows its last message under the sender or its name,
     // and expanded all of them (named only when another person wrote them).
     final conversation = full && group == null && messages.isNotEmpty;
@@ -307,15 +317,24 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         group == null &&
         (notification.imageData != null || notification.imagePath.isNotEmpty);
 
+    // Android's icons (NotificationGroupingUtil, the 2025 templates): a
+    // standalone notification keeps the app icon on the left and shows its
+    // large icon on the right; a row in an open group drops the app icon and
+    // shows the large icon on the left. Conversations keep their avatar.
+    final groupChild = widget.embedded && !widget.island;
+    final rightPicture =
+        image && !conversation && !groupChild && !widget.island;
+    final leftPicture = image && !rightPicture;
+
     final age = pixelNotificationAge(context, notification);
     // The Dynamic Bar applies the app's RemoteViews outside a notification
     // row: the template's own sizes, every line in the primary text colour
     // (measured on the owner's EvolutionX: 14/16/16 sp, #e0e6ee).
     final island = widget.island;
     final info = TextStyle(
-      color: island
-          ? scheme.onSurface
-          : scheme.onSurface.withValues(alpha: 0.78),
+      // Android's notification text is all Colors.mTextColor (onSurface)
+      // unless colourised.
+      color: scheme.onSurface,
       fontSize: island ? 14 : PixelNotificationMetrics.infoSize,
       fontVariations: PixelNotificationMetrics.axes(
         island ? 14 : PixelNotificationMetrics.infoSize,
@@ -333,9 +352,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       height: 1.3,
     );
     final plain = TextStyle(
-      color: island
-          ? scheme.onSurface
-          : scheme.onSurface.withValues(alpha: 0.88),
+      color: scheme.onSurface,
       fontSize: island ? 16 : PixelNotificationMetrics.textSize,
       fontVariations: PixelNotificationMetrics.axes(
         island ? 16 : PixelNotificationMetrics.textSize,
@@ -356,6 +373,11 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           widget.onAction != null &&
           actions.isNotEmpty &&
           (expanded || widget.headsUp || notification.incomingCall);
+      // Text beside the right icon stops 16 dp before it.
+      final beside = rightPicture
+          ? PixelNotificationMetrics.rightIconEnd +
+                PixelNotificationMetrics.rightIcon
+          : 0.0;
       final titlePart = MorphPart(
         id: 'title',
         same: title,
@@ -386,6 +408,20 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                   )
                 : titlePart,
           ),
+          // Collapsed, the header text (the account, a download's time
+          // left) follows the title, both shortened to share the line.
+          if (!headed && notification.subText.isNotEmpty)
+            Flexible(
+              child: MorphPart(
+                id: 'subText',
+                child: Text(
+                  ' • ${notification.subText}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: info,
+                ),
+              ),
+            ),
           MorphPart(
             id: 'age',
             same: age,
@@ -410,7 +446,10 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       final body = <Widget>[
         if (headed) ...[
           const SizedBox(height: PixelNotificationMetrics.titleGap),
-          titlePart,
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: beside),
+            child: titlePart,
+          ),
         ],
         if (group != null)
           for (final record in group.members.take(widget.groupLines))
@@ -429,12 +468,26 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           MorphPart(
             id: 'text',
             same: text,
-            child: Text(
-              text,
-              maxLines: expanded ? 12 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: plain,
-            ),
+            // Expanded, the big text flows around the right icon
+            // (ImageFloatingTextView): its first line beside it (two
+            // without a title), the rest the full width.
+            child: expanded && beside > 0
+                ? _FloatingText(
+                    text: text,
+                    style: plain,
+                    maxLines: 12,
+                    indent: beside,
+                    indentLines: title.isEmpty ? 2 : 1,
+                  )
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(end: beside),
+                    child: Text(
+                      text,
+                      maxLines: expanded ? 12 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: plain,
+                    ),
+                  ),
           ),
         ],
         if (full && notification.hasProgress)
@@ -452,6 +505,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
             ),
           ),
       ];
+      const contentEndMargin = PixelNotificationMetrics.margin;
       final content = Padding(
         // The action list follows the text directly (AOSP
         // notification_2025_template_expanded_base.xml).
@@ -461,17 +515,18 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           bottom: (showActions || expandedConversation)
               ? 0
               : PixelNotificationMetrics.reducedMargin + 4,
-          end: PixelNotificationMetrics.margin,
+          end: contentEndMargin,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsetsDirectional.only(
-                end:
-                    PixelNotificationMetrics.contentEnd -
-                    PixelNotificationMetrics.margin,
+              padding: EdgeInsetsDirectional.only(
+                end: math.max(
+                  beside,
+                  PixelNotificationMetrics.contentEnd - contentEndMargin,
+                ),
               ),
               child: topLine,
             ),
@@ -492,8 +547,20 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 content,
                 if (expandedConversation)
                   Padding(
+                    // AOSP MessagingLinearLayout.maybeRemoveTopPadding: keep
+                    // the 16 dp top padding only when the first group shows
+                    // its sender name; when hidden because it matches the
+                    // header title, bring the messages directly under it.
                     padding: EdgeInsetsDirectional.only(
-                      top: PixelNotificationMetrics.messageGap,
+                      top:
+                          _named(
+                            messages.length > 7
+                                ? messages[messages.length - 7]
+                                : messages.first,
+                            title,
+                          )
+                          ? PixelNotificationMetrics.messageGap
+                          : 0,
                       bottom: showActions
                           ? 0
                           : PixelNotificationMetrics.reducedMargin + 4,
@@ -535,13 +602,31 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 kind: MorphKind.picture,
                 child: _PixelAppIcon(
                   notification: notification,
-                  picture: image,
+                  picture: leftPicture,
                   conversation: conversation,
                   badge: conversation,
                   smallOnAccent: island,
                 ),
               ),
             ),
+            if (rightPicture)
+              PositionedDirectional(
+                end: PixelNotificationMetrics.rightIconEnd,
+                top: PixelNotificationMetrics.reducedMargin,
+                child: MorphPart(
+                  id: 'rightIcon',
+                  kind: MorphKind.picture,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      PixelNotificationMetrics.rightIconRadius,
+                    ),
+                    child: NotificationArtwork(
+                      notification: notification,
+                      size: PixelNotificationMetrics.rightIcon,
+                    ),
+                  ),
+                ),
+              ),
             if (!widget.island)
               PositionedDirectional(
                 end: 0,
@@ -552,6 +637,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                   child: _PixelExpandPill(
                     expanded: expanded,
                     count: group?.members.length,
+                    conversation: conversation,
                     onTap: !widget.interactive
                         ? null
                         : group != null
@@ -624,10 +710,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         !_guts;
     Widget card = AnimatedContainer(
       duration: androidDuration(120),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: radius,
-      ),
+      decoration: BoxDecoration(color: background, borderRadius: radius),
       child: AnimatedSize(
         // Opening and closing move the height themselves.
         duration: _sizing ? androidDuration(360) : Duration.zero,
@@ -1184,16 +1267,30 @@ class _PixelExpandPill extends StatelessWidget {
     required this.expanded,
     required this.onTap,
     this.count,
+    this.conversation = false,
   });
 
   final bool expanded;
   final int? count;
   final VoidCallback? onTap;
 
+  /// A conversation's pill with a count is tertiary (NotificationExpandButton
+  /// highlighted colours).
+  final bool conversation;
+
   @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
     final count = this.count;
+    // NotificationExpandButton: surface_effect_3 over the card's
+    // surfaceContainerHigh, flattened opaque; its content onSurface over that.
+    final highlighted = conversation && count != null;
+    final fill = highlighted
+        ? scheme.tertiaryFixedDim
+        : Color.alphaBlend(scheme.surfaceEffect3, scheme.surfaceContainerHigh);
+    final content = highlighted
+        ? scheme.onTertiaryFixed
+        : Color.alphaBlend(scheme.onSurface, fill);
     return Semantics(
       button: onTap != null,
       expanded: expanded,
@@ -1208,13 +1305,14 @@ class _PixelExpandPill extends StatelessWidget {
               minWidth: PixelNotificationMetrics.pillWidth,
               minHeight: PixelNotificationMetrics.pillHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            padding: EdgeInsetsDirectional.only(
+              start: 5,
+              end: count != null ? 3 : 5,
+              top: 1,
+              bottom: 1,
+            ),
             decoration: BoxDecoration(
-              // Measured on EvolutionX reference lock screen/shade: dark
-              // translucent capsule over the card (~(34, 44, 51) over (76, 94, 110)).
-              color: scheme.brightness == Brightness.dark
-                  ? const Color(0xFF000000).withValues(alpha: 0.52)
-                  : scheme.onSurface.withValues(alpha: 0.10),
+              color: fill,
               borderRadius: BorderRadius.circular(
                 PixelNotificationMetrics.pillHeight / 2,
               ),
@@ -1225,9 +1323,9 @@ class _PixelExpandPill extends StatelessWidget {
               children: <Widget>[
                 if (count != null) ...[
                   Text(
-                    '$count',
+                    count > 99 ? '99+' : '$count',
                     style: TextStyle(
-                      color: scheme.onSurface,
+                      color: content,
                       fontSize: 11,
                       height: 16 / 11,
                       fontWeight: FontWeight.w600,
@@ -1235,12 +1333,9 @@ class _PixelExpandPill extends StatelessWidget {
                   ),
                   const SizedBox(width: 2),
                 ],
-                Icon(
-                  expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: scheme.onSurface,
+                CustomPaint(
+                  size: const Size.square(16),
+                  painter: _ExpandChevronPainter(color: content, up: expanded),
                 ),
               ],
             ),
@@ -1249,6 +1344,39 @@ class _PixelExpandPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Android's ic_expand_more (sharp, viewport 960), flipped for collapse.
+class _ExpandChevronPainter extends CustomPainter {
+  const _ExpandChevronPainter({required this.color, required this.up});
+
+  final Color color;
+  final bool up;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 960;
+    canvas.save();
+    if (up) {
+      canvas.translate(0, size.height);
+      canvas.scale(1, -1);
+    }
+    canvas.scale(k, k);
+    final path = Path()
+      ..moveTo(480, 616)
+      ..lineTo(240, 376)
+      ..lineTo(296, 320)
+      ..lineTo(480, 504)
+      ..lineTo(664, 320)
+      ..lineTo(720, 376)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ExpandChevronPainter old) =>
+      old.color != color || old.up != up;
 }
 
 /// A member of a folded group: its title and text on one line
@@ -1275,7 +1403,12 @@ class _PixelGroupLine extends StatelessWidget {
         : notification.summary.isEmpty
         ? l10n.notificationGeneric
         : notification.summary;
-    final messages = notification.messages;
+    // Skip empty-text messages (such as image-only messages until the bridge
+    // forwards per-message media), which would otherwise render as blank lines.
+    final messages = <DesktopNotificationMessage>[
+      for (final message in notification.messages)
+        if (message.text.trim().isNotEmpty) message,
+    ];
     final text = !full
         ? ''
         : messages.isNotEmpty
@@ -1327,7 +1460,7 @@ class _PixelGroupLine extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: scheme.onSurfaceVariant,
+                    color: scheme.onSurface,
                     fontSize: PixelNotificationMetrics.textSize,
                     fontVariations: PixelNotificationMetrics.axes(
                       PixelNotificationMetrics.textSize,
@@ -1426,33 +1559,30 @@ class _PixelProgress extends StatelessWidget {
 
   final int value;
 
-  /// The template's bar: 4 dp, its track the text colour at 26 %.
+  /// In the Dynamic Bar (the template outside a notification row).
   final bool island;
 
   @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(island ? 2 : 3),
-      child: SizedBox(
-        height: island ? 4 : 6,
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            ColoredBox(
-              color: island
-                  ? scheme.onSurface.withValues(alpha: 0.26)
-                  : scheme.surfaceContainerHighest,
-            ),
-            FractionallySizedBox(
-              alignment: AlignmentDirectional.centerStart,
-              widthFactor: (value / 100).clamp(0.0, 1.0),
-              child: ColoredBox(color: scheme.primary),
-            ),
-          ],
-        ),
+    // notification_material_progress: a 4 dp bar centred in a 15 dp row,
+    // square ends (progress_bar_corner_material 0), the track the text
+    // colour at 30 %, the bar primary.
+    final bar = SizedBox(
+      height: 4,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          ColoredBox(color: scheme.onSurface.withValues(alpha: 0.3)),
+          FractionallySizedBox(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: (value / 100).clamp(0.0, 1.0),
+            child: ColoredBox(color: scheme.primary),
+          ),
+        ],
       ),
     );
+    return island ? bar : SizedBox(height: 15, child: Center(child: bar));
   }
 }
 
@@ -1837,7 +1967,7 @@ class PixelNotificationGroupCard extends StatelessWidget {
     const big = Radius.circular(PixelNotificationMetrics.radius);
     const small = Radius.circular(PixelNotificationMetrics.innerRadius);
     final info = TextStyle(
-      color: scheme.onSurfaceVariant,
+      color: scheme.onSurface,
       fontSize: PixelNotificationMetrics.infoSize,
       fontVariations: PixelNotificationMetrics.axes(
         PixelNotificationMetrics.infoSize,
@@ -2297,3 +2427,78 @@ class _GutsRevealClipper extends CustomClipper<Path> {
 /// ([RemoteNotificationPull.key]); a stacked group goes by its key.
 Object lockPullKey(DesktopNotification notification) =>
     ('notification', notification.id);
+
+/// Text whose first [indentLines] lines stop [indent] short of the end, for
+/// the right icon beside them, and whose rest takes the full width, as
+/// Android's ImageFloatingTextView.
+class _FloatingText extends StatelessWidget {
+  const _FloatingText({
+    required this.text,
+    required this.style,
+    required this.maxLines,
+    required this.indent,
+    required this.indentLines,
+  });
+
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+  final double indent;
+  final int indentLines;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final narrow = math.max(0.0, constraints.maxWidth - indent);
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: narrow);
+      final lines = painter.computeLineMetrics();
+      if (lines.length <= indentLines) {
+        painter.dispose();
+        return Padding(
+          padding: EdgeInsetsDirectional.only(end: indent),
+          child: Text(text, style: style),
+        );
+      }
+      final last = lines[indentLines - 1];
+      final end = painter
+          .getLineBoundary(
+            painter.getPositionForOffset(
+              Offset(0, last.baseline - last.ascent / 2),
+            ),
+          )
+          .end;
+      painter.dispose();
+      var rest = text.substring(end);
+      if (rest.startsWith('\n')) {
+        rest = rest.substring(1);
+      } else {
+        rest = rest.trimLeft();
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: indent),
+            child: Text(
+              text.substring(0, end).trimRight(),
+              maxLines: indentLines,
+              style: style,
+            ),
+          ),
+          if (rest.isNotEmpty)
+            Text(
+              rest,
+              maxLines: math.max(1, maxLines - indentLines),
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+        ],
+      );
+    },
+  );
+}
