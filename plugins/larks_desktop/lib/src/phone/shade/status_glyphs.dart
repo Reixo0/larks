@@ -1,5 +1,4 @@
 import 'package:larks_flutter_sdk/controls.dart';
-import 'package:flutter/material.dart' show Icons;
 
 import 'dart:math' as math;
 
@@ -83,9 +82,8 @@ class _BatteryCapsule extends StatelessWidget {
             Positioned.fill(
               right: 3.4 * s,
               child: Center(
-                child: Icon(
-                  Icons.bolt_rounded,
-                  size: 11 * s,
+                child: ChargingBolt(
+                  height: 9 * s,
                   color: ShellMediaColors.contrastLight,
                 ),
               ),
@@ -398,6 +396,31 @@ class SystemStatusIcon extends StatelessWidget {
   );
 }
 
+/// The charging bolt: SystemUI's BatteryGlyph.Bolt, an 8 x 9 rounded bolt,
+/// drawn [height] tall.
+class ChargingBolt extends StatelessWidget {
+  const ChargingBolt({super.key, required this.height, required this.color});
+
+  final double height;
+  final Color color;
+
+  static const String _svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="9" '
+      'viewBox="0 0 8 9"><path fill="#ffffff" d="M7.672,3.375L4.302,3.375'
+      'L5.038,0.563C5.113,0.281 4.91,0 4.633,0C4.515,0 4.398,0.056 4.324,0.146'
+      'L0.09,5.051C-0.102,5.276 0.047,5.625 0.335,5.625L3.705,5.625L2.969,8.438'
+      'C2.895,8.719 3.097,9 3.374,9C3.492,9 3.609,8.944 3.684,8.854L7.917,3.949'
+      'C8.109,3.724 7.96,3.375 7.672,3.375Z"/></svg>';
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.string(
+    _svg,
+    width: height * 8 / 9,
+    height: height,
+    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  );
+}
+
 /// Four rounded bars rising left to right, the unreached ones dimmed, as
 /// Android 17 draws the mobile signal. Measured: 2.74 dp bars 2.05 dp apart,
 /// 5.1 to 12 dp tall.
@@ -407,11 +430,16 @@ class SignalBars extends StatelessWidget {
     required this.bars,
     required this.color,
     this.scale = 1,
+    this.error = false,
   });
 
   final int bars;
   final Color color;
   final double scale;
+
+  /// No service: Android's ic_mobile_N_4_bar_error, the bars with a circle
+  /// cut from the bottom right corner and an exclamation mark in it.
+  final bool error;
 
   static const double width = 4 * _bar + 3 * _gap;
   static const double height = 11.97;
@@ -421,15 +449,16 @@ class SignalBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size(width * scale, height * scale),
-    painter: _SignalBarsPainter(bars, color),
+    painter: _SignalBarsPainter(bars, color, error: error),
   );
 }
 
 class _SignalBarsPainter extends CustomPainter {
-  const _SignalBarsPainter(this.bars, this.color);
+  const _SignalBarsPainter(this.bars, this.color, {this.error = false});
 
   final int bars;
   final Color color;
+  final bool error;
 
   static const List<double> _heights = <double>[5.13, 7.52, 9.91, 11.97];
 
@@ -437,6 +466,10 @@ class _SignalBarsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final u = size.height / SignalBars.height;
     final bar = SignalBars._bar * u;
+    // Android's drawable is a 16 x 12 viewport drawn 17 x 12 dp.
+    final vx = size.width / 16;
+    final vy = size.height / 12;
+    if (error) canvas.saveLayer(Offset.zero & size, Paint());
     for (var i = 0; i < 4; i++) {
       final left = i * (SignalBars._bar + SignalBars._gap) * u;
       canvas.drawRRect(
@@ -450,11 +483,44 @@ class _SignalBarsPainter extends CustomPainter {
         Paint()..color = i < bars ? color : color.withValues(alpha: 0.45),
       );
     }
+    if (!error) return;
+    // The cut: a 5 unit circle around (15, 8.5); then the mark, a 1.5 unit
+    // stroke from y 5 to 9.5 and a dot at y 11.25.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(15 * vx, 8.5 * vy),
+        width: 10 * vx,
+        height: 10 * vy,
+      ),
+      Paint()..blendMode = BlendMode.clear,
+    );
+    canvas.restore();
+    final mark = Paint()..color = color;
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        14.249 * vx,
+        5 * vy,
+        15.749 * vx,
+        9.5 * vy,
+        Radius.circular(0.75 * vx),
+      ),
+      mark,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(15 * vx, 11.25 * vy),
+        width: 1.5 * vx,
+        height: 1.5 * vy,
+      ),
+      mark,
+    );
   }
 
   @override
   bool shouldRepaint(_SignalBarsPainter oldDelegate) =>
-      oldDelegate.bars != bars || oldDelegate.color != color;
+      oldDelegate.bars != bars ||
+      oldDelegate.color != color ||
+      oldDelegate.error != error;
 }
 
 /// The battery and its percentage in EvolutionX's battery style and
@@ -518,12 +584,10 @@ class StatusBattery extends StatelessWidget {
                 : null,
           ),
           child: status.charging
+              // EvolutionX's CircleBatteryBody: the bolt fitted inside the
+              // ring, inset twice the 2 dp stroke (5 dp tall).
               ? Center(
-                  child: Icon(
-                    Icons.bolt_rounded,
-                    size: 7.5 * s,
-                    color: foreground,
-                  ),
+                  child: ChargingBolt(height: 5 * s, color: foreground),
                 )
               : inside && capacity < 100
               ? Center(
@@ -673,8 +737,11 @@ class _UnifiedBattery extends StatelessWidget {
                           decoration: TextDecoration.none,
                         ),
                       ),
-                    if (charging)
-                      Icon(Icons.bolt_rounded, size: 10 * s, color: glyph),
+                    // Android 16's glyphs: the bolt at its 8 x 9 dp, 0.8 dp
+                    // after the level (UnifiedBattery's
+                    // INTER_GLYPH_PADDING_PX).
+                    if (capacity != null && charging) SizedBox(width: 0.8 * s),
+                    if (charging) ChargingBolt(height: 9 * s, color: glyph),
                   ],
                 ),
               ),
@@ -901,6 +968,7 @@ class MobileConnectivityMarks extends ConsumerWidget {
                           : 0,
                       color: foreground,
                       scale: s,
+                      error: !signal,
                     ),
                     if (typeArt != null)
                       Positioned(
@@ -919,12 +987,6 @@ class MobileConnectivityMarks extends ConsumerWidget {
                       ),
                   ],
                 ),
-                if (!signal)
-                  Icon(
-                    Icons.priority_high_rounded,
-                    size: 10 * s,
-                    color: foreground,
-                  ),
               ],
             ),
           ),
