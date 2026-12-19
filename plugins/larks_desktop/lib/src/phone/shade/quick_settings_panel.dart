@@ -1494,109 +1494,122 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
             if (landscape)
               ShadeStackSlot(
                 part: ShadePart.grid,
-                child: SingleChildScrollView(
-                  controller: _leftScroll,
-                  physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (!sliderAtBottom &&
-                          sliderShown != QsBrightnessSliderShown.never)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: _BrightnessSlider(
-                            onDraggingChanged:
-                                widget.expansion.setBrightnessMirror,
+                // The column still cuts what scrolls past it, but leaves room
+                // for the brightness slider's mirror backdrop, which reaches
+                // 10 dp past the slider's sides and 6 dp above and below.
+                child: ClipRect(
+                  clipper: const _InflatedClip(
+                    EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  child: SingleChildScrollView(
+                    controller: _leftScroll,
+                    physics: const ClampingScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (!sliderAtBottom &&
+                            sliderShown != QsBrightnessSliderShown.never)
+                          Padding(
+                            // Android: 14 dp from the slider to the tiles.
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: _BrightnessSlider(
+                              onDraggingChanged:
+                                  widget.expansion.setBrightnessMirror,
+                            ),
                           ),
-                        ),
-                      AnimatedBuilder(
-                        animation: widget.expansion.brightnessMirror,
-                        builder: (context, child) {
-                          final alpha =
-                              1 -
-                              widget.expansion.brightnessMirror.value.clamp(
-                                0.0,
-                                1.0,
-                              );
-                          return IgnorePointer(
-                            ignoring: alpha < 0.5,
-                            child: Opacity(opacity: alpha, child: child),
-                          );
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            RepaintBoundary(
-                              child: SizedBox(
-                                height: gridHeight,
-                                child: PixelPagedTileGrid(
-                                  tiles: tiles,
-                                  controller: _pages,
-                                  scrollable: true,
-                                  columns: columns,
-                                  maxRows: rowsPerPage,
+                        AnimatedBuilder(
+                          animation: widget.expansion.brightnessMirror,
+                          builder: (context, child) {
+                            final alpha =
+                                1 -
+                                widget.expansion.brightnessMirror.value.clamp(
+                                  0.0,
+                                  1.0,
+                                );
+                            return IgnorePointer(
+                              ignoring: alpha < 0.5,
+                              child: Opacity(opacity: alpha, child: child),
+                            );
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              RepaintBoundary(
+                                child: SizedBox(
+                                  height: gridHeight,
+                                  child: PixelPagedTileGrid(
+                                    tiles: tiles,
+                                    controller: _pages,
+                                    scrollable: true,
+                                    columns: columns,
+                                    maxRows: rowsPerPage,
+                                  ),
                                 ),
                               ),
-                            ),
-                            RepaintBoundary(
-                              child: SizedBox(
-                                height: PixelPagedTileGrid.footerHeight,
-                                child: Row(
-                                  children: <Widget>[
-                                    const Expanded(child: _DataUsageLine()),
-                                    PixelPagerDots(
-                                      controller: _pages,
-                                      count: pages.length,
-                                    ),
-                                    Expanded(
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child:
-                                            ref.watch(
-                                              shellSettingsProvider.select(
-                                                (s) => s.quickSettings.showEdit,
-                                              ),
-                                            )
-                                            ? _EditButton(
-                                                onTap: () => _unlocked(
-                                                  ref
-                                                      .read(
-                                                        qsEditingProvider
-                                                            .notifier,
-                                                      )
-                                                      .start,
+                              RepaintBoundary(
+                                child: SizedBox(
+                                  height: PixelPagedTileGrid.footerHeight,
+                                  child: Row(
+                                    children: <Widget>[
+                                      const Expanded(child: _DataUsageLine()),
+                                      PixelPagerDots(
+                                        controller: _pages,
+                                        count: pages.length,
+                                      ),
+                                      Expanded(
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerEnd,
+                                          child:
+                                              ref.watch(
+                                                shellSettingsProvider.select(
+                                                  (s) =>
+                                                      s.quickSettings.showEdit,
                                                 ),
                                               )
-                                            : const SizedBox.shrink(),
+                                              ? _EditButton(
+                                                  onTap: () => _unlocked(
+                                                    ref
+                                                        .read(
+                                                          qsEditingProvider
+                                                              .notifier,
+                                                        )
+                                                        .start,
+                                                  ),
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (mediaShown)
-                              const Padding(
-                                padding: EdgeInsets.only(
-                                  top: PixelMediaCard.gap,
+                              if (mediaShown)
+                                const Padding(
+                                  padding: EdgeInsets.only(
+                                    top: PixelMediaCard.gap,
+                                  ),
+                                  child: RepaintBoundary(
+                                    child: PixelMediaCard(),
+                                  ),
                                 ),
-                                child: RepaintBoundary(child: PixelMediaCard()),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (sliderAtBottom &&
-                          sliderShown != QsBrightnessSliderShown.never)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: _BrightnessSlider(
-                            onDraggingChanged:
-                                widget.expansion.setBrightnessMirror,
+                            ],
                           ),
                         ),
-                    ],
+                        if (sliderAtBottom &&
+                            sliderShown != QsBrightnessSliderShown.never)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: _BrightnessSlider(
+                              onDraggingChanged:
+                                  widget.expansion.setBrightnessMirror,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               )
@@ -2482,3 +2495,16 @@ final _vpnProfilesProvider = FutureProvider.autoDispose<List<VpnProfile>>((
   );
   return ref.read(networkConnectivityProvider.notifier).vpnProfiles();
 });
+
+/// Clips to the box grown by [insets].
+class _InflatedClip extends CustomClipper<Rect> {
+  const _InflatedClip(this.insets);
+
+  final EdgeInsets insets;
+
+  @override
+  Rect getClip(Size size) => insets.inflateRect(Offset.zero & size);
+
+  @override
+  bool shouldReclip(_InflatedClip oldClipper) => oldClipper.insets != insets;
+}

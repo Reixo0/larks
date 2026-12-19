@@ -452,12 +452,19 @@ class RenderShadeStack extends RenderBox
     markNeedsLayout();
   }
 
-  static const double _splitGutter = 16;
-  static const double _splitHeaderCentre = 22;
-  static const double _splitColTop = 46;
-  static const double _splitBottomMargin = 10;
+  // EvolutionX's landscape split shade (uiautomator, 2026-12-19): two
+  // halves, each with 16 dp margins, so 32 dp between the columns' content;
+  // a 48 dp header; the brightness slider at 78 dp, the first notification
+  // at 64 dp, both columns ending about 28 dp above the bottom.
+  static const double _splitGutter = 32;
+  static const double _splitHeaderCentre = 24;
+  static const double _splitColTop = 78;
+  static const double _splitStackTop = 64;
+  static const double _splitBottomMargin = 28;
+  // The stack (and its shelf) ends 32 dp above the bottom.
+  static const double _splitStackBottom = 32;
   static const double _splitListTopPad = 12;
-  double _splitListTop = _splitColTop;
+  double _splitListTop = _splitStackTop;
 
   Animation<double> _overshoot;
   Animation<double> get overshoot => _overshoot;
@@ -802,11 +809,10 @@ class RenderShadeStack extends RenderBox
       ),
       parentUsesSize: true,
     );
-    _splitListTop = _splitColTop;
-    final listAvail = math.max(
-      0.0,
-      size.height - _splitListTop - _splitBottomMargin,
-    );
+    _splitListTop = _splitStackTop;
+    // The list reaches the screen's bottom: its shelf keeps
+    // NotificationShelfGeometry.bottomMargin (32 dp) below it, as Android's.
+    final listAvail = math.max(0.0, size.height - _splitListTop);
     _child(ShadePart.list)?.layout(
       BoxConstraints(
         minWidth: colWidth,
@@ -883,10 +889,12 @@ class RenderShadeStack extends RenderBox
     _quickTilesClear = e <= 0 && edge >= _quickBottom;
     final headerAlpha = ShadeReveal.headerAlpha(p);
     final gridHeight = _height(ShadePart.grid);
-    final bottomSliderFullExtra =
-        _sliderAtBottom && hasSlider ? sliderHeight + 8 : 0.0;
-    final bottomSliderQuickExtra =
-        _sliderAtBottom && _sliderAlways && hasSlider ? sliderHeight + 8 : 0.0;
+    final bottomSliderFullExtra = _sliderAtBottom && hasSlider
+        ? sliderHeight + 8
+        : 0.0;
+    final bottomSliderQuickExtra = _sliderAtBottom && _sliderAlways && hasSlider
+        ? sliderHeight + 8
+        : 0.0;
     final fullMediaTop =
         fullGridTop +
         gridHeight +
@@ -960,7 +968,8 @@ class RenderShadeStack extends RenderBox
             alpha = 0;
             hittable = false;
           } else if (_sliderAtBottom) {
-            final fullY = fullGridTop + gridHeight + _height(ShadePart.gridFooter) + 8;
+            final fullY =
+                fullGridTop + gridHeight + _height(ShadePart.gridFooter) + 8;
             final quickY = quickGridTop + quickTilesHeight + 8;
             y = _sliderAlways
                 ? lerpDouble(quickY, fullY, e)!
@@ -1037,6 +1046,13 @@ class RenderShadeStack extends RenderBox
     }
   }
 
+  static bool _splitLeft(ShadePart? part) =>
+      part == ShadePart.slider ||
+      part == ShadePart.grid ||
+      part == ShadePart.gridFooter ||
+      part == ShadePart.media ||
+      part == ShadePart.footer;
+
   void _placeSplit() {
     final p = panel.value.clamp(0.0, 1.0);
     final width = size.width;
@@ -1050,14 +1066,19 @@ class RenderShadeStack extends RenderBox
     final hasSlider = sliderHeight > 0;
     final gridHeight = _height(ShadePart.grid);
     final gridFooterHeight = _height(ShadePart.gridFooter);
-    final leftTop = _splitColTop + slideY;
-    final topSliderOffset =
-        !_sliderAtBottom && hasSlider ? sliderHeight + 4 : 0.0;
+    // AOSP split shade: "QS don't translate, just (un)squish and overshoot"
+    // (QuickSettingsControllerImpl.getHeaderTranslation), and fade in with
+    // SplitShadeInterpolator.getQsAlpha: 39 % to 66 % of the pull.
+    final leftTop = _splitColTop + past;
+    final qsAlpha = ((p - 0.39) / 0.27).clamp(0.0, 1.0);
+    final topSliderOffset = !_sliderAtBottom && hasSlider
+        ? sliderHeight + 4
+        : 0.0;
     final gridTop = leftTop + topSliderOffset;
     final panelTop = _splitListTop + slideY;
     final panelBottom = math.max(
       panelTop,
-      size.height - _splitBottomMargin + past,
+      size.height - _splitStackBottom + past,
     );
     _edge = RRect.fromRectAndRadius(
       Rect.fromLTRB(rightX, panelTop, width, panelBottom),
@@ -1072,7 +1093,7 @@ class RenderShadeStack extends RenderBox
       final w = child.size.width;
       var x = 0.0;
       var y = 0.0;
-      var alpha = p;
+      var alpha = _splitLeft(data.part) ? qsAlpha : p;
       _ShadeClip clip = _ShadeClip.none;
       var hittable = p >= 0.5;
       switch (data.part) {
@@ -1120,7 +1141,7 @@ class RenderShadeStack extends RenderBox
           y = gridTop + gridHeight + gridFooterHeight;
         case ShadePart.footer:
           x = 0;
-          y = size.height - _splitBottomMargin - h + slideY * 0.5;
+          y = size.height - _splitBottomMargin - h + past;
           hittable = p >= 0.9;
         case ShadePart.list:
           x = rightX;
