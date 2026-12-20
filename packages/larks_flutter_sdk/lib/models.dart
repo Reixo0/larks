@@ -55,6 +55,7 @@ export 'src/models/desktop_notification.dart'
         DesktopNotificationEventKind,
         DesktopNotificationImageData,
         DesktopNotificationMessage,
+        DesktopNotificationReply,
         DesktopNotificationUrgency;
 export 'src/models/display_layout.dart'
     show DisplayLayout, DisplayOutput, SystemBarSide;

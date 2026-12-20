@@ -2,6 +2,7 @@ import 'dart:async' show Timer;
 
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
+import 'package:larks_desktop/src/core/state/reference_shell_metrics.dart';
 import 'package:larks_desktop/src/phone/state/unlock_then.dart';
 
 import 'package:flutter/material.dart' show Icons;
@@ -409,7 +410,20 @@ class _MobileNotificationHistoryState
                     clipBehavior: Clip.none,
                     slivers: [
                       SliverPadding(
-                        padding: EdgeInsets.only(top: widget.topPadding),
+                        padding: EdgeInsets.only(
+                          top: widget.topPadding,
+                          bottom: ref.watch(
+                                referenceShellProvider.select(
+                                  (s) => s.edgePanelVisible,
+                                ),
+                              )
+                              ? ReferenceShellMetrics.edgePanelHeight(
+                                      MediaQuery.sizeOf(context),
+                                    ) /
+                                    PixelShadeViewport.scaleOf(context) +
+                                24
+                              : 0,
+                        ),
                         sliver: NotificationShadeList(
                           topPadding: widget.topPadding,
                           progress: widget.progress,

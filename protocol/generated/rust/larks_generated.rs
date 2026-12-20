@@ -2063,13 +2063,14 @@ impl flatbuffers::SimpleToVerifyInSlice for DesktopNotificationUrgency {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_DESKTOP_NOTIFICATION_COMMAND_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_DESKTOP_NOTIFICATION_COMMAND_KIND: u8 = 2;
+pub const ENUM_MAX_DESKTOP_NOTIFICATION_COMMAND_KIND: u8 = 3;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_DESKTOP_NOTIFICATION_COMMAND_KIND: [DesktopNotificationCommandKind; 3] = [
+pub const ENUM_VALUES_DESKTOP_NOTIFICATION_COMMAND_KIND: [DesktopNotificationCommandKind; 4] = [
   DesktopNotificationCommandKind::Dismiss,
   DesktopNotificationCommandKind::InvokeAction,
   DesktopNotificationCommandKind::InvokeDefault,
+  DesktopNotificationCommandKind::Reply,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -2080,13 +2081,15 @@ impl DesktopNotificationCommandKind {
   pub const Dismiss: Self = Self(0);
   pub const InvokeAction: Self = Self(1);
   pub const InvokeDefault: Self = Self(2);
+  pub const Reply: Self = Self(3);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_MAX: u8 = 3;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Dismiss,
     Self::InvokeAction,
     Self::InvokeDefault,
+    Self::Reply,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -2094,6 +2097,7 @@ impl DesktopNotificationCommandKind {
       Self::Dismiss => Some("Dismiss"),
       Self::InvokeAction => Some("InvokeAction"),
       Self::InvokeDefault => Some("InvokeDefault"),
+      Self::Reply => Some("Reply"),
       _ => None,
     }
   }
@@ -10587,6 +10591,7 @@ impl<'a> DesktopNotificationAction<'a> {
   pub const VT_KEY: flatbuffers::VOffsetT = 4;
   pub const VT_LABEL: flatbuffers::VOffsetT = 6;
   pub const VT_INTENT: flatbuffers::VOffsetT = 8;
+  pub const VT_ROLE: flatbuffers::VOffsetT = 10;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -10598,6 +10603,7 @@ impl<'a> DesktopNotificationAction<'a> {
     args: &'args DesktopNotificationActionArgs<'args>
   ) -> flatbuffers::WIPOffset<DesktopNotificationAction<'bldr>> {
     let mut builder = DesktopNotificationActionBuilder::new(_fbb);
+    if let Some(x) = args.role { builder.add_role(x); }
     if let Some(x) = args.intent { builder.add_intent(x); }
     if let Some(x) = args.label { builder.add_label(x); }
     if let Some(x) = args.key { builder.add_key(x); }
@@ -10626,6 +10632,13 @@ impl<'a> DesktopNotificationAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationAction::VT_INTENT, None)}
   }
+  #[inline]
+  pub fn role(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationAction::VT_ROLE, None)}
+  }
 }
 
 impl flatbuffers::Verifiable for DesktopNotificationAction<'_> {
@@ -10638,6 +10651,7 @@ impl flatbuffers::Verifiable for DesktopNotificationAction<'_> {
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("key", Self::VT_KEY, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("label", Self::VT_LABEL, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("intent", Self::VT_INTENT, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("role", Self::VT_ROLE, false)?
      .finish();
     Ok(())
   }
@@ -10646,6 +10660,7 @@ pub struct DesktopNotificationActionArgs<'a> {
     pub key: Option<flatbuffers::WIPOffset<&'a str>>,
     pub label: Option<flatbuffers::WIPOffset<&'a str>>,
     pub intent: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub role: Option<flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for DesktopNotificationActionArgs<'a> {
   #[inline]
@@ -10654,6 +10669,7 @@ impl<'a> Default for DesktopNotificationActionArgs<'a> {
       key: None,
       label: None,
       intent: None,
+      role: None,
     }
   }
 }
@@ -10676,6 +10692,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DesktopNotificationActionBuilde
     self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationAction::VT_INTENT, intent);
   }
   #[inline]
+  pub fn add_role(&mut self, role: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationAction::VT_ROLE, role);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> DesktopNotificationActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DesktopNotificationActionBuilder {
@@ -10696,6 +10716,172 @@ impl core::fmt::Debug for DesktopNotificationAction<'_> {
       ds.field("key", &self.key());
       ds.field("label", &self.label());
       ds.field("intent", &self.intent());
+      ds.field("role", &self.role());
+      ds.finish()
+  }
+}
+pub enum DesktopNotificationReplyOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct DesktopNotificationReply<'a> {
+  pub _tab: flatbuffers::Table<'a>,
+}
+
+impl<'a> flatbuffers::Follow<'a> for DesktopNotificationReply<'a> {
+  type Inner = DesktopNotificationReply<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> DesktopNotificationReply<'a> {
+  pub const VT_ACTION: flatbuffers::VOffsetT = 4;
+  pub const VT_LABEL: flatbuffers::VOffsetT = 6;
+  pub const VT_PLACEHOLDER: flatbuffers::VOffsetT = 8;
+  pub const VT_CHOICES: flatbuffers::VOffsetT = 10;
+  pub const VT_FREE_FORM: flatbuffers::VOffsetT = 12;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+    DesktopNotificationReply { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args DesktopNotificationReplyArgs<'args>
+  ) -> flatbuffers::WIPOffset<DesktopNotificationReply<'bldr>> {
+    let mut builder = DesktopNotificationReplyBuilder::new(_fbb);
+    if let Some(x) = args.choices { builder.add_choices(x); }
+    if let Some(x) = args.placeholder { builder.add_placeholder(x); }
+    if let Some(x) = args.label { builder.add_label(x); }
+    if let Some(x) = args.action { builder.add_action(x); }
+    builder.add_free_form(args.free_form);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn action(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationReply::VT_ACTION, None)}
+  }
+  #[inline]
+  pub fn label(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationReply::VT_LABEL, None)}
+  }
+  #[inline]
+  pub fn placeholder(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationReply::VT_PLACEHOLDER, None)}
+  }
+  #[inline]
+  pub fn choices(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>(DesktopNotificationReply::VT_CHOICES, None)}
+  }
+  #[inline]
+  pub fn free_form(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(DesktopNotificationReply::VT_FREE_FORM, Some(true)).unwrap()}
+  }
+}
+
+impl flatbuffers::Verifiable for DesktopNotificationReply<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut flatbuffers::Verifier, pos: usize
+  ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+    use self::flatbuffers::Verifiable;
+    v.visit_table(pos)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("action", Self::VT_ACTION, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("label", Self::VT_LABEL, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("placeholder", Self::VT_PLACEHOLDER, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>>>("choices", Self::VT_CHOICES, false)?
+     .visit_field::<bool>("free_form", Self::VT_FREE_FORM, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct DesktopNotificationReplyArgs<'a> {
+    pub action: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub label: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub placeholder: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub choices: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub free_form: bool,
+}
+impl<'a> Default for DesktopNotificationReplyArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    DesktopNotificationReplyArgs {
+      action: None,
+      label: None,
+      placeholder: None,
+      choices: None,
+      free_form: true,
+    }
+  }
+}
+
+pub struct DesktopNotificationReplyBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DesktopNotificationReplyBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_action(&mut self, action: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationReply::VT_ACTION, action);
+  }
+  #[inline]
+  pub fn add_label(&mut self, label: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationReply::VT_LABEL, label);
+  }
+  #[inline]
+  pub fn add_placeholder(&mut self, placeholder: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationReply::VT_PLACEHOLDER, placeholder);
+  }
+  #[inline]
+  pub fn add_choices(&mut self, choices: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationReply::VT_CHOICES, choices);
+  }
+  #[inline]
+  pub fn add_free_form(&mut self, free_form: bool) {
+    self.fbb_.push_slot::<bool>(DesktopNotificationReply::VT_FREE_FORM, free_form, true);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> DesktopNotificationReplyBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    DesktopNotificationReplyBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> flatbuffers::WIPOffset<DesktopNotificationReply<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl core::fmt::Debug for DesktopNotificationReply<'_> {
+  fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    let mut ds = f.debug_struct("DesktopNotificationReply");
+      ds.field("action", &self.action());
+      ds.field("label", &self.label());
+      ds.field("placeholder", &self.placeholder());
+      ds.field("choices", &self.choices());
+      ds.field("free_form", &self.free_form());
       ds.finish()
   }
 }
@@ -11086,6 +11272,20 @@ impl<'a> DesktopNotification<'a> {
   pub const VT_COUNT_DOWN: flatbuffers::VOffsetT = 80;
   pub const VT_CALL_TYPE: flatbuffers::VOffsetT = 82;
   pub const VT_GROUP_CONVERSATION: flatbuffers::VOffsetT = 84;
+  pub const VT_LARGE_ICON: flatbuffers::VOffsetT = 86;
+  pub const VT_TEXT: flatbuffers::VOffsetT = 88;
+  pub const VT_BIG_TEXT: flatbuffers::VOffsetT = 90;
+  pub const VT_TITLE_BIG: flatbuffers::VOffsetT = 92;
+  pub const VT_SUMMARY_TEXT: flatbuffers::VOffsetT = 94;
+  pub const VT_LINES: flatbuffers::VOffsetT = 96;
+  pub const VT_PROGRESS_INDETERMINATE: flatbuffers::VOffsetT = 98;
+  pub const VT_COLOR: flatbuffers::VOffsetT = 100;
+  pub const VT_COLORIZED: flatbuffers::VOffsetT = 102;
+  pub const VT_SHOW_WHEN: flatbuffers::VOffsetT = 104;
+  pub const VT_PICTURE_PATH: flatbuffers::VOffsetT = 106;
+  pub const VT_PICTURE_COLLAPSED: flatbuffers::VOffsetT = 108;
+  pub const VT_REPLIES: flatbuffers::VOffsetT = 110;
+  pub const VT_REPLY_HISTORY: flatbuffers::VOffsetT = 112;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -11099,6 +11299,16 @@ impl<'a> DesktopNotification<'a> {
     let mut builder = DesktopNotificationBuilder::new(_fbb);
     builder.add_chronometer_ms(args.chronometer_ms);
     builder.add_time_ms(args.time_ms);
+    if let Some(x) = args.reply_history { builder.add_reply_history(x); }
+    if let Some(x) = args.replies { builder.add_replies(x); }
+    if let Some(x) = args.picture_path { builder.add_picture_path(x); }
+    builder.add_color(args.color);
+    if let Some(x) = args.lines { builder.add_lines(x); }
+    if let Some(x) = args.summary_text { builder.add_summary_text(x); }
+    if let Some(x) = args.title_big { builder.add_title_big(x); }
+    if let Some(x) = args.big_text { builder.add_big_text(x); }
+    if let Some(x) = args.text { builder.add_text(x); }
+    if let Some(x) = args.large_icon { builder.add_large_icon(x); }
     if let Some(x) = args.call_type { builder.add_call_type(x); }
     if let Some(x) = args.channel_id { builder.add_channel_id(x); }
     if let Some(x) = args.app_package { builder.add_app_package(x); }
@@ -11126,6 +11336,10 @@ impl<'a> DesktopNotification<'a> {
     if let Some(x) = args.app_name { builder.add_app_name(x); }
     if let Some(x) = args.sender { builder.add_sender(x); }
     builder.add_id(args.id);
+    builder.add_picture_collapsed(args.picture_collapsed);
+    builder.add_show_when(args.show_when);
+    builder.add_colorized(args.colorized);
+    builder.add_progress_indeterminate(args.progress_indeterminate);
     builder.add_group_conversation(args.group_conversation);
     builder.add_count_down(args.count_down);
     builder.add_clearable(args.clearable);
@@ -11429,6 +11643,104 @@ impl<'a> DesktopNotification<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(DesktopNotification::VT_GROUP_CONVERSATION, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn large_icon(&self) -> Option<DesktopNotificationImageData<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<DesktopNotificationImageData>>(DesktopNotification::VT_LARGE_ICON, None)}
+  }
+  #[inline]
+  pub fn text(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotification::VT_TEXT, None)}
+  }
+  #[inline]
+  pub fn big_text(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotification::VT_BIG_TEXT, None)}
+  }
+  #[inline]
+  pub fn title_big(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotification::VT_TITLE_BIG, None)}
+  }
+  #[inline]
+  pub fn summary_text(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotification::VT_SUMMARY_TEXT, None)}
+  }
+  #[inline]
+  pub fn lines(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>(DesktopNotification::VT_LINES, None)}
+  }
+  #[inline]
+  pub fn progress_indeterminate(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(DesktopNotification::VT_PROGRESS_INDETERMINATE, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn color(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(DesktopNotification::VT_COLOR, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn colorized(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(DesktopNotification::VT_COLORIZED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn show_when(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(DesktopNotification::VT_SHOW_WHEN, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn picture_path(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotification::VT_PICTURE_PATH, None)}
+  }
+  #[inline]
+  pub fn picture_collapsed(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(DesktopNotification::VT_PICTURE_COLLAPSED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn replies(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<DesktopNotificationReply<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<DesktopNotificationReply>>>>(DesktopNotification::VT_REPLIES, None)}
+  }
+  #[inline]
+  pub fn reply_history(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>(DesktopNotification::VT_REPLY_HISTORY, None)}
+  }
 }
 
 impl flatbuffers::Verifiable for DesktopNotification<'_> {
@@ -11479,6 +11791,20 @@ impl flatbuffers::Verifiable for DesktopNotification<'_> {
      .visit_field::<bool>("count_down", Self::VT_COUNT_DOWN, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("call_type", Self::VT_CALL_TYPE, false)?
      .visit_field::<bool>("group_conversation", Self::VT_GROUP_CONVERSATION, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<DesktopNotificationImageData>>("large_icon", Self::VT_LARGE_ICON, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("big_text", Self::VT_BIG_TEXT, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("title_big", Self::VT_TITLE_BIG, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("summary_text", Self::VT_SUMMARY_TEXT, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>>>("lines", Self::VT_LINES, false)?
+     .visit_field::<bool>("progress_indeterminate", Self::VT_PROGRESS_INDETERMINATE, false)?
+     .visit_field::<u32>("color", Self::VT_COLOR, false)?
+     .visit_field::<bool>("colorized", Self::VT_COLORIZED, false)?
+     .visit_field::<bool>("show_when", Self::VT_SHOW_WHEN, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("picture_path", Self::VT_PICTURE_PATH, false)?
+     .visit_field::<bool>("picture_collapsed", Self::VT_PICTURE_COLLAPSED, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<DesktopNotificationReply>>>>("replies", Self::VT_REPLIES, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>>>("reply_history", Self::VT_REPLY_HISTORY, false)?
      .finish();
     Ok(())
   }
@@ -11525,6 +11851,20 @@ pub struct DesktopNotificationArgs<'a> {
     pub count_down: bool,
     pub call_type: Option<flatbuffers::WIPOffset<&'a str>>,
     pub group_conversation: bool,
+    pub large_icon: Option<flatbuffers::WIPOffset<DesktopNotificationImageData<'a>>>,
+    pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub big_text: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub title_big: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub summary_text: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub lines: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub progress_indeterminate: bool,
+    pub color: u32,
+    pub colorized: bool,
+    pub show_when: bool,
+    pub picture_path: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub picture_collapsed: bool,
+    pub replies: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<DesktopNotificationReply<'a>>>>>,
+    pub reply_history: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>,
 }
 impl<'a> Default for DesktopNotificationArgs<'a> {
   #[inline]
@@ -11571,6 +11911,20 @@ impl<'a> Default for DesktopNotificationArgs<'a> {
       count_down: false,
       call_type: None,
       group_conversation: false,
+      large_icon: None,
+      text: None,
+      big_text: None,
+      title_big: None,
+      summary_text: None,
+      lines: None,
+      progress_indeterminate: false,
+      color: 0,
+      colorized: false,
+      show_when: true,
+      picture_path: None,
+      picture_collapsed: false,
+      replies: None,
+      reply_history: None,
     }
   }
 }
@@ -11745,6 +12099,62 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DesktopNotificationBuilder<'a, 
     self.fbb_.push_slot::<bool>(DesktopNotification::VT_GROUP_CONVERSATION, group_conversation, false);
   }
   #[inline]
+  pub fn add_large_icon(&mut self, large_icon: flatbuffers::WIPOffset<DesktopNotificationImageData<'b >>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<DesktopNotificationImageData>>(DesktopNotification::VT_LARGE_ICON, large_icon);
+  }
+  #[inline]
+  pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_TEXT, text);
+  }
+  #[inline]
+  pub fn add_big_text(&mut self, big_text: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_BIG_TEXT, big_text);
+  }
+  #[inline]
+  pub fn add_title_big(&mut self, title_big: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_TITLE_BIG, title_big);
+  }
+  #[inline]
+  pub fn add_summary_text(&mut self, summary_text: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_SUMMARY_TEXT, summary_text);
+  }
+  #[inline]
+  pub fn add_lines(&mut self, lines: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_LINES, lines);
+  }
+  #[inline]
+  pub fn add_progress_indeterminate(&mut self, progress_indeterminate: bool) {
+    self.fbb_.push_slot::<bool>(DesktopNotification::VT_PROGRESS_INDETERMINATE, progress_indeterminate, false);
+  }
+  #[inline]
+  pub fn add_color(&mut self, color: u32) {
+    self.fbb_.push_slot::<u32>(DesktopNotification::VT_COLOR, color, 0);
+  }
+  #[inline]
+  pub fn add_colorized(&mut self, colorized: bool) {
+    self.fbb_.push_slot::<bool>(DesktopNotification::VT_COLORIZED, colorized, false);
+  }
+  #[inline]
+  pub fn add_show_when(&mut self, show_when: bool) {
+    self.fbb_.push_slot::<bool>(DesktopNotification::VT_SHOW_WHEN, show_when, true);
+  }
+  #[inline]
+  pub fn add_picture_path(&mut self, picture_path: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_PICTURE_PATH, picture_path);
+  }
+  #[inline]
+  pub fn add_picture_collapsed(&mut self, picture_collapsed: bool) {
+    self.fbb_.push_slot::<bool>(DesktopNotification::VT_PICTURE_COLLAPSED, picture_collapsed, false);
+  }
+  #[inline]
+  pub fn add_replies(&mut self, replies: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<DesktopNotificationReply<'b >>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_REPLIES, replies);
+  }
+  #[inline]
+  pub fn add_reply_history(&mut self, reply_history: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotification::VT_REPLY_HISTORY, reply_history);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> DesktopNotificationBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DesktopNotificationBuilder {
@@ -11803,6 +12213,20 @@ impl core::fmt::Debug for DesktopNotification<'_> {
       ds.field("count_down", &self.count_down());
       ds.field("call_type", &self.call_type());
       ds.field("group_conversation", &self.group_conversation());
+      ds.field("large_icon", &self.large_icon());
+      ds.field("text", &self.text());
+      ds.field("big_text", &self.big_text());
+      ds.field("title_big", &self.title_big());
+      ds.field("summary_text", &self.summary_text());
+      ds.field("lines", &self.lines());
+      ds.field("progress_indeterminate", &self.progress_indeterminate());
+      ds.field("color", &self.color());
+      ds.field("colorized", &self.colorized());
+      ds.field("show_when", &self.show_when());
+      ds.field("picture_path", &self.picture_path());
+      ds.field("picture_collapsed", &self.picture_collapsed());
+      ds.field("replies", &self.replies());
+      ds.field("reply_history", &self.reply_history());
       ds.finish()
   }
 }
@@ -11973,6 +12397,7 @@ impl<'a> DesktopNotificationCommand<'a> {
   pub const VT_KIND: flatbuffers::VOffsetT = 4;
   pub const VT_NOTIFICATION_ID: flatbuffers::VOffsetT = 6;
   pub const VT_ACTION_KEY: flatbuffers::VOffsetT = 8;
+  pub const VT_REPLY_TEXT: flatbuffers::VOffsetT = 10;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -11984,6 +12409,7 @@ impl<'a> DesktopNotificationCommand<'a> {
     args: &'args DesktopNotificationCommandArgs<'args>
   ) -> flatbuffers::WIPOffset<DesktopNotificationCommand<'bldr>> {
     let mut builder = DesktopNotificationCommandBuilder::new(_fbb);
+    if let Some(x) = args.reply_text { builder.add_reply_text(x); }
     if let Some(x) = args.action_key { builder.add_action_key(x); }
     builder.add_notification_id(args.notification_id);
     builder.add_kind(args.kind);
@@ -12012,6 +12438,13 @@ impl<'a> DesktopNotificationCommand<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationCommand::VT_ACTION_KEY, None)}
   }
+  #[inline]
+  pub fn reply_text(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(DesktopNotificationCommand::VT_REPLY_TEXT, None)}
+  }
 }
 
 impl flatbuffers::Verifiable for DesktopNotificationCommand<'_> {
@@ -12024,6 +12457,7 @@ impl flatbuffers::Verifiable for DesktopNotificationCommand<'_> {
      .visit_field::<DesktopNotificationCommandKind>("kind", Self::VT_KIND, false)?
      .visit_field::<u32>("notification_id", Self::VT_NOTIFICATION_ID, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<&str>>("action_key", Self::VT_ACTION_KEY, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("reply_text", Self::VT_REPLY_TEXT, false)?
      .finish();
     Ok(())
   }
@@ -12032,6 +12466,7 @@ pub struct DesktopNotificationCommandArgs<'a> {
     pub kind: DesktopNotificationCommandKind,
     pub notification_id: u32,
     pub action_key: Option<flatbuffers::WIPOffset<&'a str>>,
+    pub reply_text: Option<flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for DesktopNotificationCommandArgs<'a> {
   #[inline]
@@ -12040,6 +12475,7 @@ impl<'a> Default for DesktopNotificationCommandArgs<'a> {
       kind: DesktopNotificationCommandKind::Dismiss,
       notification_id: 0,
       action_key: None,
+      reply_text: None,
     }
   }
 }
@@ -12062,6 +12498,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DesktopNotificationCommandBuild
     self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationCommand::VT_ACTION_KEY, action_key);
   }
   #[inline]
+  pub fn add_reply_text(&mut self, reply_text: flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DesktopNotificationCommand::VT_REPLY_TEXT, reply_text);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> DesktopNotificationCommandBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DesktopNotificationCommandBuilder {
@@ -12082,6 +12522,7 @@ impl core::fmt::Debug for DesktopNotificationCommand<'_> {
       ds.field("kind", &self.kind());
       ds.field("notification_id", &self.notification_id());
       ds.field("action_key", &self.action_key());
+      ds.field("reply_text", &self.reply_text());
       ds.finish()
   }
 }

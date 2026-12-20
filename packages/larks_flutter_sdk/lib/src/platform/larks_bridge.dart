@@ -642,6 +642,9 @@ class LarksBridge {
   bool invokeDefaultNotificationAction(int notificationId) =>
       _events.invokeDefaultNotificationAction(notificationId);
 
+  bool replyToNotification(int notificationId, String replyText) =>
+      _events.replyToNotification(notificationId, replyText);
+
   bool invokeXEmbedTrayAction(
     int windowId,
     SystemTrayAction action,

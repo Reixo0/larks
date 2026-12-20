@@ -1671,12 +1671,14 @@ fn encode_notification<'a>(
         let key = builder.create_string(&action.key);
         let label = builder.create_string(&action.label);
         let intent = builder.create_string(&action.intent);
+        let role = builder.create_string(&action.role);
         action_offsets.push(fb::DesktopNotificationAction::create(
             builder,
             &fb::DesktopNotificationActionArgs {
                 key: Some(key),
                 label: Some(label),
                 intent: Some(intent),
+                role: Some(role),
             },
         ));
     }
@@ -1689,6 +1691,53 @@ fn encode_notification<'a>(
         .small_icon
         .as_ref()
         .map(|img| encode_notification_image(builder, img));
+    let large_icon = notification
+        .large_icon
+        .as_ref()
+        .map(|img| encode_notification_image(builder, img));
+    let text = builder.create_string(&notification.text);
+    let big_text = builder.create_string(&notification.big_text);
+    let title_big = builder.create_string(&notification.title_big);
+    let summary_text = builder.create_string(&notification.summary_text);
+    let picture_path = builder.create_string(&notification.picture_path);
+    let line_offsets = notification
+        .lines
+        .iter()
+        .map(|line| builder.create_string(line))
+        .collect::<Vec<_>>();
+    let lines = builder.create_vector(&line_offsets);
+    let reply_history_offsets = notification
+        .reply_history
+        .iter()
+        .map(|entry| builder.create_string(entry))
+        .collect::<Vec<_>>();
+    let reply_history = builder.create_vector(&reply_history_offsets);
+    let reply_offsets = notification
+        .replies
+        .iter()
+        .map(|reply| {
+            let action = builder.create_string(&reply.action);
+            let label = builder.create_string(&reply.label);
+            let placeholder = builder.create_string(&reply.placeholder);
+            let choice_offsets = reply
+                .choices
+                .iter()
+                .map(|c| builder.create_string(c))
+                .collect::<Vec<_>>();
+            let choices = builder.create_vector(&choice_offsets);
+            fb::DesktopNotificationReply::create(
+                builder,
+                &fb::DesktopNotificationReplyArgs {
+                    action: Some(action),
+                    label: Some(label),
+                    placeholder: Some(placeholder),
+                    choices: Some(choices),
+                    free_form: reply.free_form,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    let replies = builder.create_vector(&reply_offsets);
     let sender = builder.create_string(&notification.sender);
     let app_name = builder.create_string(&notification.app_name);
     let app_icon = builder.create_string(&notification.app_icon);
@@ -1786,6 +1835,20 @@ fn encode_notification<'a>(
             time_ms: notification.time_ms,
             messages: Some(messages),
             clearable: notification.clearable,
+            large_icon,
+            text: Some(text),
+            big_text: Some(big_text),
+            title_big: Some(title_big),
+            summary_text: Some(summary_text),
+            lines: Some(lines),
+            progress_indeterminate: notification.progress_indeterminate,
+            color: notification.color,
+            colorized: notification.colorized,
+            show_when: notification.show_when,
+            picture_path: Some(picture_path),
+            picture_collapsed: notification.picture_collapsed,
+            replies: Some(replies),
+            reply_history: Some(reply_history),
         },
     )
 }

@@ -874,7 +874,8 @@ class _DesktopNotificationUrgencyReader extends fb.Reader<DesktopNotificationUrg
 enum DesktopNotificationCommandKind {
   Dismiss(0),
   InvokeAction(1),
-  InvokeDefault(2);
+  InvokeDefault(2),
+  Reply(3);
 
   final int value;
   const DesktopNotificationCommandKind(this.value);
@@ -884,6 +885,7 @@ enum DesktopNotificationCommandKind {
       case 0: return DesktopNotificationCommandKind.Dismiss;
       case 1: return DesktopNotificationCommandKind.InvokeAction;
       case 2: return DesktopNotificationCommandKind.InvokeDefault;
+      case 3: return DesktopNotificationCommandKind.Reply;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -892,7 +894,7 @@ enum DesktopNotificationCommandKind {
       value == null ? null : DesktopNotificationCommandKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 2;
+  static const int maxValue = 3;
   static const fb.Reader<DesktopNotificationCommandKind> reader = _DesktopNotificationCommandKindReader();
 }
 
@@ -5993,10 +5995,11 @@ class DesktopNotificationAction {
   String? get key => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
   String? get label => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
   String? get intent => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
+  String? get role => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
 
   @override
   String toString() {
-    return 'DesktopNotificationAction{key: ${key}, label: ${label}, intent: ${intent}}';
+    return 'DesktopNotificationAction{key: ${key}, label: ${label}, intent: ${intent}, role: ${role}}';
   }
 }
 
@@ -6014,7 +6017,7 @@ class DesktopNotificationActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(3);
+    fbBuilder.startTable(4);
   }
 
   int addKeyOffset(int? offset) {
@@ -6029,6 +6032,10 @@ class DesktopNotificationActionBuilder {
     fbBuilder.addOffset(2, offset);
     return fbBuilder.offset;
   }
+  int addRoleOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -6039,15 +6046,18 @@ class DesktopNotificationActionObjectBuilder extends fb.ObjectBuilder {
   final String? _key;
   final String? _label;
   final String? _intent;
+  final String? _role;
 
   DesktopNotificationActionObjectBuilder({
     String? key,
     String? label,
     String? intent,
+    String? role,
   })
       : _key = key,
         _label = label,
-        _intent = intent;
+        _intent = intent,
+        _role = role;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -6058,10 +6068,128 @@ class DesktopNotificationActionObjectBuilder extends fb.ObjectBuilder {
         : fbBuilder.writeString(_label!);
     final int? intentOffset = _intent == null ? null
         : fbBuilder.writeString(_intent!);
-    fbBuilder.startTable(3);
+    final int? roleOffset = _role == null ? null
+        : fbBuilder.writeString(_role!);
+    fbBuilder.startTable(4);
     fbBuilder.addOffset(0, keyOffset);
     fbBuilder.addOffset(1, labelOffset);
     fbBuilder.addOffset(2, intentOffset);
+    fbBuilder.addOffset(3, roleOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+class DesktopNotificationReply {
+  DesktopNotificationReply._(this._bc, this._bcOffset);
+  factory DesktopNotificationReply(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<DesktopNotificationReply> reader = _DesktopNotificationReplyReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  String? get action => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
+  String? get label => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  String? get placeholder => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
+  List<String>? get choices => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 10);
+  bool get freeForm => const fb.BoolReader().vTableGet(_bc, _bcOffset, 12, true);
+
+  @override
+  String toString() {
+    return 'DesktopNotificationReply{action: ${action}, label: ${label}, placeholder: ${placeholder}, choices: ${choices}, freeForm: ${freeForm}}';
+  }
+}
+
+class _DesktopNotificationReplyReader extends fb.TableReader<DesktopNotificationReply> {
+  const _DesktopNotificationReplyReader();
+
+  @override
+  DesktopNotificationReply createObject(fb.BufferContext bc, int offset) => 
+    DesktopNotificationReply._(bc, offset);
+}
+
+class DesktopNotificationReplyBuilder {
+  DesktopNotificationReplyBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(5);
+  }
+
+  int addActionOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+  int addLabelOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+  int addPlaceholderOffset(int? offset) {
+    fbBuilder.addOffset(2, offset);
+    return fbBuilder.offset;
+  }
+  int addChoicesOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
+  int addFreeForm(bool? freeForm) {
+    fbBuilder.addBool(4, freeForm);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class DesktopNotificationReplyObjectBuilder extends fb.ObjectBuilder {
+  final String? _action;
+  final String? _label;
+  final String? _placeholder;
+  final List<String>? _choices;
+  final bool? _freeForm;
+
+  DesktopNotificationReplyObjectBuilder({
+    String? action,
+    String? label,
+    String? placeholder,
+    List<String>? choices,
+    bool? freeForm,
+  })
+      : _action = action,
+        _label = label,
+        _placeholder = placeholder,
+        _choices = choices,
+        _freeForm = freeForm;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? actionOffset = _action == null ? null
+        : fbBuilder.writeString(_action!);
+    final int? labelOffset = _label == null ? null
+        : fbBuilder.writeString(_label!);
+    final int? placeholderOffset = _placeholder == null ? null
+        : fbBuilder.writeString(_placeholder!);
+    final int? choicesOffset = _choices == null ? null
+        : fbBuilder.writeList(_choices!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(5);
+    fbBuilder.addOffset(0, actionOffset);
+    fbBuilder.addOffset(1, labelOffset);
+    fbBuilder.addOffset(2, placeholderOffset);
+    fbBuilder.addOffset(3, choicesOffset);
+    fbBuilder.addBool(4, _freeForm);
     return fbBuilder.endTable();
   }
 
@@ -6347,10 +6475,24 @@ class DesktopNotification {
   bool get countDown => const fb.BoolReader().vTableGet(_bc, _bcOffset, 80, false);
   String? get callType => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 82);
   bool get groupConversation => const fb.BoolReader().vTableGet(_bc, _bcOffset, 84, false);
+  DesktopNotificationImageData? get largeIcon => DesktopNotificationImageData.reader.vTableGetNullable(_bc, _bcOffset, 86);
+  String? get text => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 88);
+  String? get bigText => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 90);
+  String? get titleBig => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 92);
+  String? get summaryText => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 94);
+  List<String>? get lines => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 96);
+  bool get progressIndeterminate => const fb.BoolReader().vTableGet(_bc, _bcOffset, 98, false);
+  int get color => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 100, 0);
+  bool get colorized => const fb.BoolReader().vTableGet(_bc, _bcOffset, 102, false);
+  bool get showWhen => const fb.BoolReader().vTableGet(_bc, _bcOffset, 104, true);
+  String? get picturePath => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 106);
+  bool get pictureCollapsed => const fb.BoolReader().vTableGet(_bc, _bcOffset, 108, false);
+  List<DesktopNotificationReply>? get replies => const fb.ListReader<DesktopNotificationReply>(DesktopNotificationReply.reader).vTableGetNullable(_bc, _bcOffset, 110);
+  List<String>? get replyHistory => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 112);
 
   @override
   String toString() {
-    return 'DesktopNotification{id: ${id}, sender: ${sender}, appName: ${appName}, appIcon: ${appIcon}, summary: ${summary}, body: ${body}, actions: ${actions}, urgency: ${urgency}, category: ${category}, desktopEntry: ${desktopEntry}, imagePath: ${imagePath}, imageData: ${imageData}, resident: ${resident}, transient: ${transient}, suppressSound: ${suppressSound}, actionIcons: ${actionIcons}, soundName: ${soundName}, soundFile: ${soundFile}, x: ${x}, y: ${y}, hasPosition: ${hasPosition}, progress: ${progress}, hasProgress: ${hasProgress}, expireTimeoutMs: ${expireTimeoutMs}, alert: ${alert}, groupKey: ${groupKey}, groupSummary: ${groupSummary}, timeMs: ${timeMs}, messages: ${messages}, clearable: ${clearable}, smallIcon: ${smallIcon}, channel: ${channel}, controls: ${controls}, number: ${number}, subText: ${subText}, appPackage: ${appPackage}, channelId: ${channelId}, chronometerMs: ${chronometerMs}, countDown: ${countDown}, callType: ${callType}, groupConversation: ${groupConversation}}';
+    return 'DesktopNotification{id: ${id}, sender: ${sender}, appName: ${appName}, appIcon: ${appIcon}, summary: ${summary}, body: ${body}, actions: ${actions}, urgency: ${urgency}, category: ${category}, desktopEntry: ${desktopEntry}, imagePath: ${imagePath}, imageData: ${imageData}, resident: ${resident}, transient: ${transient}, suppressSound: ${suppressSound}, actionIcons: ${actionIcons}, soundName: ${soundName}, soundFile: ${soundFile}, x: ${x}, y: ${y}, hasPosition: ${hasPosition}, progress: ${progress}, hasProgress: ${hasProgress}, expireTimeoutMs: ${expireTimeoutMs}, alert: ${alert}, groupKey: ${groupKey}, groupSummary: ${groupSummary}, timeMs: ${timeMs}, messages: ${messages}, clearable: ${clearable}, smallIcon: ${smallIcon}, channel: ${channel}, controls: ${controls}, number: ${number}, subText: ${subText}, appPackage: ${appPackage}, channelId: ${channelId}, chronometerMs: ${chronometerMs}, countDown: ${countDown}, callType: ${callType}, groupConversation: ${groupConversation}, largeIcon: ${largeIcon}, text: ${text}, bigText: ${bigText}, titleBig: ${titleBig}, summaryText: ${summaryText}, lines: ${lines}, progressIndeterminate: ${progressIndeterminate}, color: ${color}, colorized: ${colorized}, showWhen: ${showWhen}, picturePath: ${picturePath}, pictureCollapsed: ${pictureCollapsed}, replies: ${replies}, replyHistory: ${replyHistory}}';
   }
 }
 
@@ -6368,7 +6510,7 @@ class DesktopNotificationBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(41);
+    fbBuilder.startTable(55);
   }
 
   int addId(int? id) {
@@ -6535,6 +6677,62 @@ class DesktopNotificationBuilder {
     fbBuilder.addBool(40, groupConversation);
     return fbBuilder.offset;
   }
+  int addLargeIconOffset(int? offset) {
+    fbBuilder.addOffset(41, offset);
+    return fbBuilder.offset;
+  }
+  int addTextOffset(int? offset) {
+    fbBuilder.addOffset(42, offset);
+    return fbBuilder.offset;
+  }
+  int addBigTextOffset(int? offset) {
+    fbBuilder.addOffset(43, offset);
+    return fbBuilder.offset;
+  }
+  int addTitleBigOffset(int? offset) {
+    fbBuilder.addOffset(44, offset);
+    return fbBuilder.offset;
+  }
+  int addSummaryTextOffset(int? offset) {
+    fbBuilder.addOffset(45, offset);
+    return fbBuilder.offset;
+  }
+  int addLinesOffset(int? offset) {
+    fbBuilder.addOffset(46, offset);
+    return fbBuilder.offset;
+  }
+  int addProgressIndeterminate(bool? progressIndeterminate) {
+    fbBuilder.addBool(47, progressIndeterminate);
+    return fbBuilder.offset;
+  }
+  int addColor(int? color) {
+    fbBuilder.addUint32(48, color);
+    return fbBuilder.offset;
+  }
+  int addColorized(bool? colorized) {
+    fbBuilder.addBool(49, colorized);
+    return fbBuilder.offset;
+  }
+  int addShowWhen(bool? showWhen) {
+    fbBuilder.addBool(50, showWhen);
+    return fbBuilder.offset;
+  }
+  int addPicturePathOffset(int? offset) {
+    fbBuilder.addOffset(51, offset);
+    return fbBuilder.offset;
+  }
+  int addPictureCollapsed(bool? pictureCollapsed) {
+    fbBuilder.addBool(52, pictureCollapsed);
+    return fbBuilder.offset;
+  }
+  int addRepliesOffset(int? offset) {
+    fbBuilder.addOffset(53, offset);
+    return fbBuilder.offset;
+  }
+  int addReplyHistoryOffset(int? offset) {
+    fbBuilder.addOffset(54, offset);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -6583,6 +6781,20 @@ class DesktopNotificationObjectBuilder extends fb.ObjectBuilder {
   final bool? _countDown;
   final String? _callType;
   final bool? _groupConversation;
+  final DesktopNotificationImageDataObjectBuilder? _largeIcon;
+  final String? _text;
+  final String? _bigText;
+  final String? _titleBig;
+  final String? _summaryText;
+  final List<String>? _lines;
+  final bool? _progressIndeterminate;
+  final int? _color;
+  final bool? _colorized;
+  final bool? _showWhen;
+  final String? _picturePath;
+  final bool? _pictureCollapsed;
+  final List<DesktopNotificationReplyObjectBuilder>? _replies;
+  final List<String>? _replyHistory;
 
   DesktopNotificationObjectBuilder({
     int? id,
@@ -6626,6 +6838,20 @@ class DesktopNotificationObjectBuilder extends fb.ObjectBuilder {
     bool? countDown,
     String? callType,
     bool? groupConversation,
+    DesktopNotificationImageDataObjectBuilder? largeIcon,
+    String? text,
+    String? bigText,
+    String? titleBig,
+    String? summaryText,
+    List<String>? lines,
+    bool? progressIndeterminate,
+    int? color,
+    bool? colorized,
+    bool? showWhen,
+    String? picturePath,
+    bool? pictureCollapsed,
+    List<DesktopNotificationReplyObjectBuilder>? replies,
+    List<String>? replyHistory,
   })
       : _id = id,
         _sender = sender,
@@ -6667,7 +6893,21 @@ class DesktopNotificationObjectBuilder extends fb.ObjectBuilder {
         _chronometerMs = chronometerMs,
         _countDown = countDown,
         _callType = callType,
-        _groupConversation = groupConversation;
+        _groupConversation = groupConversation,
+        _largeIcon = largeIcon,
+        _text = text,
+        _bigText = bigText,
+        _titleBig = titleBig,
+        _summaryText = summaryText,
+        _lines = lines,
+        _progressIndeterminate = progressIndeterminate,
+        _color = color,
+        _colorized = colorized,
+        _showWhen = showWhen,
+        _picturePath = picturePath,
+        _pictureCollapsed = pictureCollapsed,
+        _replies = replies,
+        _replyHistory = replyHistory;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -6712,7 +6952,24 @@ class DesktopNotificationObjectBuilder extends fb.ObjectBuilder {
         : fbBuilder.writeString(_channelId!);
     final int? callTypeOffset = _callType == null ? null
         : fbBuilder.writeString(_callType!);
-    fbBuilder.startTable(41);
+    final int? largeIconOffset = _largeIcon?.getOrCreateOffset(fbBuilder);
+    final int? textOffset = _text == null ? null
+        : fbBuilder.writeString(_text!);
+    final int? bigTextOffset = _bigText == null ? null
+        : fbBuilder.writeString(_bigText!);
+    final int? titleBigOffset = _titleBig == null ? null
+        : fbBuilder.writeString(_titleBig!);
+    final int? summaryTextOffset = _summaryText == null ? null
+        : fbBuilder.writeString(_summaryText!);
+    final int? linesOffset = _lines == null ? null
+        : fbBuilder.writeList(_lines!.map(fbBuilder.writeString).toList());
+    final int? picturePathOffset = _picturePath == null ? null
+        : fbBuilder.writeString(_picturePath!);
+    final int? repliesOffset = _replies == null ? null
+        : fbBuilder.writeList(_replies!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    final int? replyHistoryOffset = _replyHistory == null ? null
+        : fbBuilder.writeList(_replyHistory!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(55);
     fbBuilder.addUint32(0, _id);
     fbBuilder.addOffset(1, senderOffset);
     fbBuilder.addOffset(2, appNameOffset);
@@ -6754,6 +7011,20 @@ class DesktopNotificationObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(38, _countDown);
     fbBuilder.addOffset(39, callTypeOffset);
     fbBuilder.addBool(40, _groupConversation);
+    fbBuilder.addOffset(41, largeIconOffset);
+    fbBuilder.addOffset(42, textOffset);
+    fbBuilder.addOffset(43, bigTextOffset);
+    fbBuilder.addOffset(44, titleBigOffset);
+    fbBuilder.addOffset(45, summaryTextOffset);
+    fbBuilder.addOffset(46, linesOffset);
+    fbBuilder.addBool(47, _progressIndeterminate);
+    fbBuilder.addUint32(48, _color);
+    fbBuilder.addBool(49, _colorized);
+    fbBuilder.addBool(50, _showWhen);
+    fbBuilder.addOffset(51, picturePathOffset);
+    fbBuilder.addBool(52, _pictureCollapsed);
+    fbBuilder.addOffset(53, repliesOffset);
+    fbBuilder.addOffset(54, replyHistoryOffset);
     return fbBuilder.endTable();
   }
 
@@ -6879,10 +7150,11 @@ class DesktopNotificationCommand {
   DesktopNotificationCommandKind get kind => DesktopNotificationCommandKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
   int get notificationId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 6, 0);
   String? get actionKey => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
+  String? get replyText => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
 
   @override
   String toString() {
-    return 'DesktopNotificationCommand{kind: ${kind}, notificationId: ${notificationId}, actionKey: ${actionKey}}';
+    return 'DesktopNotificationCommand{kind: ${kind}, notificationId: ${notificationId}, actionKey: ${actionKey}, replyText: ${replyText}}';
   }
 }
 
@@ -6900,7 +7172,7 @@ class DesktopNotificationCommandBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(3);
+    fbBuilder.startTable(4);
   }
 
   int addKind(DesktopNotificationCommandKind? kind) {
@@ -6915,6 +7187,10 @@ class DesktopNotificationCommandBuilder {
     fbBuilder.addOffset(2, offset);
     return fbBuilder.offset;
   }
+  int addReplyTextOffset(int? offset) {
+    fbBuilder.addOffset(3, offset);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -6925,25 +7201,31 @@ class DesktopNotificationCommandObjectBuilder extends fb.ObjectBuilder {
   final DesktopNotificationCommandKind? _kind;
   final int? _notificationId;
   final String? _actionKey;
+  final String? _replyText;
 
   DesktopNotificationCommandObjectBuilder({
     DesktopNotificationCommandKind? kind,
     int? notificationId,
     String? actionKey,
+    String? replyText,
   })
       : _kind = kind,
         _notificationId = notificationId,
-        _actionKey = actionKey;
+        _actionKey = actionKey,
+        _replyText = replyText;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
     final int? actionKeyOffset = _actionKey == null ? null
         : fbBuilder.writeString(_actionKey!);
-    fbBuilder.startTable(3);
+    final int? replyTextOffset = _replyText == null ? null
+        : fbBuilder.writeString(_replyText!);
+    fbBuilder.startTable(4);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addUint32(1, _notificationId);
     fbBuilder.addOffset(2, actionKeyOffset);
+    fbBuilder.addOffset(3, replyTextOffset);
     return fbBuilder.endTable();
   }
 

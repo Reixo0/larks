@@ -1600,8 +1600,10 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     _endFingerGesture();
     // The keyboard opening is for what is in front: an app, or the shell.
     KeyboardMemory.instance.owner.value = state.foregroundObjectId;
-    // The password asked for over the shade keeps the shade beneath it.
-    final keepShade = ref.read(unlockThenProvider).overShade;
+    // The password asked for over the shade, or a shell editor inside the
+    // shade (such as inline notification reply), keeps the shade open.
+    final keepShade =
+        ref.read(unlockThenProvider).overShade || _shellEditorHoldsKeyboard;
     state = state.copyWith(
       edgePanelVisible: true,
       edgePanelDrag: Offset.zero,

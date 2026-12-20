@@ -82,6 +82,7 @@ class _MobileNotificationBannerViewState
 
   /// One per card: the leaving and the arriving card are built together.
   final Map<int, GlobalKey> _cardKeys = <int, GlobalKey>{};
+  bool _replying = false;
 
   @override
   void initState() {
@@ -102,6 +103,7 @@ class _MobileNotificationBannerViewState
       _flyOff?.cancel();
       _offset = Offset.zero;
       _dragging = false;
+      _replying = false;
     }
     // A quiet update keeps the banner's remaining time.
     if (previous?.id != next?.id ||
@@ -114,8 +116,9 @@ class _MobileNotificationBannerViewState
     _armSeen();
     _timeout?.cancel();
     final notification = widget.notification;
-    // A critical banner, such as a call ringing, stays until it is closed.
+    // A critical banner, such as a call ringing, or one being replied to stays.
     if (notification == null ||
+        _replying ||
         notification.historyOnly ||
         notification.bannerDuration == null) {
       return;
@@ -404,6 +407,15 @@ class _MobileNotificationBannerViewState
                       onAction: interactive && widget.onAction != null
                           ? (key) => widget.onAction!(notification.id, key)
                           : null,
+                      onReplyingChanged: (replying) {
+                        if (_replying == replying) return;
+                        setState(() => _replying = replying);
+                        if (replying) {
+                          _timeout?.cancel();
+                        } else {
+                          _armTimeout();
+                        }
+                      },
                     ),
                   ),
                 ),
@@ -416,6 +428,9 @@ class _MobileNotificationBannerViewState
     return interactive
         ? ShellInputRegion(
             debugLabel: 'Mobile notification ${notification.id}',
+            keyboardPolicy: _replying
+                ? ShellKeyboardPolicy.capture
+                : ShellKeyboardPolicy.none,
             child: card,
           )
         : IgnorePointer(child: card);

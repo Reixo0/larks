@@ -414,6 +414,10 @@ pub enum NotificationCommand {
     InvokeDefault {
         notification_id: u32,
     },
+    Reply {
+        notification_id: u32,
+        reply_text: String,
+    },
 }
 
 impl ShellAction {

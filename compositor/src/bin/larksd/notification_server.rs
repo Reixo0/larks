@@ -60,6 +60,17 @@ pub(super) struct NotificationAction {
     pub(super) label: String,
     /// `x-larks-action-intents`: the Android action's intent name.
     pub(super) intent: String,
+    /// `x-larks-action-roles`: CallStyle role ("answer", "decline", "hang_up").
+    pub(super) role: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct NotificationReply {
+    pub(super) action: String,
+    pub(super) label: String,
+    pub(super) placeholder: String,
+    pub(super) choices: Vec<String>,
+    pub(super) free_form: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -140,6 +151,29 @@ pub(super) struct Notification {
     pub(super) call_type: String,
     /// `x-larks-group-conversation`: Android's EXTRA_IS_GROUP_CONVERSATION.
     pub(super) group_conversation: bool,
+    /// `x-larks-large-icon`: separate large icon (distinct from app icon in image_data).
+    pub(super) large_icon: Option<NotificationImageData>,
+    /// `x-larks-text` and `x-larks-big-text`.
+    pub(super) text: String,
+    pub(super) big_text: String,
+    /// `x-larks-title-big` and `x-larks-summary-text`.
+    pub(super) title_big: String,
+    pub(super) summary_text: String,
+    /// `x-larks-lines`: InboxStyle lines.
+    pub(super) lines: Vec<String>,
+    /// `x-larks-progress-indeterminate`.
+    pub(super) progress_indeterminate: bool,
+    /// `x-larks-color` (0xAARRGGBB, 0 = none) and `x-larks-colorized`.
+    pub(super) color: u32,
+    pub(super) colorized: bool,
+    /// `x-larks-show-when` (default true).
+    pub(super) show_when: bool,
+    /// `x-larks-picture` (JPEG file path) and `x-larks-picture-collapsed`.
+    pub(super) picture_path: String,
+    pub(super) picture_collapsed: bool,
+    /// `x-larks-replies` and `x-larks-reply-history`.
+    pub(super) replies: Vec<NotificationReply>,
+    pub(super) reply_history: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -268,6 +302,19 @@ impl NotificationServer {
         activation_token: Option<String>,
     ) -> bool {
         self.invoke_action(notification_id, "default".into(), activation_token)
+    }
+
+    pub(super) fn reply(&self, notification_id: u32, reply_text: String) -> bool {
+        notification_id != 0
+            && !reply_text.is_empty()
+            && reply_text.len() <= MAX_STRING_BYTES
+            && self
+                .commands
+                .try_send(Command::Reply {
+                    notification_id,
+                    reply_text,
+                })
+                .is_ok()
     }
 }
 
@@ -399,6 +446,13 @@ impl NotificationsInterface {
         id: u32,
         action_key: &str,
     ) -> zbus::Result<()>;
+
+    #[zbus(signal, name = "NotificationReplied")]
+    async fn notification_replied(
+        signal_emitter: &SignalEmitter<'_>,
+        id: u32,
+        text: &str,
+    ) -> zbus::Result<()>;
 }
 
 fn queue_method_error<T>(error: TrySendError<T>) -> NotificationMethodError {
@@ -423,6 +477,10 @@ enum Command {
     },
     Dismiss {
         notification_id: u32,
+    },
+    Reply {
+        notification_id: u32,
+        reply_text: String,
     },
     InvokeAction {
         notification_id: u32,
@@ -519,6 +577,20 @@ fn run_worker(
                 action_key,
                 activation_token.as_deref(),
             ),
+            Ok(Command::Reply {
+                notification_id,
+                reply_text,
+            }) => {
+                if let Err(error) = connection.emit_signal(
+                    None::<&str>,
+                    OBJECT_PATH,
+                    INTERFACE_NAME,
+                    "NotificationReplied",
+                    &(notification_id, reply_text.as_str()),
+                ) {
+                    warn!(notification_id, %error, "failed to emit notification reply signal");
+                }
+            }
             Ok(Command::Replay) => publish_events(&connection, &publish, &stopping, store.replay()),
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
@@ -934,28 +1006,111 @@ pub(super) fn normalize_notification(
         count_down: hint_bool(hints, "x-larks-count-down"),
         call_type: hint_string(hints, "x-larks-call"),
         group_conversation: hint_bool(hints, "x-larks-group-conversation"),
+        large_icon: parse_image_data(hints, &["x-larks-large-icon"]),
+        text: hint_string(hints, "x-larks-text"),
+        big_text: hint_string(hints, "x-larks-big-text"),
+        title_big: hint_string(hints, "x-larks-title-big"),
+        summary_text: hint_string(hints, "x-larks-summary-text"),
+        lines: parse_string_list(hints, "x-larks-lines", 7),
+        progress_indeterminate: hint_bool(hints, "x-larks-progress-indeterminate"),
+        color: hints
+            .get("x-larks-color")
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or(0),
+        colorized: hint_bool(hints, "x-larks-colorized"),
+        show_when: hints
+            .get("x-larks-show-when")
+            .and_then(|value| bool::try_from(value).ok())
+            .unwrap_or(true),
+        picture_path: hint_string(hints, "x-larks-picture"),
+        picture_collapsed: hint_bool(hints, "x-larks-picture-collapsed"),
+        replies: parse_replies(hints),
+        reply_history: parse_string_list(hints, "x-larks-reply-history", 3),
     }
 }
 
-/// Each action's Android intent name, from `x-larks-action-intents`
-/// (pairs of action key and intent).
+/// Each action's Android intent name (`x-larks-action-intents`) and CallStyle
+/// role (`x-larks-action-roles`).
 fn with_intents(
     mut actions: Vec<NotificationAction>,
     hints: &HashMap<String, OwnedValue>,
 ) -> Vec<NotificationAction> {
-    let Some(intents) = hints
+    if let Some(intents) = hints
         .get("x-larks-action-intents")
         .and_then(|value| value.try_clone().ok())
         .and_then(|value| Vec::<(String, String)>::try_from(value).ok())
-    else {
-        return actions;
-    };
-    for action in &mut actions {
-        if let Some((_, intent)) = intents.iter().find(|(key, _)| *key == action.key) {
-            action.intent = bounded_str(intent);
+    {
+        for action in &mut actions {
+            if let Some((_, intent)) = intents.iter().find(|(key, _)| *key == action.key) {
+                action.intent = bounded_str(intent);
+            }
+        }
+    }
+    if let Some(roles) = hints
+        .get("x-larks-action-roles")
+        .and_then(|value| value.try_clone().ok())
+        .and_then(|value| Vec::<(String, String)>::try_from(value).ok())
+    {
+        for action in &mut actions {
+            if let Some((_, role)) = roles.iter().find(|(key, _)| *key == action.key) {
+                action.role = bounded_str(role);
+            }
         }
     }
     actions
+}
+
+fn parse_string_list(
+    hints: &HashMap<String, OwnedValue>,
+    key: &str,
+    max: usize,
+) -> Vec<String> {
+    hints
+        .get(key)
+        .and_then(|value| value.try_clone().ok())
+        .and_then(|value| Vec::<String>::try_from(value).ok())
+        .map(|items| {
+            items
+                .into_iter()
+                .take(max)
+                .map(bounded_string)
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_replies(hints: &HashMap<String, OwnedValue>) -> Vec<NotificationReply> {
+    type RawReply = (String, String, String, Vec<String>, bool);
+    hints
+        .get("x-larks-replies")
+        .and_then(|value| value.try_clone().ok())
+        .and_then(|value| Vec::<RawReply>::try_from(value).ok())
+        .map(|items| {
+            items
+                .into_iter()
+                .take(4)
+                .filter_map(|(action, label, placeholder, choices, free_form)| {
+                    let action = bounded_string(action);
+                    if action.is_empty() {
+                        return None;
+                    }
+                    Some(NotificationReply {
+                        action,
+                        label: bounded_string(label),
+                        placeholder: bounded_string(placeholder),
+                        choices: choices
+                            .into_iter()
+                            .take(6)
+                            .map(bounded_string)
+                            .filter(|c| !c.is_empty())
+                            .collect(),
+                        free_form,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The settings a sender takes as actions: only Larks's known ones.
@@ -1053,6 +1208,7 @@ fn normalize_actions(actions: Vec<String>) -> Vec<NotificationAction> {
             key,
             label: bounded_str(&pair[1]),
             intent: String::new(),
+            role: String::new(),
         });
     }
     normalized

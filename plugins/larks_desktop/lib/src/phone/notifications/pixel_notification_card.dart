@@ -138,6 +138,7 @@ class PixelNotificationCard extends StatefulWidget {
     this.onAction,
     this.onDismiss,
     this.onControl,
+    this.onReplyingChanged,
     this.embedded = false,
     this.island = false,
     this.systemExpanded = false,
@@ -193,6 +194,9 @@ class PixelNotificationCard extends StatefulWidget {
   /// [DesktopNotification.controls]).
   final ValueChanged<String>? onControl;
 
+  /// Fires when the inline RemoteInput reply box opens or closes.
+  final ValueChanged<bool>? onReplyingChanged;
+
   /// Shown expanded until the user expands or collapses it themselves:
   /// RowAppearanceCoordinator expands the shade's first notification
   /// (config_autoExpandFirstNotification), not in the silent section.
@@ -219,6 +223,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
 
   /// Showing the settings in place of the notification.
   bool _guts = false;
+  DesktopNotificationReply? _replying;
   Offset? _gutsOrigin;
   Size? _gutsRevealSize;
   late final AnimationController _gutsController = AnimationController(
@@ -312,7 +317,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     // A conversation shows its last message under the sender or its name,
     // and expanded all of them (named only when another person wrote them).
     final conversation = full && group == null && messages.isNotEmpty;
-    final text = !full
+    final collapsedText = !full
         ? l10n.notificationNew
         : conversation
         ? [
@@ -321,12 +326,39 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                   ? message.text
                   : l10n.notificationMessage(message.sender, message.text),
           ].join('\n')
-        : plainNotificationBody(notification.body);
+        : plainNotificationBody(
+            notification.text.isNotEmpty
+                ? notification.text
+                : notification.body,
+          );
+    final expandedText = !full
+        ? l10n.notificationNew
+        : conversation
+        ? collapsedText
+        : plainNotificationBody(
+            notification.bigText.isNotEmpty
+                ? notification.bigText
+                : notification.body,
+          );
+    final inboxLines = full && !conversation && group == null
+        ? notification.lines
+        : const <String>[];
+    final expandedTitle = full &&
+            group == null &&
+            notification.titleBig.isNotEmpty
+        ? notification.titleBig
+        : title;
+    final headerSub = notification.summaryText.isNotEmpty
+        ? notification.summaryText
+        : notification.subText;
     final actions = <DesktopNotificationAction>[
       if (full && group == null)
         for (final action in notification.actions)
           if (action.key != 'default') action,
     ];
+    final replies = full && group == null
+        ? notification.replies
+        : const <DesktopNotificationReply>[];
     final opens =
         widget.interactive &&
         full &&
@@ -336,7 +368,12 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     final image =
         full &&
         group == null &&
-        (notification.imageData != null || notification.imagePath.isNotEmpty);
+        (notification.largeIcon != null ||
+            (notification.picturePath.isNotEmpty &&
+                notification.pictureCollapsed) ||
+            (notification.appPackage.isEmpty &&
+                (notification.imageData != null ||
+                    notification.imagePath.isNotEmpty)));
 
     // Android's icons (NotificationGroupingUtil, the 2025 templates): a
     // standalone notification keeps the app icon on the left and shows its
@@ -347,6 +384,23 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         image && !conversation && !groupChild && !widget.island;
     final leftPicture = image && !rightPicture;
 
+    final colorizedFill =
+        !widget.embedded &&
+        full &&
+        group == null &&
+        notification.colorized &&
+        notification.color != 0
+        ? Color(notification.color | 0xFF000000)
+        : null;
+    final fgColor = colorizedFill != null
+        ? (colorizedFill.computeLuminance() < 0.45
+              ? const Color(0xFFFFFFFF)
+              : const Color(0xFF000000))
+        : scheme.onSurface;
+    final progressTint = notification.color != 0
+        ? Color(notification.color | 0xFF000000)
+        : null;
+
     final age = pixelNotificationAge(context, notification);
     // The Dynamic Bar applies the app's RemoteViews outside a notification
     // row: the template's own sizes, every line in the primary text colour
@@ -355,7 +409,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     final info = TextStyle(
       // Android's notification text is all Colors.mTextColor (onSurface)
       // unless colourised.
-      color: scheme.onSurface,
+      color: fgColor,
       fontSize: island ? 14 : PixelNotificationMetrics.infoSize,
       fontVariations: PixelNotificationMetrics.axes(
         island ? 14 : PixelNotificationMetrics.infoSize,
@@ -363,7 +417,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       height: 1.35,
     );
     final strong = TextStyle(
-      color: scheme.onSurface,
+      color: fgColor,
       fontSize: island ? 16 : PixelNotificationMetrics.titleSize,
       fontWeight: FontWeight.w600,
       fontVariations: PixelNotificationMetrics.axes(
@@ -373,7 +427,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       height: 1.3,
     );
     final plain = TextStyle(
-      color: scheme.onSurface,
+      color: fgColor,
       fontSize: island ? 16 : PixelNotificationMetrics.textSize,
       fontVariations: PixelNotificationMetrics.axes(
         island ? 16 : PixelNotificationMetrics.textSize,
@@ -391,19 +445,26 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       final headed = expanded && full && group == null;
       final showActions =
           widget.interactive &&
-          widget.onAction != null &&
-          actions.isNotEmpty &&
+          (widget.onAction != null || replies.isNotEmpty) &&
+          (actions.isNotEmpty || replies.isNotEmpty) &&
           (expanded || widget.headsUp || notification.incomingCall);
+      final shownTitle = expanded ? expandedTitle : title;
+      final shownText = expanded ? expandedText : collapsedText;
+      final showBigPicture =
+          expanded &&
+          full &&
+          group == null &&
+          notification.picturePath.isNotEmpty;
       // Text beside the right icon stops 16 dp before it.
-      final beside = rightPicture
+      final beside = rightPicture && !showBigPicture
           ? PixelNotificationMetrics.rightIconEnd +
                 PixelNotificationMetrics.rightIcon
           : 0.0;
       final titlePart = MorphPart(
         id: 'title',
-        same: title,
+        same: shownTitle,
         child: Text(
-          title,
+          shownTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: strong,
@@ -415,13 +476,9 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
             child: headed
                 ? MorphPart(
                     id: 'app',
-                    // header_text, then the sub text (a download's time
-                    // left) when the app gives one.
+                    // header_text, then the summary/sub text when the app gives one.
                     child: Text(
-                      notification.subText.isEmpty
-                          ? appName
-                          : '$appName • '
-                                '${notification.subText}',
+                      headerSub.isEmpty ? appName : '$appName • $headerSub',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: info,
@@ -431,23 +488,24 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           ),
           // Collapsed, the header text (the account, a download's time
           // left) follows the title, both shortened to share the line.
-          if (!headed && notification.subText.isNotEmpty)
+          if (!headed && headerSub.isNotEmpty)
             Flexible(
               child: MorphPart(
                 id: 'subText',
                 child: Text(
-                  ' • ${notification.subText}',
+                  ' • $headerSub',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: info,
                 ),
               ),
             ),
-          MorphPart(
-            id: 'age',
-            same: age,
-            child: Text(' • $age', style: info),
-          ),
+          if (notification.showWhen)
+            MorphPart(
+              id: 'age',
+              same: age,
+              child: Text(' • $age', style: info),
+            ),
           // alerted_icon: notification_2025_badge_size 14, margin 4.
           if (widget.headsUp && !headed)
             MorphPart(
@@ -484,34 +542,64 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           const SizedBox.shrink()
         else if (conversation)
           _lastMessage(messages.last, title, strong, plain)
-        else if (text.isNotEmpty) ...[
+        else if (expanded && inboxLines.isNotEmpty) ...[
+          if (headed) const SizedBox(height: PixelNotificationMetrics.textGap),
+          for (final line in inboxLines.take(7))
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: beside, bottom: 2),
+              child: Text(
+                plainNotificationBody(line),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: plain,
+              ),
+            ),
+        ] else if (shownText.isNotEmpty) ...[
           if (headed) const SizedBox(height: PixelNotificationMetrics.textGap),
           MorphPart(
             id: 'text',
-            same: text,
+            same: shownText,
             // Expanded, the big text flows around the right icon
             // (ImageFloatingTextView): its first line beside it (two
             // without a title), the rest the full width.
             child: expanded && beside > 0
                 ? _FloatingText(
-                    text: text,
+                    text: shownText,
                     style: plain,
-                    maxLines: 12,
+                    maxLines: 9,
                     indent: beside,
-                    indentLines: title.isEmpty ? 2 : 1,
+                    indentLines: shownTitle.isEmpty ? 2 : 1,
                   )
                 : Padding(
                     padding: EdgeInsetsDirectional.only(end: beside),
                     child: Text(
-                      text,
-                      maxLines: expanded ? 12 : 1,
+                      shownText,
+                      maxLines: expanded ? 9 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: plain,
                     ),
                   ),
           ),
         ],
-        if (full && notification.hasProgress)
+        if (expanded && full && notification.replyHistory.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          for (final sent in notification.replyHistory.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(
+                sent,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: plain.copyWith(color: fgColor.withValues(alpha: 0.78)),
+              ),
+            ),
+        ],
+        if (showBigPicture && !expandedConversation) ...[
+          const SizedBox(height: 10),
+          NotificationBigPicture(picturePath: notification.picturePath),
+        ],
+        if (full &&
+            (notification.hasProgress || notification.progressIndeterminate))
           MorphPart(
             id: 'progress',
             kind: MorphKind.similar,
@@ -521,6 +609,11 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                   : const EdgeInsets.only(top: 8),
               child: _PixelProgress(
                 value: notification.progress,
+                indeterminate: notification.progressIndeterminate,
+                tintColor: colorizedFill != null ? fgColor : progressTint,
+                trackColor: colorizedFill != null
+                    ? fgColor.withValues(alpha: 0.3)
+                    : null,
                 island: island,
               ),
             ),
@@ -600,13 +693,40 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                       ),
                     ),
                   ),
-                if (showActions)
+                if (showBigPicture && expandedConversation)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: PixelNotificationMetrics.contentStart,
+                      end: PixelNotificationMetrics.margin,
+                      top: 6,
+                      bottom: showActions ? 4 : 12,
+                    ),
+                    child: NotificationBigPicture(
+                      picturePath: notification.picturePath,
+                    ),
+                  ),
+                if (showActions && _replying != null)
+                  _InlineReplyBox(
+                    notificationId: notification.id,
+                    reply: _replying!,
+                    onClose: () {
+                      setState(() => _replying = null);
+                      widget.onReplyingChanged?.call(false);
+                    },
+                  )
+                else if (showActions)
                   MorphPart(
                     id: 'actions',
                     kind: MorphKind.still,
                     child: _PixelActions(
                       actions: actions,
-                      onAction: widget.onAction!,
+                      replies: replies,
+                      onAction: widget.onAction ?? (_) {},
+                      onReply: (reply) {
+                        setState(() => _replying = reply);
+                        widget.onReplyingChanged?.call(true);
+                      },
+                      textColor: colorizedFill != null ? fgColor : null,
                       expanded: expanded,
                     ),
                   ),
@@ -630,7 +750,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 ),
               ),
             ),
-            if (rightPicture)
+            if (rightPicture && !showBigPicture)
               PositionedDirectional(
                 end: PixelNotificationMetrics.rightIconEnd,
                 top: PixelNotificationMetrics.reducedMargin,
@@ -683,13 +803,16 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     // shade's blur: on EvolutionX #8a111417, the surfaceContainerLow tone at
     // 54 % (`cmd overlay lookup android android:color/
     // system_surface_effect_1_dark`).
-    var background = widget.embedded
-        ? const Color(0x00000000)
-        : widget.headsUp || widget.opaque || (widget.blurred && !blurEnabled)
-        ? scheme.surfaceContainer
-        : blurEnabled
-        ? scheme.surfaceContainerHigh.withValues(alpha: 0.42)
-        : scheme.surfaceEffect1;
+    var background = colorizedFill ??
+        (widget.embedded
+            ? const Color(0x00000000)
+            : widget.headsUp ||
+                  widget.opaque ||
+                  (widget.blurred && !blurEnabled)
+            ? scheme.surfaceContainer
+            : blurEnabled
+            ? scheme.surfaceContainerHigh.withValues(alpha: 0.42)
+            : scheme.surfaceEffect1);
     if (_pressed) {
       background = Color.alphaBlend(
         scheme.onSurface.withValues(alpha: 0.08),
@@ -769,9 +892,9 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       child: Semantics(
         container: true,
         expanded: _expanded,
-        label: text.isEmpty
+        label: collapsedText.isEmpty
             ? l10n.notificationSemantics(appName, title)
-            : l10n.notificationSemanticsWithBody(appName, title, text),
+            : l10n.notificationSemanticsWithBody(appName, title, collapsedText),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: onTap == null ? null : (_) => _press(true),
@@ -1504,16 +1627,23 @@ class _PixelGroupLine extends StatelessWidget {
   }
 }
 
-/// The expanded notification's actions: Android's row of text buttons.
+/// The expanded notification's actions: Android's row of text buttons,
+/// CallStyle answer/decline pills, and RemoteInput reply triggers.
 class _PixelActions extends StatelessWidget {
   const _PixelActions({
     required this.actions,
+    this.replies = const <DesktopNotificationReply>[],
     required this.onAction,
+    this.onReply,
+    this.textColor,
     this.expanded = false,
   });
 
   final List<DesktopNotificationAction> actions;
+  final List<DesktopNotificationReply> replies;
   final ValueChanged<String> onAction;
+  final ValueChanged<DesktopNotificationReply>? onReply;
+  final Color? textColor;
 
   /// In the expanded template, whose labels start with the text.
   final bool expanded;
@@ -1521,12 +1651,14 @@ class _PixelActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
+    final dark = scheme.brightness == Brightness.dark;
     final height = expanded
         ? PixelNotificationMetrics.expandedActionsHeight
         : PixelNotificationMetrics.actionsHeight;
     final inset = expanded
         ? PixelNotificationMetrics.expandedActionInset
         : PixelNotificationMetrics.actionInset;
+    final total = replies.length + actions.length;
     return Padding(
       padding: EdgeInsetsDirectional.only(
         start: expanded
@@ -1539,11 +1671,93 @@ class _PixelActions extends StatelessWidget {
         height: height,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          itemCount: actions.length,
+          itemCount: total,
           // Labels about 26 dp apart (29 expanded), as on EvolutionX.
-          separatorBuilder: (_, _) => SizedBox(width: expanded ? 0 : 8),
+          separatorBuilder: (_, _) => SizedBox(width: expanded ? 6 : 8),
           itemBuilder: (context, index) {
-            final action = actions[index];
+            if (index < replies.length) {
+              final reply = replies[index];
+              return Center(
+                child: Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onReply == null ? null : () => onReply!(reply),
+                    child: Container(
+                      height: height,
+                      padding: EdgeInsets.symmetric(horizontal: inset),
+                      alignment: Alignment.center,
+                      child: Text(
+                        reply.label.isEmpty ? 'Reply' : reply.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: textColor ?? scheme.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          fontVariations: PixelNotificationMetrics.axes(
+                            14,
+                            weight: 600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            final action = actions[index - replies.length];
+            final isAnswer = action.role == 'answer';
+            final isDecline =
+                action.role == 'decline' || action.role == 'hang_up';
+            if (isAnswer || isDecline) {
+              final pillColor = isAnswer
+                  ? (dark ? const Color(0xFF5DBA80) : const Color(0xFF1D873B))
+                  : (dark ? const Color(0xFFE66A5E) : const Color(0xFFD93025));
+              final pillFg = dark
+                  ? const Color(0xFF000000)
+                  : const Color(0xFFFFFFFF);
+              return Center(
+                child: Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onAction(action.key),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: pillColor,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            isAnswer ? Icons.call : Icons.call_end,
+                            size: 16,
+                            color: pillFg,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            action.label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: pillFg,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              fontVariations: PixelNotificationMetrics.axes(
+                                14,
+                                weight: 600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
             return Center(
               child: Semantics(
                 button: true,
@@ -1561,7 +1775,7 @@ class _PixelActions extends StatelessWidget {
                       // Android sets actions in the title's face
                       // (title-small-emphasized: SemiBold).
                       style: TextStyle(
-                        color: scheme.primary,
+                        color: textColor ?? scheme.primary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         fontVariations: PixelNotificationMetrics.axes(
@@ -1581,35 +1795,329 @@ class _PixelActions extends StatelessWidget {
   }
 }
 
-class _PixelProgress extends StatelessWidget {
-  const _PixelProgress({required this.value, this.island = false});
+/// Inline RemoteInput reply field (Android's RemoteInputView): optional quick
+/// choice chips, text field, and send button.
+class _InlineReplyBox extends ConsumerStatefulWidget {
+  const _InlineReplyBox({
+    required this.notificationId,
+    required this.reply,
+    required this.onClose,
+  });
+
+  final int notificationId;
+  final DesktopNotificationReply reply;
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<_InlineReplyBox> createState() => _InlineReplyBoxState();
+}
+
+class _InlineReplyBoxState extends ConsumerState<_InlineReplyBox> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  late final ReferenceShellController _shell;
+
+  @override
+  void initState() {
+    super.initState();
+    _shell = ref.read(referenceShellProvider.notifier);
+    if (widget.reply.freeForm) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _shell.holdKeyboardForShellEditor(true);
+        _focusNode.requestFocus();
+        // Wait a frame for the shade's bottom keyboard inset to lay out,
+        // then scroll the reply field above the keyboard.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.85,
+            duration: androidDuration(200),
+            curve: Curves.fastOutSlowIn,
+          );
+        });
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.reply.freeForm) {
+      Future<void>.microtask(() {
+        _shell.holdKeyboardForShellEditor(false);
+        _shell.closeEdgePanel();
+      });
+    }
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _send(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    ref
+        .read(larksBridgeProvider)
+        .replyToNotification(widget.notificationId, trimmed);
+    widget.onClose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = phoneSchemeOf(context);
+    return ShellInputRegion(
+      debugLabel: 'notification-inline-reply-${widget.notificationId}',
+      keyboardPolicy: ShellKeyboardPolicy.capture,
+      child: TextFieldTapRegion(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (widget.reply.choices.isNotEmpty) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (final choice in widget.reply.choices)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: GestureDetector(
+                            onTap: () => _send(choice),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                choice,
+                                style: TextStyle(
+                                  color: scheme.onSecondaryContainer,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (widget.reply.freeForm)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Stack(
+                          alignment: AlignmentDirectional.centerStart,
+                          children: <Widget>[
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _controller,
+                              builder: (_, value, _) => value.text.isEmpty
+                                  ? Text(
+                                      widget.reply.placeholder.isEmpty
+                                          ? 'Reply'
+                                          : widget.reply.placeholder,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: scheme.onSurfaceVariant,
+                                        fontSize: 14,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            EditableText(
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              onTapOutside: (_) {},
+                              textInputAction: TextInputAction.send,
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 14,
+                              ),
+                              cursorColor: scheme.primary,
+                              backgroundCursorColor: scheme.surfaceContainer,
+                              selectionColor: scheme.primary.withValues(
+                                alpha: 0.35,
+                              ),
+                              onSubmitted: _send,
+                            ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _send(_controller.text),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Icon(
+                            Icons.send,
+                            size: 18,
+                            color: scheme.primary,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onClose,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Icon(
+                            Icons.close,
+                            size: 18,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PixelProgress extends StatefulWidget {
+  const _PixelProgress({
+    required this.value,
+    this.indeterminate = false,
+    this.tintColor,
+    this.trackColor,
+    this.island = false,
+  });
 
   final int value;
+  final bool indeterminate;
+  final Color? tintColor;
+  final Color? trackColor;
 
   /// In the Dynamic Bar (the template outside a notification row).
   final bool island;
 
   @override
+  State<_PixelProgress> createState() => _PixelProgressState();
+}
+
+class _PixelProgressState extends State<_PixelProgress>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncController();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PixelProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.indeterminate != widget.indeterminate) {
+      _syncController();
+    }
+  }
+
+  void _syncController() {
+    if (widget.indeterminate) {
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: androidDuration(1400),
+      )..repeat();
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
+    final fill = widget.tintColor ?? scheme.primary;
+    final track = widget.trackColor ?? scheme.onSurface.withValues(alpha: 0.3);
     // notification_material_progress: a 4 dp bar centred in a 15 dp row,
     // square ends (progress_bar_corner_material 0), the track the text
-    // colour at 30 %, the bar primary.
-    final bar = SizedBox(
-      height: 4,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          ColoredBox(color: scheme.onSurface.withValues(alpha: 0.3)),
-          FractionallySizedBox(
-            alignment: AlignmentDirectional.centerStart,
-            widthFactor: (value / 100).clamp(0.0, 1.0),
-            child: ColoredBox(color: scheme.primary),
+    // colour at 30 %, the bar primary (or notification.color).
+    final Widget bar;
+    if (widget.indeterminate && _controller != null) {
+      bar = SizedBox(
+        height: 4,
+        child: ClipRect(
+          child: AnimatedBuilder(
+            animation: _controller!,
+            builder: (context, _) {
+              final t = _controller!.value;
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final seg = w * 0.35;
+                  final left = (w + seg) * t - seg;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      ColoredBox(color: track),
+                      Positioned(
+                        left: left,
+                        top: 0,
+                        bottom: 0,
+                        width: seg,
+                        child: ColoredBox(color: fill),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
           ),
-        ],
-      ),
-    );
-    return island ? bar : SizedBox(height: 15, child: Center(child: bar));
+        ),
+      );
+    } else {
+      bar = SizedBox(
+        height: 4,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            ColoredBox(color: track),
+            FractionallySizedBox(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: (widget.value / 100).clamp(0.0, 1.0),
+              child: ColoredBox(color: fill),
+            ),
+          ],
+        ),
+      );
+    }
+    return widget.island ? bar : SizedBox(height: 15, child: Center(child: bar));
   }
 }
 

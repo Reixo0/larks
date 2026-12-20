@@ -284,6 +284,14 @@ final class BridgeEventsClient {
     );
   }
 
+  bool replyToNotification(int notificationId, String replyText) {
+    return _sendNotificationCommand(
+      wire.DesktopNotificationCommandKind.Reply,
+      notificationId,
+      replyText: replyText,
+    );
+  }
+
   bool invokeXEmbedTrayAction(
     int windowId,
     SystemTrayAction action,
@@ -311,11 +319,13 @@ final class BridgeEventsClient {
     wire.DesktopNotificationCommandKind kind,
     int notificationId, {
     String? actionKey,
+    String? replyText,
   }) {
     final bytes = _context.codec.encodeNotificationCommand(
       kind,
       notificationId,
       actionKey: actionKey,
+      replyText: replyText,
     );
     if (bytes == null) {
       return false;

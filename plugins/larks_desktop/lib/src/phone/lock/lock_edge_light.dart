@@ -17,6 +17,7 @@ class _LockEdgeLightState extends ConsumerState<_LockEdgeLight>
   AnimationController? _controller;
   StreamSubscription<DesktopNotificationEvent>? _notifSub;
   bool _repeating = false;
+  Color? _notifColor;
 
   @override
   void initState() {
@@ -26,6 +27,12 @@ class _LockEdgeLightState extends ConsumerState<_LockEdgeLight>
       if (e.kind == DesktopNotificationEventKind.closed) return;
       final n = e.notification;
       if (n == null || n.historyOnly || !n.alert) return;
+      if (n.color != 0) {
+        final c = Color(n.color | 0xFF000000);
+        _notifColor = c.computeLuminance() > 0.08 ? c : null;
+      } else {
+        _notifColor = null;
+      }
       _triggerPulse(continuous: widget.pulse);
     });
     if (widget.pulse) {
@@ -104,7 +111,7 @@ class _LockEdgeLightState extends ConsumerState<_LockEdgeLight>
         if (seeds.home.isNotEmpty) return seeds.home.first;
         return scheme.primary;
       }(),
-      'notification' => scheme.secondary,
+      'notification' => _notifColor ?? scheme.primary,
       'custom' => _parseHexColor(ls.edgeLightCustomColor) ?? scheme.primary,
       _ => scheme.primary,
     };

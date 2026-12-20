@@ -125,10 +125,37 @@ class NotificationArtwork extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final large = notification.largeIcon;
     final image = notification.imageData;
+    final picturePath = _localImagePath(notification.picturePath);
     final imagePath = _localImagePath(notification.imagePath);
     Widget content;
-    if (preferContentImage && image != null) {
+    if (preferContentImage && large != null) {
+      content = _RawNotificationImage(
+        image: large,
+        placeholder: NotificationAppIcon(notification: notification),
+      );
+    } else if (preferContentImage &&
+        picturePath != null &&
+        notification.pictureCollapsed) {
+      final cacheSize = (size * MediaQuery.devicePixelRatioOf(context))
+          .ceil()
+          .clamp(32, 512);
+      final bytes = ref.watch(notificationStaticImageProvider(picturePath));
+      final data = bytes.value;
+      content = data == null
+          ? NotificationAppIcon(notification: notification)
+          : Image.memory(
+              data,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              cacheWidth: cacheSize,
+              cacheHeight: cacheSize,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) =>
+                  NotificationAppIcon(notification: notification),
+            );
+    } else if (preferContentImage && image != null) {
       // The app icon only until the picture is decoded: drawn under it, a
       // light icon (Gmail's white circle) showed through the picture's soft
       // round edge as a white ring.
@@ -154,6 +181,13 @@ class NotificationArtwork extends ConsumerWidget {
               errorBuilder: (_, _, _) =>
                   NotificationAppIcon(notification: notification),
             );
+    } else if (!preferContentImage &&
+        notification.desktopEntry.isEmpty &&
+        image != null) {
+      content = _RawNotificationImage(
+        image: image,
+        placeholder: NotificationAppIcon(notification: notification),
+      );
     } else {
       content = NotificationAppIcon(notification: notification);
     }
@@ -385,4 +419,34 @@ Uint8List? _rgbaPixels(DesktopNotificationImageData image) {
     }
   }
   return output;
+}
+
+/// Renders Android BigPictureStyle artwork (JPEG file at [picturePath]),
+/// constrained to Android's `notification_big_picture_max_width/height`
+/// (320 × 284 dp) with 12 dp rounded corners.
+class NotificationBigPicture extends ConsumerWidget {
+  const NotificationBigPicture({required this.picturePath, super.key});
+
+  final String picturePath;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = _localImagePath(picturePath);
+    if (path == null) return const SizedBox.shrink();
+    final bytes = ref.watch(notificationStaticImageProvider(path)).value;
+    if (bytes == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320, maxHeight: 284),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
 }

@@ -9,6 +9,7 @@ class DesktopNotificationAction {
     required this.key,
     required this.label,
     this.intent = '',
+    this.role = '',
   });
 
   final String key;
@@ -16,6 +17,25 @@ class DesktopNotificationAction {
 
   /// The Android action's intent name, empty for none.
   final String intent;
+
+  /// CallStyle role: "answer", "decline", "hang_up", or empty.
+  final String role;
+}
+
+class DesktopNotificationReply {
+  const DesktopNotificationReply({
+    required this.action,
+    required this.label,
+    this.placeholder = '',
+    this.choices = const <String>[],
+    this.freeForm = true,
+  });
+
+  final String action;
+  final String label;
+  final String placeholder;
+  final List<String> choices;
+  final bool freeForm;
 }
 
 /// One message of a conversation, as the sender showed it.
@@ -94,6 +114,20 @@ class DesktopNotification {
     this.countDown = false,
     this.callType = '',
     this.groupConversation = false,
+    this.largeIcon,
+    this.text = '',
+    this.bigText = '',
+    this.titleBig = '',
+    this.summaryText = '',
+    this.lines = const <String>[],
+    this.progressIndeterminate = false,
+    this.color = 0,
+    this.colorized = false,
+    this.showWhen = true,
+    this.picturePath = '',
+    this.pictureCollapsed = false,
+    this.replies = const <DesktopNotificationReply>[],
+    this.replyHistory = const <String>[],
   });
 
   final int id;
@@ -178,6 +212,38 @@ class DesktopNotification {
 
   /// Android's Notification.EXTRA_IS_GROUP_CONVERSATION.
   final bool groupConversation;
+
+  /// Separate large icon (content/contact picture), distinct from app icon in [imageData].
+  final DesktopNotificationImageData? largeIcon;
+
+  /// Android EXTRA_TEXT (collapsed) and EXTRA_BIG_TEXT (expanded).
+  final String text;
+  final String bigText;
+
+  /// Android EXTRA_TITLE_BIG (expanded title) and EXTRA_SUMMARY_TEXT (header).
+  final String titleBig;
+  final String summaryText;
+
+  /// Android InboxStyle lines (up to 7).
+  final List<String> lines;
+
+  /// Android EXTRA_PROGRESS_INDETERMINATE.
+  final bool progressIndeterminate;
+
+  /// Android Notification.color (0xAARRGGBB, 0 = none) and isColorized().
+  final int color;
+  final bool colorized;
+
+  /// Android Notification.showsTime().
+  final bool showWhen;
+
+  /// Android BigPictureStyle JPEG path and collapsed thumbnail flag.
+  final String picturePath;
+  final bool pictureCollapsed;
+
+  /// Android RemoteInput reply actions and reply history.
+  final List<DesktopNotificationReply> replies;
+  final List<String> replyHistory;
 
   /// Ongoing notifications belong in history, without a heads-up banner.
   bool get historyOnly => resident || expireTimeoutMs == 0;

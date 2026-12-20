@@ -252,7 +252,8 @@ enum DesktopNotificationUrgency : ubyte {
 enum DesktopNotificationCommandKind : ubyte {
   Dismiss = 0,
   InvokeAction = 1,
-  InvokeDefault = 2
+  InvokeDefault = 2,
+  Reply = 3
 }
 
 enum XEmbedTrayEventKind : ubyte {
@@ -849,6 +850,16 @@ table DesktopNotificationAction {
   // The Android action's intent name (`x-larks-action-intents`), empty for
   // none: the Dynamic Bar tells a clock's pause from its start by it.
   intent:string;
+  // CallStyle role (`x-larks-action-roles`): "answer", "decline", "hang_up", or empty.
+  role:string;
+}
+
+table DesktopNotificationReply {
+  action:string;
+  label:string;
+  placeholder:string;
+  choices:[string];
+  free_form:bool = true;
 }
 
 table DesktopNotificationImageData {
@@ -939,6 +950,29 @@ table DesktopNotification {
   // Android's Notification.EXTRA_IS_GROUP_CONVERSATION
   // (`x-larks-group-conversation`).
   group_conversation:bool;
+  // Separate large icon (`x-larks-large-icon`), distinct from app icon in image_data.
+  large_icon:DesktopNotificationImageData;
+  // Android EXTRA_TEXT (`x-larks-text`) and EXTRA_BIG_TEXT (`x-larks-big-text`).
+  text:string;
+  big_text:string;
+  // Android EXTRA_TITLE_BIG (`x-larks-title-big`) and EXTRA_SUMMARY_TEXT (`x-larks-summary-text`).
+  title_big:string;
+  summary_text:string;
+  // Android InboxStyle EXTRA_TEXT_LINES (`x-larks-lines`).
+  lines:[string];
+  // Android EXTRA_PROGRESS_INDETERMINATE (`x-larks-progress-indeterminate`).
+  progress_indeterminate:bool;
+  // Android Notification.color (`x-larks-color`, 0xAARRGGBB, 0 = none) and isColorized().
+  color:uint;
+  colorized:bool;
+  // Android Notification.showsTime() (`x-larks-show-when`).
+  show_when:bool = true;
+  // Android BigPictureStyle JPEG path (`x-larks-picture`) and collapsed thumbnail flag.
+  picture_path:string;
+  picture_collapsed:bool;
+  // Android RemoteInput reply actions (`x-larks-replies`) and EXTRA_REMOTE_INPUT_HISTORY.
+  replies:[DesktopNotificationReply];
+  reply_history:[string];
 }
 
 table DesktopNotificationEvent {
@@ -952,6 +986,7 @@ table DesktopNotificationCommand {
   kind:DesktopNotificationCommandKind = Dismiss;
   notification_id:uint;
   action_key:string;
+  reply_text:string;
 }
 
 // A bounded snapshot of one legacy XEmbed icon hosted inside Xwayland. Pixels

@@ -1100,6 +1100,16 @@ fn decode_notification_command(
                 Ok(NotificationCommand::InvokeDefault { notification_id })
             }
         }
+        fb::DesktopNotificationCommandKind::Reply => {
+            validate_required_string(command.reply_text())?;
+            Ok(NotificationCommand::Reply {
+                notification_id,
+                reply_text: command
+                    .reply_text()
+                    .expect("validated notification reply text")
+                    .to_owned(),
+            })
+        }
         _ => Err(WireError::Enumeration),
     }
 }

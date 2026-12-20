@@ -937,12 +937,14 @@ class LarksWireCodec {
     generated.DesktopNotificationCommandKind kind,
     int notificationId, {
     String? actionKey,
+    String? replyText,
   }) {
     if (notificationId <= 0 || notificationId > 0xffffffff) {
       return null;
     }
     final invokesNamedAction =
         kind == generated.DesktopNotificationCommandKind.InvokeAction;
+    final sendsReply = kind == generated.DesktopNotificationCommandKind.Reply;
     if (invokesNamedAction) {
       if (actionKey == null ||
           actionKey.isEmpty ||
@@ -952,6 +954,15 @@ class LarksWireCodec {
     } else if (actionKey != null && actionKey.isNotEmpty) {
       return null;
     }
+    if (sendsReply) {
+      if (replyText == null ||
+          replyText.isEmpty ||
+          !fitsUtf8ByteLimit(replyText, larksWireMaxStringLength)) {
+        return null;
+      }
+    } else if (replyText != null && replyText.isNotEmpty) {
+      return null;
+    }
 
     return _encodeEnvelope(
       generated.PayloadTypeId.DesktopNotificationCommand,
@@ -959,6 +970,7 @@ class LarksWireCodec {
         kind: kind,
         notificationId: notificationId,
         actionKey: invokesNamedAction ? actionKey : null,
+        replyText: sendsReply ? replyText : null,
       ),
     );
   }
@@ -1424,14 +1436,21 @@ class LarksWireCodec {
       final key = action.key ?? '';
       final label = action.label ?? '';
       final intent = action.intent ?? '';
+      final role = action.role ?? '';
       if (key.length > larksWireMaxStringLength ||
           label.length > larksWireMaxStringLength ||
-          intent.length > larksWireMaxStringLength) {
+          intent.length > larksWireMaxStringLength ||
+          role.length > larksWireMaxStringLength) {
         rejectedStructuredMessages += 1;
         return null;
       }
       actions.add(
-        model.DesktopNotificationAction(key: key, label: label, intent: intent),
+        model.DesktopNotificationAction(
+          key: key,
+          label: label,
+          intent: intent,
+          role: role,
+        ),
       );
     }
 
@@ -1499,10 +1518,26 @@ class LarksWireCodec {
 
     final image = decodeImage(source.imageData);
     final smallIcon = decodeImage(source.smallIcon);
+    final largeIcon = decodeImage(source.largeIcon);
     if (malformed) {
       rejectedStructuredMessages += 1;
       return null;
     }
+
+    final replies = <model.DesktopNotificationReply>[
+      for (final reply
+          in source.replies ?? const <generated.DesktopNotificationReply>[])
+        if ((reply.action ?? '').isNotEmpty)
+          model.DesktopNotificationReply(
+            action: reply.action!,
+            label: reply.label ?? '',
+            placeholder: reply.placeholder ?? '',
+            choices: List<String>.unmodifiable(
+              reply.choices ?? const <String>[],
+            ),
+            freeForm: reply.freeForm,
+          ),
+    ];
 
     return model.DesktopNotificationEvent(
       kind: kind,
@@ -1557,6 +1592,22 @@ class LarksWireCodec {
         countDown: source.countDown,
         callType: callType,
         groupConversation: source.groupConversation,
+        largeIcon: largeIcon,
+        text: source.text ?? '',
+        bigText: source.bigText ?? '',
+        titleBig: source.titleBig ?? '',
+        summaryText: source.summaryText ?? '',
+        lines: List<String>.unmodifiable(source.lines ?? const <String>[]),
+        progressIndeterminate: source.progressIndeterminate,
+        color: source.color,
+        colorized: source.colorized,
+        showWhen: source.showWhen,
+        picturePath: source.picturePath ?? '',
+        pictureCollapsed: source.pictureCollapsed,
+        replies: List<model.DesktopNotificationReply>.unmodifiable(replies),
+        replyHistory: List<String>.unmodifiable(
+          source.replyHistory ?? const <String>[],
+        ),
       ),
     );
   }
