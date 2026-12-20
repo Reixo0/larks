@@ -573,6 +573,11 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
       _Dimens.sliderWidth,
       sliderHeight,
     );
+    final mediaPlaying = ref.watch(
+      mediaPlaybackProvider.select(
+        (v) => v.value?.available == true && v.value!.playing,
+      ),
+    );
     final appVolumeEnabled = ref.watch(
       shellSettingsProvider.select((s) => s.sound.appVolume),
     );
@@ -812,8 +817,11 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _openPanel,
-              // ic_tuner, tinted materialColorPrimary.
-              child: Icon(Icons.tune_rounded, size: 24, color: scheme.primary),
+              // Animated sound-wave while media plays (EvolutionX playing-state
+              // panel button, kept in landscape too), else ic_tuner.
+              child: mediaPlaying
+                  ? _AnimatedSoundWave(color: scheme.primary)
+                  : Icon(Icons.tune_rounded, size: 24, color: scheme.primary),
             ),
           ),
         ),
@@ -1309,4 +1317,94 @@ class _RingerButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Animated 3-bar sound-wave icon shown on the volume dialog's panel button
+/// while media is playing.
+class _AnimatedSoundWave extends StatefulWidget {
+  const _AnimatedSoundWave({required this.color});
+
+  final Color color;
+
+  @override
+  State<_AnimatedSoundWave> createState() => _AnimatedSoundWaveState();
+}
+
+class _AnimatedSoundWaveState extends State<_AnimatedSoundWave>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.25;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => CustomPaint(
+          size: const Size.square(24),
+          painter: _SoundWavePainter(
+            phase: _controller.value * 2 * math.pi,
+            color: widget.color,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoundWavePainter extends CustomPainter {
+  const _SoundWavePainter({required this.phase, required this.color});
+
+  final double phase;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    const barWidth = 2.5;
+    const gap = 2.5;
+    const offsets = [0.0, 1.6, 3.2, 4.8];
+    const minH = 5.0;
+    const maxH = 16.0;
+    final totalWidth = barWidth * 4 + gap * 3;
+    final startX = (size.width - totalWidth) / 2;
+    final cy = size.height / 2;
+    for (var i = 0; i < 4; i++) {
+      final t = 0.5 + 0.5 * math.sin(phase + offsets[i]);
+      final h = minH + (maxH - minH) * t;
+      final x = startX + i * (barWidth + gap);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, cy - h / 2, barWidth, h),
+          const Radius.circular(barWidth / 2),
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SoundWavePainter old) =>
+      old.phase != phase || old.color != color;
 }

@@ -153,10 +153,15 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
   }
 
   void _show() {
-    setState(() => _mounted = true);
+    setState(() {
+      _mounted = true;
+      _expanded = false;
+    });
     ref.read(audioServiceProvider).requestOutputDevices();
     _sheet.forward();
   }
+
+  bool _expanded = false;
 
   @override
   void dispose() {
@@ -175,11 +180,21 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
       ref.watch(bluetoothProvider),
       l10n,
     );
+    final playback = ref.watch(mediaPlaybackProvider).value;
+    final isPlaying =
+        playback != null && playback.available && playback.playing;
+    final playingApp = isPlaying ? playback.identity.trim() : '';
     final levels = {for (final role in widget.roles) role.role: role};
     final roles = [
       for (final role in _order)
         if (levels.containsKey(role)) levels[role]!,
     ];
+    final expandable =
+        isPlaying && levels.containsKey(AudioRole.media) && roles.length > 1;
+    final collapsedMediaOnly = expandable && !_expanded;
+    final shownRoles = collapsedMediaOnly
+        ? [levels[AudioRole.media]!]
+        : roles;
     final landscape = _phoneLandscape(MediaQuery.sizeOf(context));
 
     // MediaOutputComponent: where audio plays; a tap opens the output
@@ -195,7 +210,11 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l10n.volumePanelPlaysOn,
+                  playingApp.isNotEmpty
+                      ? 'Playing $playingApp on'
+                      : l10n.volumePanelPlaysOn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
                     height: 20 / 14,
@@ -242,7 +261,7 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
     );
 
     final sliders = [
-      for (final (i, role) in roles.indexed) ...[
+      for (final (i, role) in shownRoles.indexed) ...[
         if (i > 0) const SizedBox(height: 4),
         Text(
           _label(context, role.role),
@@ -253,7 +272,49 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
             color: scheme.onSurface,
           ),
         ),
-        SizedBox(height: 52, child: _slider(role, inScrollable: landscape)),
+        if (expandable && i == 0)
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: _slider(role, inScrollable: landscape),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Semantics(
+                button: true,
+                expanded: _expanded,
+                label: l10n.volumeRolesShow,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0.0,
+                        duration: androidDuration(200),
+                        curve: AndroidInterpolators.emphasizedDecelerate,
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 24,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          SizedBox(height: 52, child: _slider(role, inScrollable: landscape)),
       ],
     ];
 
@@ -306,7 +367,16 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
         : <Widget>[
             output,
             const SizedBox(height: 20),
-            ...sliders,
+            AnimatedSize(
+              duration: androidDuration(220),
+              curve: AndroidInterpolators.emphasizedDecelerate,
+              alignment: Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: sliders,
+              ),
+            ),
             const SizedBox(height: 24),
             bottomBar,
           ];
