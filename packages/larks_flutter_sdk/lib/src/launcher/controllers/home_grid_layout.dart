@@ -614,7 +614,12 @@ class HomeGridLayout {
     final colliding = <String>{};
     for (final cell in targetCells) {
       final id = occupied[cell];
-      if (id != null) colliding.add(id);
+      if (id != null) {
+        // At a Glance (clock widget) is fixed on row 0 on phones and cannot
+        // be displaced or overlapped by dragged apps.
+        if (id == HomeGridItem.clockId) return null;
+        colliding.add(id);
+      }
     }
     if (colliding.isEmpty) return const <String, int>{};
 
@@ -640,6 +645,7 @@ class HomeGridLayout {
       final reserved = targetCells;
 
       bool pushItem(String id, Set<String> visiting) {
+        if (id == HomeGridItem.clockId) return false;
         if (!visiting.add(id)) return false;
         final curAnchor = positions[id]!;
         final curItem = items[id]!.item;

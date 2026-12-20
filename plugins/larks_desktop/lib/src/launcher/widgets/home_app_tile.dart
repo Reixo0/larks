@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
@@ -109,15 +110,47 @@ class HomeAppTile extends StatelessWidget {
         if (LauncherProfile.current.showLabels)
           Builder(
             builder: (context) {
-              final label = Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: labelStyle,
+              final fadeListenable = HomeLabelFade.of(context);
+              if (fadeListenable == null) {
+                return Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: labelStyle,
+                );
+              }
+              return ValueListenableBuilder<double>(
+                valueListenable: fadeListenable,
+                builder: (context, fade, _) {
+                  final alpha = fade.clamp(0.0, 1.0);
+                  final base = labelStyle;
+                  final style = alpha >= 1
+                      ? base
+                      : base.copyWith(
+                          color: base.color?.withValues(
+                            alpha: (base.color?.a ?? 1.0) * alpha,
+                          ),
+                          shadows: [
+                            for (final s in labelShadows)
+                              Shadow(
+                                color: s.color.withValues(
+                                  alpha: s.color.a * alpha,
+                                ),
+                                blurRadius: s.blurRadius,
+                                offset: s.offset,
+                              ),
+                          ],
+                        );
+                  return Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: style,
+                  );
+                },
               );
-              final fade = HomeLabelFade.of(context);
-              return fade >= 1 ? label : Opacity(opacity: fade, child: label);
             },
           ),
       ],
@@ -153,14 +186,15 @@ class _MergePlate extends StatelessWidget {
 }
 
 /// The opacity of the labels of the tiles under it, as an opening folder
-/// fades its apps' names in (BubbleTextView.createTextAlphaAnimator).
+/// fades its apps' names in (BubbleTextView.createTextAlphaAnimator). Driven
+/// via [ValueListenable] so tiles don't rebuild or allocate `saveLayer`s.
 class HomeLabelFade extends InheritedWidget {
   const HomeLabelFade({super.key, required this.opacity, required super.child});
 
-  final double opacity;
+  final ValueListenable<double> opacity;
 
-  static double of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<HomeLabelFade>()?.opacity ?? 1;
+  static ValueListenable<double>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeLabelFade>()?.opacity;
 
   @override
   bool updateShouldNotify(HomeLabelFade oldWidget) =>

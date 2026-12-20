@@ -84,7 +84,10 @@ class LauncherTones {
       accent = _tone(scheme.primaryPalette, dark ? 90 : 40),
       // Folder name: folder_text_color_dark/light, system_neutral1_100
       // (tone 90) dark, system_neutral1_900 (tone 10) light.
-      folderTitle = _tone(scheme.neutralPalette, dark ? 90 : 10);
+      folderTitle = _tone(scheme.neutralPalette, dark ? 90 : 10),
+      // Lawnchair 16 FolderSpringAnimatorSet.addScrimAnimators: black at
+      // 0.32 in dark theme, 0.20 in light theme.
+      folderScrim = Color.fromRGBO(0, 0, 0, dark ? 0.32 : 0.20);
 
   final Color dot;
   final Color folderPreview;
@@ -103,6 +106,7 @@ class LauncherTones {
   final Color searchText;
   final Color accent;
   final Color folderTitle;
+  final Color folderScrim;
 
   static Color _tone(TonalPalette palette, int tone) =>
       Color(palette.tone(tone));

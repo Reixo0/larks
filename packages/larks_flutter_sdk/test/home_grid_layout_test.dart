@@ -393,6 +393,46 @@ void main() {
       expect(next[4]!.id, 'app:b');
       expect(next[5], isNull);
     });
+
+    test('apps cannot drop onto or push the At a Glance clock', () {
+      // Clock spans row 0 (indices 0..3), B at 4 (row 1 col 0), A at 8 (row 2 col 0).
+      final slots = <HomeGridItem?>[
+        HomeGridItem.clock(colSpan: 4, rowSpan: 1),
+        null,
+        null,
+        null,
+        _item('b'),
+        null,
+        null,
+        null,
+        _item('a'),
+      ];
+      // Dropping directly onto row 0 is rejected.
+      expect(
+        HomeGridLayout.pushReorderSolution(
+          slots,
+          _item('a'),
+          1,
+          pageSize,
+          fromIndex: 8,
+          columns: 4,
+        ),
+        isNull,
+      );
+      // Pushing B upward from row 1 into row 0 cannot displace the clock; it
+      // falls back to pushing B right instead.
+      final next = HomeGridLayout.moveSlot(
+        slots,
+        8,
+        4,
+        pageSize,
+        columns: 4,
+        preferredDirections: const [(0, -1), (1, 0)],
+      )!;
+      expect(next[0]!.id, HomeGridItem.clockId);
+      expect(next[4]!.id, 'app:a');
+      expect(next[5]!.id, 'app:b');
+    });
   });
 
   group('resizing', () {

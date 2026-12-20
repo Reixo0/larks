@@ -195,7 +195,15 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         _drawer.value = 0;
       }
     }
-    if (oldWidget.active && !widget.active) _drawer.value = 0;
+    if (oldWidget.active && !widget.active) {
+      _drawer.value = 0;
+      // Launcher3 AbstractFloatingView.closeAllOpenViews on launch end:
+      // once the app covers home (offstage), close any open folder silently
+      // after the current build frame so listeners never setState mid-build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.active) folders.closeImmediately();
+      });
+    }
   }
 
   @override
@@ -242,7 +250,10 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     final box = _boxOf(_dockKey);
     if (box == null) return null;
     return HomeDockGeometry(
-      bounds: box.localToGlobal(Offset.zero) & box.size,
+      bounds: MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      ),
       capacity: _dockCapacity(),
     );
   }
@@ -352,13 +363,6 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   void launch(HomeGridItem app, Rect iconRect) {
     if (_swallowTap || drag.active) return;
     unawaited(launchHomeApp(context, ref, app, iconRect));
-    // Launcher3 closes floating views (an open folder) once the app has
-    // covered home, so home comes back with it closed.
-    if (folders.open.value != null) {
-      Future<void>.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) folders.close();
-      });
-    }
   }
 
   @override
@@ -382,6 +386,12 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   }) {
     if (drag.active) return;
     if (item.resizable) {
+      // Lawnchair 16: At a Glance is a fixed first-row smartspace on phones
+      // and cannot be moved or resized like a widget.
+      if (item.id == HomeGridItem.clockId &&
+          PhoneHomeMetrics.applies(MediaQuery.sizeOf(context))) {
+        return;
+      }
       resize.enter(index);
       _heldWidget = (item: item, index: index, rect: tileRect, start: pointer);
       return;
@@ -1062,65 +1072,85 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       _contentSideways = sideways;
       _contentSize = size;
       final dock = HomeDock(key: _dockKey, capacity: _dockCapacity);
+      final workspaceAndDock = Stack(
+        fit: StackFit.expand,
+        children: [
+          _springLoaded(
+            phone,
+            Padding(
+              padding: phone != null
+                  ? EdgeInsets.only(
+                      top: phone.pages.top,
+                      bottom: size.height - phone.pages.bottom,
+                    )
+                  : _contentPadding(sideways: sideways),
+              child: HomePager(
+                phone: phone,
+                slots: slots,
+                hasError: hasError,
+                controller: _pages,
+                viewportKey: _viewportKey,
+                onLayout: _layout,
+                onPageChanged: _pageChanged,
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: HomeResizeFrame(
+              geometry: () => _geometry,
+              gridToLocal: _gridToSurface,
+            ),
+          ),
+          if (phone != null)
+            // Lawnchair's dock: no plate, one icon centred under each
+            // column. HomeDockGeometry spreads icons from 1 px inside its
+            // bounds with a 2 px wider step, so these bounds land each
+            // centre on its column's.
+            Positioned(
+              left: phone.side + 1,
+              right: phone.side + 1,
+              top: phone.dockTop,
+              height: phone.dockHeight,
+              child: dock,
+            )
+          else if (sideways)
+            Positioned(
+              top: _top,
+              bottom: _dockBottom,
+              right: _dockSide,
+              width: HomeDockGeometry.thickness,
+              child: dock,
+            )
+          else
+            Positioned(
+              left: HomePager.inset - HomeDockGeometry.inset,
+              right: HomePager.inset - HomeDockGeometry.inset,
+              bottom: _dockBottom,
+              height: HomeDockGeometry.thickness,
+              child: dock,
+            ),
+        ],
+      );
       _content = HomeInteractionScope(
         interactions: this,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _springLoaded(
-              phone,
-              Padding(
-                padding: phone != null
-                    ? EdgeInsets.only(
-                        top: phone.pages.top,
-                        bottom: size.height - phone.pages.bottom,
-                      )
-                    : _contentPadding(sideways: sideways),
-                child: HomePager(
-                  phone: phone,
-                  slots: slots,
-                  hasError: hasError,
-                  controller: _pages,
-                  viewportKey: _viewportKey,
-                  onLayout: _layout,
-                  onPageChanged: _pageChanged,
-                ),
-              ),
+            // Lawnchair 16 FolderSpringAnimatorSet: scale workspace and
+            // hotseat to LAUNCHER_SCALE (0.975) behind an open folder.
+            AnimatedBuilder(
+              key: const ValueKey('home_folder_scale'),
+              animation: folders.progress,
+              child: RepaintBoundary(child: workspaceAndDock),
+              builder: (context, child) {
+                final scale = 1.0 - 0.025 * folders.progress.value;
+                return Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.center,
+                  child: child,
+                );
+              },
             ),
-            Positioned.fill(
-              child: HomeResizeFrame(
-                geometry: () => _geometry,
-                gridToLocal: _gridToSurface,
-              ),
-            ),
-            if (phone != null)
-              // Lawnchair's dock: no plate, one icon centred under each
-              // column. HomeDockGeometry spreads icons from 1 px inside its
-              // bounds with a 2 px wider step, so these bounds land each
-              // centre on its column's.
-              Positioned(
-                left: phone.side + 1,
-                right: phone.side + 1,
-                top: phone.dockTop,
-                height: phone.dockHeight,
-                child: dock,
-              )
-            else if (sideways)
-              Positioned(
-                top: _top,
-                bottom: _dockBottom,
-                right: _dockSide,
-                width: HomeDockGeometry.thickness,
-                child: dock,
-              )
-            else
-              Positioned(
-                left: HomePager.inset - HomeDockGeometry.inset,
-                right: HomePager.inset - HomeDockGeometry.inset,
-                bottom: _dockBottom,
-                height: HomeDockGeometry.thickness,
-                child: dock,
-              ),
             const Positioned.fill(child: HomeFolderPanel()),
             const Positioned.fill(child: HomeDragLayer()),
           ],

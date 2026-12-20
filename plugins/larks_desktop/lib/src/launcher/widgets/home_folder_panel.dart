@@ -2,12 +2,14 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
 import '../launcher_profile.dart';
@@ -16,8 +18,8 @@ import 'home_app_tile.dart';
 import 'home_grid_page.dart';
 import 'home_item_icon.dart';
 
-/// The open folder: a glass panel that grows out of the folder's icon over
-/// the frosted home, with the folder's name above it.
+/// The open folder: a paged card that springs out of the folder's icon over
+/// Lawnchair 16's dimmed home, with page dots and an editable name below.
 ///
 /// Its apps launch and lift like home's. An app dragged off the panel
 /// closes it and continues onto the grid.
@@ -31,32 +33,39 @@ class HomeFolderPanel extends ConsumerStatefulWidget {
 class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     with SingleTickerProviderStateMixin
     implements HomeFolderLayout {
-  /// Lawnchair 16's open folder, measured on the emulator (half its px):
-  /// a #1D1F28 card with 28 dp corners, three columns of 121 x 138.5 cells
-  /// 11.5 in from its sides and 35 down, the name centred in an 82 tall
-  /// footer under them; home dimmed beneath. Launcher3 centres it on the
-  /// folder icon, kept inside the workspace's page area (Folder
-  /// .centerAboutIcon, getFolderBoundingBox).
+  /// Lawnchair 16's open folder (FolderPagedView + FolderSpringAnimatorSet):
+  /// up to 4 columns x 4 rows per horizontal page with page dots when > 16
+  /// items; 28 dp (41 px) corners; name centred in an 82 px footer under them;
+  /// scrim black @ 0.32 dark / 0.20 light; spring 380 / 0.98.
   static const double _margin = 16;
   static const double _padX = 11.5;
   static const double _padTop = 35;
-  static const double _gap = 0;
   static const double _maxTileWidth = 121;
   static const double _tileHeight = 138.5;
+  static const double _dotsHeight = 22;
   static const double _footer = 82;
   static const double _radius = 41;
-  static const Color _scrim = Color(0x73000000);
+  static const int _maxColumns = 4;
+  static const int _maxRows = 4;
+  static const int _maxPerPage = _maxColumns * _maxRows;
 
-  /// Launcher3's FolderAnimationManager: 200 ms
-  /// (config_materialFolderExpandDuration) on the standard interpolator,
-  /// both ways.
-  late final _open = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-  );
-  static const Curve _curve = Cubic(0.2, 0, 0, 1);
+  /// Lawnchair 16 `FolderSpringAnimatorSet`: stiffness 380, damping 0.98.
+  static SpringDescription _springDescription() {
+    final s = androidAnimatorScale;
+    final stiffness = s > 0 ? 380.0 / (s * s) : 38000.0;
+    return SpringDescription.withDampingRatio(
+      mass: 1,
+      stiffness: stiffness,
+      ratio: 0.98,
+    );
+  }
 
-  /// The folder name fades in after 32 ms (FOLDER_NAME_ALPHA_DURATION).
+  /// Unbounded controller so the spring simulation never clips velocity.
+  late final _open = AnimationController.unbounded(vsync: this, value: 0)
+    ..addListener(_openTick)
+    ..addStatusListener(_openStatusChanged);
+
+  /// The folder name fades in after 32 ms (~0.16 of the open progress).
   static const double _nameDelay = 32 / 200;
 
   late HomeFolderController _folders;
@@ -65,21 +74,22 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
 
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
+  final _folderPages = PageController(keepPage: false);
   bool _editing = false;
+  int _currentPage = 0;
 
   // The current layout, in this panel's coordinates.
   Rect _card = Rect.zero;
   int _columns = 3;
+  int _rows = 1;
+  int _pageCount = 1;
   Size _tile = const Size(_maxTileWidth, _tileHeight);
+
+  int get _perPage => _columns * _rows;
 
   @override
   void initState() {
     super.initState();
-    _open.addStatusListener((status) {
-      if (status == AnimationStatus.dismissed && _folders.open.value == null) {
-        setState(() => _shown = null);
-      }
-    });
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus) _commitName();
     });
@@ -90,35 +100,106 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     super.didChangeDependencies();
     final folders = HomeInteractionScope.of(context).folders;
     if (_attached && identical(folders, _folders)) return;
-    if (_attached) _folders.open.removeListener(_openChanged);
+    if (_attached) {
+      _folders.open.removeListener(_openChanged);
+      _folders.snapCloseToken.removeListener(_snapClosed);
+    }
     _folders = folders;
     _attached = true;
     _folders.open.addListener(_openChanged);
+    _folders.snapCloseToken.addListener(_snapClosed);
     _openChanged();
   }
 
   @override
   void dispose() {
     _folders.open.removeListener(_openChanged);
+    _folders.snapCloseToken.removeListener(_snapClosed);
     if (identical(_folders.layout, this)) _folders.layout = null;
+    _folders.progress.value = 0;
     _open.dispose();
+    _folderPages.dispose();
     _name.dispose();
     _nameFocus.dispose();
     super.dispose();
   }
 
+  void _snapClosed() {
+    _commitName();
+    if (identical(_folders.layout, this)) _folders.layout = null;
+    _open.stop();
+    _open.value = 0;
+    _folders.progress.value = 0;
+    if (mounted) {
+      setState(() {
+        _editing = false;
+        _shown = null;
+        _currentPage = 0;
+      });
+    }
+  }
+
+  void _openTick() {
+    if (_attached) {
+      _folders.progress.value = _open.value.clamp(0.0, 1.0);
+    }
+  }
+
+  void _openStatusChanged(AnimationStatus status) {
+    if ((status == AnimationStatus.completed ||
+            status == AnimationStatus.dismissed) &&
+        _folders.open.value == null &&
+        _open.value <= 0.01) {
+      _open.value = 0;
+      _folders.progress.value = 0;
+      if (_shown != null && mounted) {
+        setState(() {
+          _shown = null;
+          _currentPage = 0;
+        });
+      }
+    }
+  }
+
+  void _animateTo(double target) {
+    if (androidAnimatorScale == 0) {
+      _open.value = target;
+      _folders.progress.value = target;
+      if (target == 0 && _shown != null && mounted) {
+        setState(() {
+          _shown = null;
+          _currentPage = 0;
+        });
+      }
+      return;
+    }
+    final simulation = SpringSimulation(
+      _springDescription(),
+      _open.value,
+      target,
+      _open.velocity,
+      tolerance: const Tolerance(distance: 0.004, velocity: 0.01),
+    );
+    _open.animateWith(simulation);
+  }
+
   void _openChanged() {
     final open = _folders.open.value;
     if (open != null) {
+      final changedFolder = _shown?.id != open.id;
       _folders.layout = this;
       _editing = false;
+      if (changedFolder) {
+        _currentPage = 0;
+        if (_folderPages.hasClients) _folderPages.jumpToPage(0);
+      }
       setState(() => _shown = open);
-      _open.forward();
+      _animateTo(1);
     } else if (_shown != null) {
       _commitName();
       if (identical(_folders.layout, this)) _folders.layout = null;
       setState(() => _editing = false);
-      _open.reverse();
+      _animateTo(0);
     }
   }
 
@@ -163,9 +244,10 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     return box == null ? rect : rect.shift(box.localToGlobal(Offset.zero));
   }
 
-  Rect _localTile(int position) => Rect.fromLTWH(
-    _padX + (position % _columns) * (_tile.width + _gap),
-    _padTop + (position ~/ _columns) * (_tile.height + _gap),
+  /// Position of [localIndex] (0.._perPage - 1) inside a folder page's grid.
+  Rect _pageTile(int localIndex) => Rect.fromLTWH(
+    (localIndex % _columns) * _tile.width,
+    (localIndex ~/ _columns) * _tile.height,
     _tile.width,
     _tile.height,
   );
@@ -186,30 +268,58 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
         (box?.globalToLocal(global) ?? global) -
         _card.topLeft -
         const Offset(_padX, _padTop);
-    final rows = (count / _columns).ceil();
-    final column = ((local.dx + _gap / 2) / (_tile.width + _gap)).floor().clamp(
-      0,
-      _columns - 1,
-    );
-    final row = ((local.dy + _gap / 2) / (_tile.height + _gap)).floor().clamp(
-      0,
-      math.max(0, rows - 1),
-    );
-    return (row * _columns + column).clamp(0, count - 1).toInt();
+    final column = (local.dx / _tile.width).floor().clamp(0, _columns - 1);
+    final row = (local.dy / _tile.height).floor().clamp(0, _rows - 1);
+    final page = _currentPage.clamp(0, math.max(0, _pageCount - 1));
+    return (page * _perPage + row * _columns + column)
+        .clamp(0, math.max(0, count - 1))
+        .toInt();
   }
 
   @override
-  Rect tileRect(int position) =>
-      _toGlobal(_localTile(position).shift(_card.topLeft));
+  Rect tileRect(int position) {
+    final page = position ~/ _perPage;
+    final localIndex = position % _perPage;
+    final pageWidth = _columns * _tile.width;
+    return _toGlobal(
+      _pageTile(localIndex).shift(
+        _card.topLeft +
+            Offset(_padX + (page - _currentPage) * pageWidth, _padTop),
+      ),
+    );
+  }
 
   // Building -----------------------------------------------------------------
 
   void _layOut(Size size, int count, Rect origin) {
-    _columns = 3;
-    _tile = const Size(_maxTileWidth, _tileHeight);
-    final rows = math.max(1, (count / _columns).ceil());
-    final width = _padX * 2 + _columns * _maxTileWidth;
-    final height = _padTop + rows * _tileHeight + _footer;
+    // Launcher3 FolderGridOrganizer (max 4x4 = 16 per page): keep 3 columns
+    // for <= 9 items, expand to 4x3 (10-12) and 4x4 (13+) with horizontal
+    // paging beyond 16.
+    if (count <= 9) {
+      _columns = 3;
+      _rows = math.max(1, (count / 3).ceil());
+      _pageCount = 1;
+    } else if (count <= 12) {
+      _columns = _maxColumns;
+      _rows = 3;
+      _pageCount = 1;
+    } else {
+      _columns = _maxColumns;
+      _rows = _maxRows;
+      _pageCount = (count / _maxPerPage).ceil();
+    }
+    if (_currentPage >= _pageCount) {
+      _currentPage = math.max(0, _pageCount - 1);
+    }
+    final maxCardWidth = math.max(1.0, size.width - _margin * 2);
+    final tileWidth = math.min(
+      _maxTileWidth,
+      (maxCardWidth - _padX * 2) / _columns,
+    );
+    _tile = Size(tileWidth, _tileHeight);
+    final width = _padX * 2 + _columns * _tile.width;
+    final dots = _pageCount > 1 ? _dotsHeight : 0.0;
+    final height = _padTop + _rows * _tile.height + dots + _footer;
     final metrics = PhoneHomeMetrics(size);
     final bounds = Rect.fromLTRB(
       _margin,
@@ -227,30 +337,187 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     );
   }
 
-  /// The panel [_open] of the way out of the folder's icon, as Launcher3
-  /// opens a folder: the card is revealed from the icon's circle to its
-  /// rounded rectangle while its colour turns from the circle's to its own;
-  /// the apps grow from the previews' size, the four previewed ones from
-  /// their places in the icon; the names fade in.
-  Widget _opening(
-    BuildContext context,
+  /// Builds the folder's inner page view once per data/layout change so the
+  /// open/close spring never rebuilds the `PageView` or its icon tiles.
+  Widget _buildCardContents(
     HomeOpenFolder shown,
     ({int index, HomeGridItem folder}) found,
     String name,
+    LauncherTones tones,
+    Rect circle,
+    double startScale,
   ) {
-    final raw = _open.value;
-    final t = _curve.transform(raw);
-    final box = _box;
-    final circle = box == null
-        ? shown.origin
-        : shown.origin.shift(-box.localToGlobal(Offset.zero));
-    final tones = LauncherTones.of(context);
     final apps = found.folder.folderApps;
-    // The contents' scale and where their top left corner (the card's) is:
-    // the first preview spot's corner at the start.
+    final gridWidth = _columns * _tile.width;
+    final gridHeight = _rows * _tile.height;
+
+    Offset previewShift(int localIndex, double t, double scale) {
+      if (localIndex >= 4 || t >= 1 || scale <= 0) return Offset.zero;
+      final mini = circle.width * HomeFolderIcon.miniOffset;
+      final spot =
+          circle.center +
+          Offset(
+            localIndex.isEven ? -mini : mini,
+            localIndex < 2 ? -mini : mini,
+          );
+      final icon = HomeTileMetrics.iconRectIn(_pageTile(localIndex)).center;
+      final start = circle.topLeft + icon * startScale;
+      return (spot - start) * (1 - t) / scale;
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          key: const ValueKey('folder_grid'),
+          left: _padX,
+          top: _padTop,
+          width: gridWidth,
+          height: gridHeight,
+          child: HomeLabelFade(
+            opacity: _folders.progress,
+            child: PageView.builder(
+              key: ValueKey('folder_paged_view:${shown.id}'),
+              controller: _folderPages,
+              physics: _pageCount > 1
+                  ? const PageScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
+              itemCount: _pageCount,
+              onPageChanged: (page) {
+                if (page != _currentPage) {
+                  setState(() => _currentPage = page);
+                }
+              },
+              itemBuilder: (context, pageIndex) {
+                final start = pageIndex * _perPage;
+                final end = math.min(apps.length, start + _perPage);
+                return Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (var i = start; i < end; i++)
+                      if (pageIndex == 0)
+                        Positioned.fill(
+                          key: ValueKey(apps[i].id),
+                          child: AnimatedBuilder(
+                            animation: _open,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                HomeSlidingTile(
+                                  key: ValueKey(apps[i].id),
+                                  rect: _pageTile(i - start),
+                                  item: apps[i],
+                                  index: found.index,
+                                  inFolder: true,
+                                ),
+                              ],
+                            ),
+                            builder: (context, child) {
+                              final t = _open.value.clamp(0.0, 1.0);
+                              final scale = lerpDouble(startScale, 1, t)!;
+                              return Transform.translate(
+                                offset: i - start < 4
+                                    ? previewShift(i - start, t, scale)
+                                    : Offset.zero,
+                                child: child,
+                              );
+                            },
+                          ),
+                        )
+                      else
+                        HomeSlidingTile(
+                          key: ValueKey(apps[i].id),
+                          rect: _pageTile(i - start),
+                          item: apps[i],
+                          index: found.index,
+                          inFolder: true,
+                        ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+        if (_pageCount > 1)
+          Positioned(
+            key: const ValueKey('folder_dots'),
+            left: _padX,
+            width: gridWidth,
+            top: _padTop + gridHeight,
+            height: _dotsHeight,
+            child: ValueListenableBuilder<double>(
+              valueListenable: _folders.progress,
+              builder: (context, t, _) {
+                final nameFade =
+                    ((t - _nameDelay) / (1 - _nameDelay)).clamp(0.0, 1.0);
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var p = 0; p < _pageCount; p++)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.symmetric(horizontal: 5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tones.folderTitle.withValues(
+                            alpha: (p == _currentPage ? 1.0 : 0.35) * nameFade,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        Positioned(
+          key: const ValueKey('folder_footer'),
+          left: _padX,
+          width: _card.width - _padX * 2,
+          top: _card.height - _footer,
+          height: _footer,
+          child: Center(
+            child: _editing
+                ? _NameField(controller: _name, focusNode: _nameFocus)
+                : ValueListenableBuilder<double>(
+                    valueListenable: _folders.progress,
+                    builder: (context, t, _) {
+                      final nameFade =
+                          ((t - _nameDelay) / (1 - _nameDelay)).clamp(0.0, 1.0);
+                      return GestureDetector(
+                        onTap: () => _startEditing(name),
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _NameField.style.copyWith(
+                            color: tones.folderTitle.withValues(
+                              alpha: tones.folderTitle.a * nameFade,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The panel [_open] of the way out of the folder's icon: only the outer
+  /// clip, background colour, and card transform tick per frame; [cardContents]
+  /// is passed as `AnimatedBuilder.child` so `PageView` and icon tiles never
+  /// rebuild during the spring.
+  Widget _openingFrame(
+    LauncherTones tones,
+    Rect circle,
+    double startScale,
+    Widget cardContents,
+  ) {
+    final t = _open.value.clamp(0.0, 1.0);
     const pad = Offset(_padX, _padTop);
-    final startScale =
-        circle.width * HomeFolderIcon.miniFraction / HomeTileMetrics.icon;
     final scale = lerpDouble(startScale, 1, t)!;
     final origin = Offset.lerp(
       circle.topLeft - pad * startScale,
@@ -261,24 +528,10 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
       Rect.lerp(circle, _card, t)!,
       Radius.circular(lerpDouble(circle.shortestSide / 2, _radius, t)!),
     );
-    Matrix4 placed(Offset shift) => Matrix4.identity()
-      ..translateByDouble(origin.dx + shift.dx, origin.dy + shift.dy, 0, 1)
+    final cardTransform = Matrix4.identity()
+      ..translateByDouble(origin.dx, origin.dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
-    // Where a previewed app's icon starts: its spot in the folder's icon.
-    Offset previewShift(int position) {
-      if (position >= 4 || t >= 1) return Offset.zero;
-      final mini = circle.width * HomeFolderIcon.miniOffset;
-      final spot =
-          circle.center +
-          Offset(position.isEven ? -mini : mini, position < 2 ? -mini : mini);
-      final icon = HomeTileMetrics.iconRectIn(_localTile(position)).center;
-      final start = circle.topLeft - pad * startScale + icon * startScale;
-      return (spot - start) * (1 - t);
-    }
 
-    final nameFade = _curve.transform(
-      ((raw - _nameDelay) / (1 - _nameDelay)).clamp(0.0, 1.0),
-    );
     return Positioned.fill(
       child: ClipRRect(
         clipper: _RevealClipper(reveal),
@@ -288,72 +541,21 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
           children: [
             Positioned.fromRect(
               rect: reveal.outerRect,
-              child: ClipRRect(
-                borderRadius: BorderRadius.all(reveal.tlRadius),
-                child: ColoredBox(
-                  color: Color.lerp(
-                    tones.folderPreview,
-                    tones.folderBackground,
-                    t,
-                  )!,
-                ),
+              child: ColoredBox(
+                color: Color.lerp(
+                  tones.folderPreview,
+                  tones.folderBackground,
+                  t,
+                )!,
               ),
             ),
-            Transform(
-              transform: placed(Offset.zero),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: _padX,
-                    width: _card.width - _padX * 2,
-                    top: _card.height - _footer,
-                    height: _footer,
-                    child: Opacity(
-                      opacity: nameFade,
-                      child: Center(
-                        child: _editing
-                            ? _NameField(
-                                controller: _name,
-                                focusNode: _nameFocus,
-                              )
-                            : GestureDetector(
-                                onTap: () => _startEditing(name),
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: _NameField.style.copyWith(
-                                    color: LauncherTones.of(context)
-                                        .folderTitle,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            Positioned(
+              left: 0,
+              top: 0,
+              width: _card.width,
+              height: _card.height,
+              child: Transform(transform: cardTransform, child: cardContents),
             ),
-            for (var position = 0; position < apps.length; position++)
-              Transform(
-                transform: placed(previewShift(position)),
-                child: HomeLabelFade(
-                  opacity: t,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      HomeSlidingTile(
-                        key: ValueKey(apps[position].id),
-                        rect: _localTile(position),
-                        item: apps[position],
-                        index: found.index,
-                        inFolder: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -376,6 +578,7 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     }
     final folder = found.folder;
     final apps = folder.folderApps;
+    final tones = LauncherTones.of(context);
     // Closing, the panel lets home take touches at once.
     return IgnorePointer(
       ignoring: _folders.open.value == null,
@@ -383,23 +586,47 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
         builder: (context, constraints) {
           _layOut(constraints.biggest, apps.length, shown.origin);
           final name = folder.folderName ?? '';
+          final box = _box;
+          final circle = box == null
+              ? shown.origin
+              : shown.origin.shift(-box.localToGlobal(Offset.zero));
+          final startScale =
+              circle.width * HomeFolderIcon.miniFraction / HomeTileMetrics.icon;
+          final cardContents = _buildCardContents(
+            shown,
+            found,
+            name,
+            tones,
+            circle,
+            startScale,
+          );
           return Stack(
             fit: StackFit.expand,
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _folders.close,
-                child: FadeTransition(
-                  opacity: _open,
-                  child: const ColoredBox(color: _scrim),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _folders.progress,
+                  builder: (context, progress, _) => ColoredBox(
+                    color: tones.folderScrim.withValues(
+                      alpha: tones.folderScrim.a * progress,
+                    ),
+                  ),
                 ),
               ),
               // A tap between the apps stays on the panel, not the scrim.
-              if (_folders.open.value != null)
-                Positioned.fromRect(rect: _card, child: const AbsorbPointer()),
+              Positioned.fromRect(
+                key: const ValueKey('folder_card_shield'),
+                rect: _card,
+                child: AbsorbPointer(absorbing: _folders.open.value != null),
+              ),
               AnimatedBuilder(
+                key: const ValueKey('folder_content'),
                 animation: _open,
-                builder: (context, _) => _opening(context, shown, found, name),
+                child: cardContents,
+                builder: (context, child) =>
+                    _openingFrame(tones, circle, startScale, child!),
               ),
             ],
           );

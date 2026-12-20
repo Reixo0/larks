@@ -108,13 +108,35 @@ abstract interface class HomeFolderLayout {
 class HomeFolderController {
   final open = ValueNotifier<HomeOpenFolder?>(null);
 
+  /// Open progress [0..1] driven by [HomeFolderPanel]'s spring, used to scale
+  /// the workspace and dock to Lawnchair 16's `LAUNCHER_SCALE` (0.975).
+  final progress = ValueNotifier<double>(0);
+
+  /// Incremented by [closeImmediately] so [HomeFolderPanel] snaps closed even
+  /// if [open] was already null during a mid-flight close spring.
+  final snapCloseToken = ValueNotifier<int>(0);
+
   /// The panel's layout while it is shown.
   HomeFolderLayout? layout;
 
-  void show(String id, Rect origin) =>
-      open.value = HomeOpenFolder(id: id, origin: origin);
+  void show(String id, Rect origin) {
+    open.value = HomeOpenFolder(id: id, origin: origin);
+  }
 
-  void close() => open.value = null;
+  void close() {
+    open.value = null;
+  }
 
-  void dispose() => open.dispose();
+  void closeImmediately() {
+    if (open.value == null && progress.value == 0) return;
+    open.value = null;
+    progress.value = 0;
+    snapCloseToken.value += 1;
+  }
+
+  void dispose() {
+    open.dispose();
+    progress.dispose();
+    snapCloseToken.dispose();
+  }
 }
