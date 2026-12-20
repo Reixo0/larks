@@ -214,17 +214,21 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
               // Second half (level < 0.5): drawHStretch — thin white line
               // shrinking horizontally from 2x width to 0, dimming to 0.25.
               final level = 1.0 - _accelerateDecelerate(rawT);
+              final physPx = 1.0 / MediaQuery.devicePixelRatioOf(context);
               if (level >= 0.5) {
                 final stretch = (1.0 - (level - 0.5) / 0.5).clamp(0.0, 1.0);
+                final ar = _scurve(stretch, 7.5).clamp(0.0, 1.0);
                 final ag = _scurve(stretch, 8.0).clamp(0.0, 1.0);
+                final ab = _scurve(stretch, 8.5).clamp(0.0, 1.0);
                 scaleX = 1.0 + ag;
                 scaleY = (1.0 - ag).clamp(0.002, 1.0);
-                if (ag > 0.01) {
+                if (ab > 0.01) {
                   overlay = CustomPaint(
                     painter: _CrtVFlashPainter(
-                      scaleX: scaleX,
-                      scaleY: scaleY,
-                      whiteAlpha: ag,
+                      ar: ar,
+                      ag: ag,
+                      ab: ab,
+                      lineHeight: physPx,
                     ),
                   );
                 }
@@ -238,6 +242,7 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
                     painter: _CrtHLinePainter(
                       widthFactor: 2.0 * (1.0 - ag),
                       brightness: brightness,
+                      lineHeight: physPx,
                     ),
                   );
                 }
@@ -312,49 +317,66 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
   static double _sigmoid(double x, double s) => 1.0 / (1.0 + math.exp(-x * s));
 }
 
-/// Additive white highlight drawn over the vertically collapsing CRT quad
-/// (`ElectronBeam.drawVStretch`: `drawSolidQuad(ag, ag, ag, 1.0)` with
-/// `GL_ONE, GL_ONE`).
+/// Additive R, G, B phosphor planes (scurve 7.5 / 8.0 / 8.5) and white
+/// highlight drawn over the vertically collapsing CRT quad
+/// (`ElectronBeam.drawVStretch` with `GL_ONE, GL_ONE`).
 class _CrtVFlashPainter extends CustomPainter {
   const _CrtVFlashPainter({
-    required this.scaleX,
-    required this.scaleY,
-    required this.whiteAlpha,
+    required this.ar,
+    required this.ag,
+    required this.ab,
+    required this.lineHeight,
   });
 
-  final double scaleX;
-  final double scaleY;
-  final double whiteAlpha;
+  final double ar;
+  final double ag;
+  final double ab;
+  final double lineHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width * scaleX;
-    final h = math.max(1.5, size.height * scaleY);
-    final rect = Rect.fromCenter(
-      center: Offset(size.width * 0.5, size.height * 0.5),
-      width: w,
-      height: h,
-    );
-    final paint = Paint()
-      ..color = Color.fromRGBO(255, 255, 255, whiteAlpha.clamp(0.0, 1.0));
-    canvas.drawRect(rect, paint);
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    void plane(double a, Color color) {
+      if (a <= 0.005) return;
+      final rect = Rect.fromCenter(
+        center: center,
+        width: size.width * (1.0 + a),
+        height: math.max(lineHeight, size.height * (1.0 - a)),
+      );
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = color
+          ..blendMode = BlendMode.plus,
+      );
+    }
+
+    plane(ar, Color.fromRGBO(255, 0, 0, ag));
+    plane(ag, Color.fromRGBO(0, 255, 0, ag));
+    plane(ab, Color.fromRGBO(0, 0, 255, ag));
   }
 
   @override
   bool shouldRepaint(_CrtVFlashPainter oldDelegate) =>
-      oldDelegate.scaleX != scaleX ||
-      oldDelegate.scaleY != scaleY ||
-      oldDelegate.whiteAlpha != whiteAlpha;
+      oldDelegate.ar != ar ||
+      oldDelegate.ag != ag ||
+      oldDelegate.ab != ab ||
+      oldDelegate.lineHeight != lineHeight;
 }
 
 /// Thin horizontal white electron beam shrinking inward to a center dot
 /// (`ElectronBeam.drawHStretch`: `setHStretchQuad(ag)` -> width `2*W*(1-ag)`,
-/// 1 px height, color `1 - 0.75 * ag`).
+/// 1 physical px height, color `1 - 0.75 * ag`).
 class _CrtHLinePainter extends CustomPainter {
-  const _CrtHLinePainter({required this.widthFactor, required this.brightness});
+  const _CrtHLinePainter({
+    required this.widthFactor,
+    required this.brightness,
+    required this.lineHeight,
+  });
 
   final double widthFactor;
   final double brightness;
+  final double lineHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -363,7 +385,7 @@ class _CrtHLinePainter extends CustomPainter {
     final rect = Rect.fromCenter(
       center: Offset(size.width * 0.5, size.height * 0.5),
       width: w,
-      height: 1.5,
+      height: lineHeight,
     );
     final c = (brightness * 255.0).round().clamp(0, 255);
     canvas.drawRect(rect, Paint()..color = Color.fromARGB(255, c, c, c));
@@ -372,7 +394,8 @@ class _CrtHLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_CrtHLinePainter oldDelegate) =>
       oldDelegate.widthFactor != widthFactor ||
-      oldDelegate.brightness != brightness;
+      oldDelegate.brightness != brightness ||
+      oldDelegate.lineHeight != lineHeight;
 }
 
 /// Exact AOSP `PowerButtonReveal` + `LightRevealScrim` math

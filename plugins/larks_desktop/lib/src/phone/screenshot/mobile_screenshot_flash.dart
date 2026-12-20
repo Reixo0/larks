@@ -553,7 +553,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
                           padding: EdgeInsets.all(8.0 * dp),
                           decoration: BoxDecoration(
                             color: scheme.surfaceBright,
-                            borderRadius: BorderRadius.circular(999.0),
+                            borderRadius: BorderRadius.circular(20.0 * dp),
                             boxShadow: _elevation(dp),
                           ),
                           child: Row(
@@ -568,7 +568,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
                                   dp: dp,
                                   onTap: _shareScreenshot,
                                 ),
-                                SizedBox(width: 12.0 * dp),
+                                SizedBox(width: 8.0 * dp),
                               ],
                               _ShelfChip(
                                 icon: _editIcon,

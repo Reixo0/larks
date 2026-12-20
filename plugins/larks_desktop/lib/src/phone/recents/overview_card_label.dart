@@ -38,8 +38,9 @@ final _cardApplication = Provider.autoDispose.family<_CardApplication, String>((
 });
 
 /// The app chip over a recents card's top start corner, as Android 17's
-/// IconAppChipView. Collapsed it is a 156 x 36 dp pill 8 dp inside its
-/// 4 dp inset box (task_thumbnail_icon_menu_background_margin_top_start):
+/// IconAppChipView. Collapsed it is a 156 x 36 dp pill 8 dp inside
+/// (`task_thumbnail_icon_menu_background_margin_top_start` = 8 dp) its
+/// 4 dp inset box (`task_thumbnail_icon_menu_expanded_top_start_margin` = 4 dp):
 /// a 24 dp icon 6 dp in, the name 8 dp after it in an 86 dp box (14 sp,
 /// fading at its end), a 24 dp chevron. Opening its menu, [expansion] grows
 /// it to 216 x 52 dp filling the box, the icon to 32 dp, the name box to

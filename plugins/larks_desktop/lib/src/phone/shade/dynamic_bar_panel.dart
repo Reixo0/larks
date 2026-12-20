@@ -777,15 +777,19 @@ class _RoundButtonState extends State<_RoundButton>
       child: AnimatedBuilder(
         animation: _squish,
         builder: (context, child) {
+          // Keyframes: 1 -> 0.95 at 120 ms -> 0.97 at 260 ms -> 1 at 400 ms.
           final t = _squish.value * 400;
-          final grow = t < 120
-              ? Curves.fastOutSlowIn.transform(t / 120) * 0.066
-              : (1 - Curves.fastOutSlowIn.transform((t - 120) / 280)) * 0.066;
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.diagonal3Values(1 + grow, 1 - grow / 2, 1),
-            child: child,
-          );
+          final double scale;
+          if (t < 120) {
+            scale = 1.0 - 0.05 * Curves.fastOutSlowIn.transform(t / 120);
+          } else if (t < 260) {
+            scale =
+                0.95 + 0.02 * Curves.fastOutSlowIn.transform((t - 120) / 140);
+          } else {
+            scale =
+                0.97 + 0.03 * Curves.fastOutSlowIn.transform((t - 260) / 140);
+          }
+          return Transform.scale(scale: scale, child: child);
         },
         child: Container(
           width: widget.size,

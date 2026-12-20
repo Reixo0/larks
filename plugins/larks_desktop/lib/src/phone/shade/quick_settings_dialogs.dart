@@ -83,7 +83,7 @@ abstract final class _QsDialog {
   static const double sideMargin = 16;
   static const double verticalMargin = 48;
   static const double radius = 28;
-  static const double rowHeight = 64;
+  static const double rowHeight = 72;
 
   // AOSP DialogTransitionAnimator LAUNCH_SPRING_PARAMS & COLLAPSE_SPRING_PARAMS,
   // scaled by androidAnimatorScale.
@@ -809,8 +809,7 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
-/// Material 3's switch, drawn without Material: a 52×32 track, a thumb of
-/// 24 dp on and 16 dp off.
+/// SettingsLib Material 3 switch: a 52×28 track, thumb 20 dp on and 16 dp off.
 class PhoneSwitch extends StatelessWidget {
   const PhoneSwitch({super.key, required this.value});
 
@@ -822,15 +821,15 @@ class PhoneSwitch extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : androidDuration(200);
-    final thumb = value ? 24.0 : 16.0;
+    final thumb = value ? 20.0 : 16.0;
     return AnimatedContainer(
       duration: duration,
       curve: AndroidInterpolators.standard,
       width: 52,
-      height: 32,
+      height: 28,
       decoration: BoxDecoration(
         color: value ? scheme.primary : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: value ? scheme.primary : scheme.outline,
           width: 2,
@@ -841,7 +840,7 @@ class PhoneSwitch extends StatelessWidget {
         curve: AndroidInterpolators.standard,
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: value ? 2 : 6),
+          padding: EdgeInsets.symmetric(horizontal: value ? 2 : 4),
           child: AnimatedContainer(
             duration: duration,
             curve: AndroidInterpolators.standard,
@@ -1024,28 +1023,33 @@ class _DialogButtons extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: filled ? scheme.primary : null,
-                border: filled ? null : Border.all(color: scheme.outline),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: filled ? scheme.onPrimary : scheme.primary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+            child: SizedBox(
+              height: 48,
+              child: Center(
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: filled ? scheme.primary : null,
+                    border: filled ? null : Border.all(color: scheme.outline),
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: filled ? scheme.onPrimary : scheme.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+      padding: const EdgeInsets.fromLTRB(16, 32, 16, 18),
       child: Row(
         children: <Widget>[
           for (final b in extra)

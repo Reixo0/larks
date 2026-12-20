@@ -1867,13 +1867,28 @@ class _PixelHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = phoneSchemeOf(context);
-    // The header's text and icons keep the size the owner chose (set when
-    // the shade was 374 dp wide), a little larger than EvolutionX's.
+    // Android TextAppearance.QS.Status: status_bar_shade_header_text_size_sp
+    // 14 sp, variable-body-medium-emphasized (500, opsz 14), letter spacing
+    // 0.01 em (0.14 dp), shade_header_text_color.
     final text = TextStyle(
       color: scheme.onSurface,
-      fontSize: 15.5,
+      fontSize: 14,
       fontWeight: FontWeight.w500,
+      fontVariations: const <FontVariation>[
+        FontVariation('wght', 500),
+        FontVariation('opsz', 14),
+      ],
+      letterSpacing: 0.14,
       height: 1.2,
+    );
+    // Android TextAppearance.QS.Status.Clock: variable-display-small-emphasized
+    // (14 sp scaled by qqs_expand_clock_scale, Google Sans Flex with ROND 100).
+    final clockText = text.copyWith(
+      fontVariations: const <FontVariation>[
+        FontVariation('wght', 500),
+        FontVariation('opsz', 14),
+        FontVariation('ROND', 100),
+      ],
     );
     final clockStyle = ref.watch(
       shellSettingsProvider.select((s) => s.quickSettings.headerClockStyle),
@@ -1882,7 +1897,7 @@ class _PixelHeader extends ConsumerWidget {
       _HeaderPart.clock => _HeaderClock(
         now: ref.watch(clockProvider).value ?? DateTime.now(),
         style: clockStyle,
-        baseText: text,
+        baseText: clockText,
         scheme: scheme,
       ),
       // Android's short date ("Sat, 21 Nov"), which always fits.
@@ -1939,7 +1954,14 @@ class _HeaderClock extends StatelessWidget {
       QsHeaderClockStyle.standard => Text(formatted, style: baseText),
       QsHeaderClockStyle.simple => Text(
         formatted,
-        style: baseText.copyWith(fontWeight: FontWeight.w300),
+        style: baseText.copyWith(
+          fontWeight: FontWeight.w300,
+          fontVariations: const <FontVariation>[
+            FontVariation('wght', 300),
+            FontVariation('opsz', 14),
+            FontVariation('ROND', 100),
+          ],
+        ),
       ),
       QsHeaderClockStyle.chip => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -1952,12 +1974,24 @@ class _HeaderClock extends StatelessWidget {
           style: baseText.copyWith(
             color: scheme.onPrimaryContainer,
             fontWeight: FontWeight.w600,
+            fontVariations: const <FontVariation>[
+              FontVariation('wght', 600),
+              FontVariation('opsz', 14),
+              FontVariation('ROND', 100),
+            ],
           ),
         ),
       ),
       QsHeaderClockStyle.oxygen => RichText(
         text: TextSpan(
-          style: baseText.copyWith(fontWeight: FontWeight.w600),
+          style: baseText.copyWith(
+            fontWeight: FontWeight.w600,
+            fontVariations: const <FontVariation>[
+              FontVariation('wght', 600),
+              FontVariation('opsz', 14),
+              FontVariation('ROND', 100),
+            ],
+          ),
           children: <InlineSpan>[
             for (var i = 0; i < formatted.length; i++)
               TextSpan(

@@ -75,9 +75,6 @@ const double overviewAndroidMaxScale = 0.7;
 /// tall (overview_actions_top_margin, overview_actions_height).
 Rect overviewActionsRectFor(Size size, Rect card) {
   final dp = overviewDpFor(size);
-  if (size.width > size.height) {
-    return Rect.fromLTWH(0, card.bottom + 14 * dp, size.width, 44 * dp);
-  }
   return Rect.fromLTWH(0, card.bottom + 24 * dp, size.width, 48 * dp);
 }
 

@@ -331,7 +331,7 @@ const _accents = <String, Map<String, List<String>>>{
 };
 
 /// Every row but the bottom one is this much taller than it.
-const _tallRow = 1.04;
+const _tallRow = 1.0;
 
 const _separators = ' \n.,!?;:';
 
@@ -1559,7 +1559,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
             : constraints.maxWidth;
         final gutterWidth = constraints.maxWidth - panelWidth;
         final stripHeight = ReferenceShellMetrics.oskSuggestionStripHeight;
-        final horizontalPadding = 4.5 * dp;
+        final horizontalPadding = 4.8 * dp;
         // Portrait: Gboard's key block (ReferenceShellMetrics.osk*).
         final padding = EdgeInsets.fromLTRB(
           horizontalPadding,
@@ -1570,7 +1570,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
             (landscape ? 10.0 : ReferenceShellMetrics.oskKeysBottomDp) * dp,
           ),
         );
-        final keyGap = (oneHanded ? 4.0 : 5.0) * dp;
+        final keyGap = (oneHanded ? 4.0 : 5.5) * dp;
         final rowGap =
             (landscape
                 ? 5.5
@@ -2133,8 +2133,8 @@ class _OskKeyCap extends StatelessWidget {
     Color background;
     Color foreground;
     if (isEnter) {
-      background = scheme.primaryContainer;
-      foreground = scheme.onPrimaryContainer;
+      background = scheme.secondaryContainer;
+      foreground = scheme.onSecondaryContainer;
     } else if (selected && !isShift) {
       // Shift keeps its secondaryContainer key cap on Gboard; only the arrow
       // glyph fills inside when Shift/Caps Lock is active.
@@ -2144,8 +2144,10 @@ class _OskKeyCap extends StatelessWidget {
       background = scheme.secondaryContainer;
       foreground = scheme.onSecondaryContainer;
     } else {
+      // Gboard dark letter keys (~#262d33 on EvolutionX, lighter than
+      // surfaceContainerHigh #1b2025).
       background = isDark
-          ? scheme.surfaceContainerHigh
+          ? Color.lerp(scheme.surfaceContainerHigh, scheme.onSurface, 0.06)!
           : scheme.surfaceContainerLowest;
       foreground = isSpace ? scheme.onSurfaceVariant : scheme.onSurface;
     }
@@ -2161,9 +2163,7 @@ class _OskKeyCap extends StatelessWidget {
     final radius = isPill
         ? BorderRadius.circular(999)
         : BorderRadius.circular(
-            (isShift ||
-                    control == _OskControl.backspace ||
-                    control == _OskControl.extraSymbols ||
+            (control == _OskControl.extraSymbols ||
                     control == _OskControl.symbols)
                 ? 8.5 * dp
                 : 6.5 * dp,
@@ -2179,7 +2179,7 @@ class _OskKeyCap extends StatelessWidget {
           softWrap: false,
           style: ShellText.cardTitle.copyWith(
             color: foreground,
-            fontSize: 13.5 * dp,
+            fontSize: 14.0 * dp,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.4,
             height: 1,
@@ -2248,7 +2248,7 @@ class _OskKeyCap extends StatelessWidget {
               softWrap: false,
               style: ShellText.cardTitle.copyWith(
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
-                fontSize: 10.0 * dp,
+                fontSize: 11.0 * dp,
                 fontWeight: FontWeight.w500,
                 height: 1,
               ),
@@ -2412,8 +2412,8 @@ class _OskKeyLabel extends StatelessWidget {
     final fontSize = isPc
         ? 14.5 * dp
         : isPill
-        ? 15.5 * dp
-        : 22.5 * dp;
+        ? 18.0 * dp
+        : 28.0 * dp;
     final style = ShellText.cardTitle.copyWith(
       color: color,
       fontSize: fontSize,
@@ -3838,13 +3838,13 @@ List<_OskRowData> _letterRowsFor(
       const _OskKeySpec.control(
         _OskControl.shift,
         icon: Icons.arrow_upward_rounded,
-        flex: 15,
+        flex: 16,
       ),
       for (final key in rows[2]) _OskKeySpec.text(key),
       const _OskKeySpec.control(
         _OskControl.backspace,
         icon: Icons.backspace_outlined,
-        flex: 15,
+        flex: 16,
       ),
     ]),
     languageKey ? _letterSpaceRowWithLanguage : _letterSpaceRow,
@@ -3852,14 +3852,14 @@ List<_OskRowData> _letterRowsFor(
 }
 
 const _letterSpaceRow = _OskRowData([
-  _OskKeySpec.control(_OskControl.symbols, flex: 15, pill: true),
-  _OskKeySpec.text(',', flex: 10),
-  _OskKeySpec.control(_OskControl.space, flex: 48),
-  _OskKeySpec.text('.', flex: 10),
+  _OskKeySpec.control(_OskControl.symbols, flex: 150, pill: true),
+  _OskKeySpec.text(',', flex: 95),
+  _OskKeySpec.control(_OskControl.space, flex: 515),
+  _OskKeySpec.text('.', flex: 95),
   _OskKeySpec.control(
     _OskControl.enter,
     icon: Icons.keyboard_return_rounded,
-    flex: 17,
+    flex: 150,
     pill: true,
   ),
 ]);
@@ -3867,15 +3867,15 @@ const _letterSpaceRow = _OskRowData([
 /// With more than one language on, the language key takes a key's width
 /// from the space bar, between the comma and it, as on Gboard.
 const _letterSpaceRowWithLanguage = _OskRowData([
-  _OskKeySpec.control(_OskControl.symbols, flex: 15, pill: true),
-  _OskKeySpec.text(',', flex: 10),
-  _OskKeySpec.control(_OskControl.language, icon: Icons.language, flex: 10),
-  _OskKeySpec.control(_OskControl.space, flex: 38),
-  _OskKeySpec.text('.', flex: 10),
+  _OskKeySpec.control(_OskControl.symbols, flex: 150, pill: true),
+  _OskKeySpec.text(',', flex: 95),
+  _OskKeySpec.control(_OskControl.language, icon: Icons.language, flex: 95),
+  _OskKeySpec.control(_OskControl.space, flex: 420),
+  _OskKeySpec.text('.', flex: 95),
   _OskKeySpec.control(
     _OskControl.enter,
     icon: Icons.keyboard_return_rounded,
-    flex: 17,
+    flex: 150,
     pill: true,
   ),
 ]);

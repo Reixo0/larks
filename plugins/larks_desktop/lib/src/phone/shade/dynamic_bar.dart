@@ -1269,14 +1269,20 @@ class StatusDynamicBar extends ConsumerStatefulWidget {
   ConsumerState<StatusDynamicBar> createState() => _StatusDynamicBarState();
 }
 
-class _StatusDynamicBarState extends ConsumerState<StatusDynamicBar> {
+class _StatusDynamicBarState extends ConsumerState<StatusDynamicBar>
+    with SingleTickerProviderStateMixin {
   /// The media progress moves on its own: redraw while it plays.
   Timer? _tick;
   double _dragX = 0;
+  late final AnimationController _squish = AnimationController(
+    vsync: this,
+    duration: androidDuration(400),
+  );
 
   @override
   void dispose() {
     _tick?.cancel();
+    _squish.dispose();
     super.dispose();
   }
 
@@ -1307,6 +1313,7 @@ class _StatusDynamicBarState extends ConsumerState<StatusDynamicBar> {
       // A tap opens the panel, or closes it when open.
       onTap: visible
           ? () {
+              unawaited(_squish.forward(from: 0));
               final controller = ref.read(dynamicBarProvider.notifier);
               if (state.expanded) {
                 controller.collapse();
@@ -1321,37 +1328,56 @@ class _StatusDynamicBarState extends ConsumerState<StatusDynamicBar> {
         if (_dragX.abs() < 8 * dp) return;
         ref.read(dynamicBarProvider.notifier).cycle(_dragX > 0 ? -1 : 1);
       },
-      child: AnimatedSize(
-        duration: androidDuration(350),
-        curve: AndroidInterpolators.emphasizedDecelerate,
-        alignment: AlignmentDirectional.centerStart,
-        child: AnimatedSwitcher(
-          duration: androidDuration(250),
-          reverseDuration: androidDuration(150),
-          switchInCurve: AndroidInterpolators.emphasizedDecelerate,
-          switchOutCurve: AndroidInterpolators.emphasizedAccelerate,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: AlignmentDirectional.centerStart,
-            children: [...previous, ?current],
-          ),
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
-              child: child,
+      child: AnimatedBuilder(
+        animation: _squish,
+        builder: (context, child) {
+          if (!_squish.isAnimating) return child!;
+          // Keyframes: 1 -> 0.95 at 120 ms -> 0.97 at 260 ms -> 1 at 400 ms.
+          final t = _squish.value * 400;
+          final double scale;
+          if (t < 120) {
+            scale = 1.0 - 0.05 * Curves.fastOutSlowIn.transform(t / 120);
+          } else if (t < 260) {
+            scale =
+                0.95 + 0.02 * Curves.fastOutSlowIn.transform((t - 120) / 140);
+          } else {
+            scale =
+                0.97 + 0.03 * Curves.fastOutSlowIn.transform((t - 260) / 140);
+          }
+          return Transform.scale(scale: scale, child: child);
+        },
+        child: AnimatedSize(
+          duration: androidDuration(350),
+          curve: AndroidInterpolators.emphasizedDecelerate,
+          alignment: AlignmentDirectional.centerStart,
+          child: AnimatedSwitcher(
+            duration: androidDuration(250),
+            reverseDuration: androidDuration(150),
+            switchInCurve: AndroidInterpolators.emphasizedDecelerate,
+            switchOutCurve: AndroidInterpolators.emphasizedAccelerate,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [...previous, ?current],
             ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
+              ),
+            ),
+            child: visible
+                ? Padding(
+                    key: chip.key,
+                    // The chip's own 4 dp before and 2 dp after it.
+                    padding: EdgeInsetsDirectional.only(
+                      start: 4 * dp,
+                      end: 2 * dp,
+                    ),
+                    child: chip,
+                  )
+                : chip,
           ),
-          child: visible
-              ? Padding(
-                  key: chip.key,
-                  // The chip's own 4 dp before and 2 dp after it.
-                  padding: EdgeInsetsDirectional.only(
-                    start: 4 * dp,
-                    end: 2 * dp,
-                  ),
-                  child: chip,
-                )
-              : chip,
         ),
       ),
     );

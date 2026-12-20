@@ -17,15 +17,15 @@ class ReferenceShellMetrics {
   static const double oskSuggestionStripHeight = 60.0;
 
   /// Gboard's portrait key block, in dp (owner's phone, 468 dpi): 12 dp
-  /// under the toolbar, four 47.3 dp rows 11.8 dp apart and 35.9 dp under
+  /// under the toolbar, four 46.8 dp rows 12 dp apart and 35.9 dp under
   /// the space bar. The keys fill it with no gap.
   static const double oskKeysTopDp = 12.0;
-  static const double oskKeyHeightDp = 47.3;
-  static const double oskRowGapDp = 11.8;
-  static const double oskKeysBottomDp = 35.9;
+  static const double oskKeyHeightDp = 46.8;
+  static const double oskRowGapDp = 12.0;
+  static const double oskKeysBottomDp = 35.6;
   static const double oskPortraitKeysDp =
       oskKeysTopDp + 4 * oskKeyHeightDp + 3 * oskRowGapDp + oskKeysBottomDp;
-  static const double edgePanelKeysMaxHeight = 394.0;
+  static const double edgePanelKeysMaxHeight = 400.0;
   static const double edgePanelMaxHeight =
       edgePanelKeysMaxHeight + oskSuggestionStripHeight;
   static const double edgePanelOpenDistance = 86.0;
