@@ -197,8 +197,8 @@ abstract final class AospDepthSpring {
     stiffness: 200 / (androidAnimatorScale * androidAnimatorScale),
   );
 
-  /// max_shade_window_blur_radius, 34 dp, in EvolutionX's pixels.
-  static const double radius = 34 * 2.925;
+  /// EvolutionX's max shade window blur radius in px (175 px).
+  static const double radius = 175.0;
 
   /// It ends within three quarters of a pixel (DynamicAnimation's
   /// VALUE_THRESHOLD_MULTIPLIER; the speed, that in a frame of 16 ms).

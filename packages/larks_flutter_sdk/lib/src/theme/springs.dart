@@ -1,70 +1,118 @@
 import 'dart:ui' show Offset, Rect;
 
+import 'package:flutter/animation.dart' show Cubic, Curves;
 import 'package:flutter/physics.dart' show SpringDescription;
 import 'package:motor/motor.dart' as motor;
 
-import 'motion.dart' show Motion;
-
-/// The shell's physical motion: springs that keep their velocity when a
-/// gesture or a new target redirects them.
-///
-/// Spatial springs move geometry (position, size). Effects springs change
-/// how something looks (opacity, colour); they are critically damped and
-/// never overshoot. Durations are the spring's perceived duration, as in
-/// SwiftUI: the time to travel most of the way, not to rest.
+/// Android Launcher3 / Quickstep physical motion, scaled by the phone's
+/// animator scale (0.75x: durations × 0.75, spring stiffness / 0.75²).
 abstract final class ShellSprings {
-  /// An app growing out of its icon. The little bounce carries the card
-  /// past the screen's edges, where no one sees it, and lets it arrive
-  /// sooner than a critically damped spring would.
-  static const motor.Motion appOpen = motor.CupertinoMotion(
-    duration: Duration(milliseconds: 400),
-    bounce: 0.06,
+  static const double _scale = 0.75;
+  static const double _scale2 = _scale * _scale;
+
+  /// Launcher's 500 ms launch timeline (scaled to 375 ms, decelerate curve).
+  static const motor.Motion appOpen = motor.CurvedMotion(
+    Duration(milliseconds: 375),
+    Cubic(0.0, 0.0, 0.2, 1.0),
   );
 
-  /// An app returning into its icon: a little slower than opening, with a
-  /// soft landing that the icon visibly absorbs.
-  static const motor.Motion appClose = motor.CupertinoMotion(
-    duration: Duration(milliseconds: 460),
-    bounce: 0.12,
-  );
-
-  /// Recents settling open around a released card, or closing back into
-  /// the app. The finger's speed carries over; both reach their end exactly,
-  /// so recents unmounts when closed.
-  static const motor.Motion recentsOpen = motor.SpringMotion(
-    Motion.gentle,
-    snapToEnd: true,
-  );
-  static const motor.Motion recentsClose = motor.SpringMotion(
-    Motion.snappy,
+  /// Launcher's RectFSpringAnim scale spring (`swipe_up_rect_scale`: stiffness
+  /// 200, ratio 0.75, scaled by 0.75²). Used as the default single-motion
+  /// close spring and for width/height in [appClosePerDimension].
+  static final motor.Motion appClose = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 200.0 / _scale2,
+      ratio: 0.75,
+    ),
     snapToEnd: true,
   );
 
-  /// The row of apps moving sideways: a switch between apps, recents
-  /// bringing an app to the centre, and the row closing over a dismissed
-  /// card. The finger's speed carries over, and it lands exactly, so a
-  /// switch ends on the app it heads for.
-  static const motor.Motion appStrip = motor.SpringMotion(
-    Motion.snappy,
+  /// Launcher's RectFSpringAnim per-dimension springs for
+  /// [RectCenterSizeConverter] (`[centerX, centerY, width, height]`):
+  /// `swipe_up_rect_x` (450 / 0.965), `swipe_up_rect_y` (400 / 0.95), and
+  /// `swipe_up_rect_scale` (200 / 0.75), all scaled by 0.75².
+  static final List<motor.Motion> appClosePerDimension = <motor.Motion>[
+    motor.SpringMotion(
+      SpringDescription.withDampingRatio(
+        mass: 1.0,
+        stiffness: 450.0 / _scale2,
+        ratio: 0.965,
+      ),
+      snapToEnd: true,
+    ),
+    motor.SpringMotion(
+      SpringDescription.withDampingRatio(
+        mass: 1.0,
+        stiffness: 400.0 / _scale2,
+        ratio: 0.95,
+      ),
+      snapToEnd: true,
+    ),
+    appClose,
+    appClose,
+  ];
+
+  /// Recents settling open (`swipe_up_rect_y`: stiffness 400, ratio 0.95)
+  /// and closing back into an app (v2 stiffness 500, ratio 0.99).
+  static final motor.Motion recentsOpen = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 400.0 / _scale2,
+      ratio: 0.95,
+    ),
+    snapToEnd: true,
+  );
+  static final motor.Motion recentsClose = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 500.0 / _scale2,
+      ratio: 0.99,
+    ),
     snapToEnd: true,
   );
 
-  /// Recents flung past its first or last card: the row runs on past it
-  /// with the fling's speed and bounces back.
-  static const motor.Motion recentsEdge = motor.SpringMotion(
-    SpringDescription(mass: 1.0, stiffness: 300.0, damping: 24.0),
+  /// The row of apps moving sideways (RectFSpringAnim x: 450 / 0.965).
+  static final motor.Motion appStrip = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 450.0 / _scale2,
+      ratio: 0.965,
+    ),
     snapToEnd: true,
   );
 
-  /// A recents card let go before it was dismissed springs back into its
-  /// slot with a little bounce; a dismissed one leaves at the finger's speed.
-  static const motor.Motion cardReturn = motor.SpringMotion(Motion.bouncy);
-  static const motor.Motion cardDismiss = motor.SpringMotion(Motion.snappy);
+  /// Recents edge bounce (RectFSpringAnim scale: 200 / 0.75).
+  static final motor.Motion recentsEdge = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 200.0 / _scale2,
+      ratio: 0.75,
+    ),
+    snapToEnd: true,
+  );
 
-  /// Content changing in place, such as a placeholder giving way to the
-  /// app's first frame.
-  static const motor.Motion contentFade = motor.CupertinoMotion(
-    duration: Duration(milliseconds: 180),
+  /// A recents card returning to its slot (200 / 0.75) or dismissing
+  /// (500 / 0.99).
+  static final motor.Motion cardReturn = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 200.0 / _scale2,
+      ratio: 0.75,
+    ),
+  );
+  static final motor.Motion cardDismiss = motor.SpringMotion(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 500.0 / _scale2,
+      ratio: 0.99,
+    ),
+  );
+
+  /// Content fade (Launcher recents 217 ms LINEAR, scaled to 163 ms).
+  static const motor.Motion contentFade = motor.CurvedMotion(
+    Duration(milliseconds: 163),
+    Curves.linear,
   );
 }
 

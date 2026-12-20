@@ -182,7 +182,7 @@ String _smallClockTime(BuildContext context, DateTime now) {
 /// face fades out (ClockFaceOutTransition, 133 ms) before the small one
 /// fades in (ClockFaceInTransition, 167 ms after 133 ms).
 abstract final class _KeyguardClockSwitch {
-  static const Duration duration = Duration(milliseconds: 300);
+  static final Duration duration = androidDuration(300);
   static const Curve largeOut = Interval(0.0, 133 / 300);
   static const Curve smallIn = Interval(
     133 / 300,
@@ -713,8 +713,7 @@ class _KeyguardNowPlaying extends ConsumerWidget {
     );
     if (!settings.nowPlaying) return const SizedBox.shrink();
     final card = ref.watch(mediaCardProvider);
-    if (card == null ||
-        card.playback.status != MprisPlaybackStatus.playing) {
+    if (card == null || card.playback.status != MprisPlaybackStatus.playing) {
       return const SizedBox.shrink();
     }
     final title = card.playback.title.trim();
@@ -920,9 +919,7 @@ class _KeyguardShortcutButtonState
         desktopNotificationsProvider.select((s) => s.doNotDisturb),
       ),
       'mute' =>
-        ref.watch(
-          shellSettingsProvider.select((s) => s.sound.ringerMode),
-        ) ==
+        ref.watch(shellSettingsProvider.select((s) => s.sound.ringerMode)) ==
             PhoneRingerMode.silent,
       _ => false,
     };
@@ -938,9 +935,7 @@ class _KeyguardShortcutButtonState
         active ? Icons.notifications_off_rounded : Icons.notifications_outlined,
       _ => Icons.circle_outlined,
     };
-    final bg = active
-        ? scheme.primaryContainer
-        : const Color(0x8A1E1E1E);
+    final bg = active ? scheme.primaryContainer : const Color(0x8A1E1E1E);
     final fg = active ? scheme.onPrimaryContainer : const Color(0xFFFFFFFF);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

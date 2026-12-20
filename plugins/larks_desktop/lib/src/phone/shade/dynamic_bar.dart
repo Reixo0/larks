@@ -11,7 +11,8 @@ import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 
-import '../../core/motion/android_motion.dart' show AndroidInterpolators;
+import '../../core/motion/android_motion.dart'
+    show AndroidInterpolators, androidDuration;
 import '../../core/state/flashlight.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../notifications/notification_media.dart'
@@ -64,8 +65,8 @@ class DynamicBarClock {
 
   /// How often the text changes.
   Duration get tick => kind == DynamicBarClockKind.stopwatch
-      ? const Duration(milliseconds: 200)
-      : const Duration(milliseconds: 500);
+      ? androidDuration(200)
+      : androidDuration(500);
 
   String format(int nowMs) {
     if (paused) return pausedText;
@@ -351,15 +352,15 @@ class DynamicBarController extends Notifier<DynamicBarState> {
       ),
       (_, _) => _update(),
     );
-    ref.listen(
-      referenceShellProvider.select((s) => s.openAppWindows.length),
-      (previous, next) {
-        if (previous != null && previous != next) {
-          _dismissed.remove('app_switch');
-        }
-        _update();
-      },
-    );
+    ref.listen(referenceShellProvider.select((s) => s.openAppWindows.length), (
+      previous,
+      next,
+    ) {
+      if (previous != null && previous != next) {
+        _dismissed.remove('app_switch');
+      }
+      _update();
+    });
     ref.listen(batteryProvider, (previous, next) {
       if (previous != null && !previous.charging && next.charging) {
         _show(
@@ -1321,12 +1322,12 @@ class _StatusDynamicBarState extends ConsumerState<StatusDynamicBar> {
         ref.read(dynamicBarProvider.notifier).cycle(_dragX > 0 ? -1 : 1);
       },
       child: AnimatedSize(
-        duration: const Duration(milliseconds: 350),
+        duration: androidDuration(350),
         curve: AndroidInterpolators.emphasizedDecelerate,
         alignment: AlignmentDirectional.centerStart,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          reverseDuration: const Duration(milliseconds: 150),
+          duration: androidDuration(250),
+          reverseDuration: androidDuration(150),
           switchInCurve: AndroidInterpolators.emphasizedDecelerate,
           switchOutCurve: AndroidInterpolators.emphasizedAccelerate,
           layoutBuilder: (current, previous) => Stack(
@@ -1414,7 +1415,7 @@ class _DynamicChip extends ConsumerWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: 25 * dp, maxWidth: 90 * dp),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: androidDuration(200),
           height: 24 * dp,
           decoration: BoxDecoration(
             color: accent,
@@ -1512,9 +1513,8 @@ class _DynamicChip extends ConsumerWidget {
             clock: clock,
             // PillMono: tabular figures in Google Sans Flex so digits match
             // the chip face without jittering as the clock ticks.
-            style: _text(textColor).copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: _text(textColor)
+                .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         )
       else

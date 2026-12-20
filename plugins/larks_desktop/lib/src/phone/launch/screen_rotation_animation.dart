@@ -10,6 +10,8 @@ import 'package:larks_flutter_sdk/state.dart';
 
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 
+import '../../core/motion/android_motion.dart';
+
 /// Android's screen rotation (WM Shell ScreenRotationAnimation with
 /// core/res anim screen_rotate_*): larksd freezes the frame shown before the
 /// turn and lays the new orientation out at once. The frozen frame covers
@@ -37,8 +39,8 @@ class ScreenRotationAnimation extends ConsumerStatefulWidget {
 class _ScreenRotationAnimationState
     extends ConsumerState<ScreenRotationAnimation>
     with SingleTickerProviderStateMixin {
-  static const Duration _quarter = Duration(milliseconds: 283);
-  static const Duration _half = Duration(milliseconds: 383);
+  static final Duration _quarter = androidDuration(283);
+  static final Duration _half = androidDuration(383);
   static const double _fadeOutMs = 116;
   static const double _overlayDelayMs = 83;
   static const double _overlayMs = 200;

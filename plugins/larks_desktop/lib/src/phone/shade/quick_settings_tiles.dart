@@ -4,8 +4,10 @@ import 'avd_icon.dart';
 import 'slider_haptics.dart';
 
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart' show ColorScheme, Icons;
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
@@ -20,7 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
 import '../theme/phone_scheme.dart';
 import 'qs_tile_bounce.dart';
-import 'shade_expansion_motion.dart' show androidDuration;
+import 'shade_expansion_motion.dart'
+    show androidAnimatorScale, androidDuration;
 import 'shade_launch.dart' show LaunchSource;
 
 /// Android 17 quick-settings geometry, in dp (the shade lays itself out in
@@ -110,17 +113,53 @@ class QuickTile extends StatefulWidget {
   State<QuickTile> createState() => _QuickTileState();
 }
 
-class _QuickTileState extends State<QuickTile>
-    with SingleTickerProviderStateMixin {
-  static final Duration _morph = androidDuration(220);
+class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
+  static const double _scale2 = androidAnimatorScale * androidAnimatorScale;
+
+  /// Compose default spring (animateDpAsState / animateColorAsState:
+  /// stiffness 1500, dampingRatio 1.0), scaled by the animator scale.
+  static final SpringDescription _morphSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 1500 / _scale2);
+  static const Tolerance _morphTolerance = Tolerance(
+    distance: 0.001,
+    velocity: 0.01,
+  );
+
   bool _pressed = false;
+  late final AnimationController _activeAnim = AnimationController.unbounded(
+    vsync: this,
+    value: widget.active ? 1.0 : 0.0,
+  );
   late final AnimationController _tapAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 360),
+    duration: androidDuration(360),
   );
 
   @override
+  void didUpdateWidget(QuickTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      final target = widget.active ? 1.0 : 0.0;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _activeAnim.value = target;
+      } else {
+        _activeAnim.animateWith(
+          SpringSimulation(
+            _morphSpring,
+            _activeAnim.value,
+            target,
+            _activeAnim.velocity,
+            tolerance: _morphTolerance,
+            snapToEnd: true,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _activeAnim.dispose();
     _tapAnim.dispose();
     super.dispose();
   }
@@ -342,30 +381,40 @@ class _QuickTileState extends State<QuickTile>
     final active = widget.active;
     final classic = qs.panelStyle == QsPanelStyle.classic;
     final icon = _icon(active ? scheme.onPrimary : scheme.onSurface);
-    return AnimatedContainer(
-      duration: _morph,
-      curve: AndroidInterpolators.standard,
-      height: PixelQs.tileHeight,
-      decoration: BoxDecoration(
-        // AOSP Tile.kt: active primary, inactive surfaceEffect1; corners
-        // 24 dp active, round inactive (common_tile_default_*).
-        color: _pressedOver(
-          active
-              ? scheme.primary
-              : classic
-              ? scheme.surfaceContainerHigh
-              : scheme.surfaceEffect1,
-          scheme,
-        ),
-        borderRadius: BorderRadius.circular(_tileRadius(qs.tileShape, active)),
-      ),
-      alignment: Alignment.center,
-      child: Opacity(
-        opacity: widget.busy ? 0.6 : dim,
-        child: bounce == null
-            ? icon
-            : ScaleTransition(scale: bounce.iconScale, child: icon),
-      ),
+    final inactiveColor = classic
+        ? scheme.surfaceContainerHigh
+        : scheme.surfaceEffect1;
+    final activeColor = scheme.primary;
+    final inactiveRadius = _tileRadius(qs.tileShape, false);
+    final activeRadius = _tileRadius(qs.tileShape, true);
+    final content = Opacity(
+      opacity: widget.busy ? 0.6 : dim,
+      child: bounce == null
+          ? icon
+          : ScaleTransition(scale: bounce.iconScale, child: icon),
+    );
+    return AnimatedBuilder(
+      animation: _activeAnim,
+      child: content,
+      builder: (context, child) {
+        final t = _activeAnim.value.clamp(0.0, 1.0);
+        return Container(
+          height: PixelQs.tileHeight,
+          decoration: BoxDecoration(
+            // AOSP Tile.kt: active primary, inactive surfaceEffect1; corners
+            // 24 dp active, round inactive (common_tile_default_*).
+            color: _pressedOver(
+              Color.lerp(inactiveColor, activeColor, t)!,
+              scheme,
+            ),
+            borderRadius: BorderRadius.circular(
+              lerpDouble(inactiveRadius, activeRadius, t)!,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: child,
+        );
+      },
     );
   }
 
@@ -404,30 +453,37 @@ class _QuickTileState extends State<QuickTile>
     final classic = qs.panelStyle == QsPanelStyle.classic;
     final subtitle = widget.subtitle;
     final wellRadius = _wellRadius(qs.tileIconShape, active);
+    final inactiveWellRadius = _wellRadius(qs.tileIconShape, false);
+    final activeWellRadius = _wellRadius(qs.tileIconShape, true);
+    final inactiveWellColor = details != null
+        ? scheme.surfaceEffect2
+        : const Color(0x00000000);
+    final activeWellColor = classic ? const Color(0x00000000) : scheme.primary;
     final labelColor = classic && active ? scheme.onPrimary : scheme.onSurface;
     // With details, the well toggles and the text opens them (Android's
     // Internet and Bluetooth tiles).
-    final well = AnimatedContainer(
-      duration: _morph,
-      curve: AndroidInterpolators.standard,
-      width: PixelQs.well,
-      height: PixelQs.well,
-      decoration: BoxDecoration(
-        // Dual-target tiles show surfaceEffect2 in an inactive well.
-        color: classic && active
-            ? const Color(0x00000000)
-            : active
-            ? scheme.primary
-            : details != null
-            ? scheme.surfaceEffect2
-            : const Color(0x00000000),
-        borderRadius: BorderRadius.circular(wellRadius),
-      ),
-      alignment: Alignment.center,
+    final well = AnimatedBuilder(
+      animation: _activeAnim,
       child: Opacity(
         opacity: widget.busy ? 0.6 : 1,
         child: _icon(active ? scheme.onPrimary : scheme.onSurface),
       ),
+      builder: (context, child) {
+        final t = _activeAnim.value.clamp(0.0, 1.0);
+        return Container(
+          width: PixelQs.well,
+          height: PixelQs.well,
+          decoration: BoxDecoration(
+            // Dual-target tiles show surfaceEffect2 in an inactive well.
+            color: Color.lerp(inactiveWellColor, activeWellColor, t)!,
+            borderRadius: BorderRadius.circular(
+              lerpDouble(inactiveWellRadius, activeWellRadius, t)!,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: child,
+        );
+      },
     );
     // AOSP squishes the icon well alone (LargeTileContent's verticalSquish):
     // a shorter rounded shape, centred. The tile's own squish is inside its
@@ -467,55 +523,67 @@ class _QuickTileState extends State<QuickTile>
           ),
       ],
     );
-    return AnimatedContainer(
-      duration: _morph,
-      curve: AndroidInterpolators.standard,
-      height: PixelQs.tileHeight,
-      // AOSP largeTilePadding: start 8, end 12 (8 on dual-target tiles).
-      padding: EdgeInsetsDirectional.fromSTEB(
-        8,
-        0,
-        details != null ? 8 : 12,
-        0,
+    final inactiveTileColor = classic
+        ? scheme.surfaceContainerHigh
+        : scheme.surfaceEffect1;
+    final activeTileColor = classic ? scheme.primary : scheme.surfaceEffect1;
+    final inactiveTileRadius = _tileRadius(qs.tileShape, false);
+    final activeTileRadius = _tileRadius(qs.tileShape, true);
+    final rowContent = Opacity(
+      opacity: dim,
+      child: Row(
+        children: <Widget>[
+          if (details != null)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggle,
+              child: squishedWell,
+            )
+          else
+            squishedWell,
+          // AOSP TileArrangementPadding.
+          const SizedBox(width: 6),
+          Expanded(
+            child: bounce == null
+                ? labels
+                : ScaleTransition(
+                    scale: bounce.textScale,
+                    alignment: Directionality.of(context) == TextDirection.rtl
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: labels,
+                  ),
+          ),
+        ],
       ),
-      alignment: AlignmentDirectional.centerStart,
-      decoration: BoxDecoration(
-        color: _pressedOver(
-          classic
-              ? (active ? scheme.primary : scheme.surfaceContainerHigh)
-              : scheme.surfaceEffect1,
-          scheme,
-        ),
-        borderRadius: BorderRadius.circular(_tileRadius(qs.tileShape, active)),
-      ),
-      child: Opacity(
-        opacity: dim,
-        child: Row(
-          children: <Widget>[
-            if (details != null)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggle,
-                child: squishedWell,
-              )
-            else
-              squishedWell,
-            // AOSP TileArrangementPadding.
-            const SizedBox(width: 6),
-            Expanded(
-              child: bounce == null
-                  ? labels
-                  : ScaleTransition(
-                      scale: bounce.textScale,
-                      alignment: Directionality.of(context) == TextDirection.rtl
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: labels,
-                    ),
+    );
+    return AnimatedBuilder(
+      animation: _activeAnim,
+      child: rowContent,
+      builder: (context, child) {
+        final t = _activeAnim.value.clamp(0.0, 1.0);
+        return Container(
+          height: PixelQs.tileHeight,
+          // AOSP largeTilePadding: start 8, end 12 (8 on dual-target tiles).
+          padding: EdgeInsetsDirectional.fromSTEB(
+            8,
+            0,
+            details != null ? 8 : 12,
+            0,
+          ),
+          alignment: AlignmentDirectional.centerStart,
+          decoration: BoxDecoration(
+            color: _pressedOver(
+              Color.lerp(inactiveTileColor, activeTileColor, t)!,
+              scheme,
             ),
-          ],
-        ),
-      ),
+            borderRadius: BorderRadius.circular(
+              lerpDouble(inactiveTileRadius, activeTileRadius, t)!,
+            ),
+          ),
+          child: child,
+        );
+      },
     );
   }
 }

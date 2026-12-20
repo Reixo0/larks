@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:larks_flutter_sdk/theme.dart';
 
@@ -14,7 +16,8 @@ import 'package:larks_flutter_sdk/theme.dart';
 /// Like EvolutionX, the phone has two blur settings ([windowBlurs] and
 /// [strength], Display > Allow window-level blurs): off, Android draws its
 /// opaque fallbacks ([ShellThemeData.backdropBlurEnabled] is false);
-/// on, every blur is [phoneBlurSigma] at that strength.
+/// on, window blurs use [phoneWindowBlurSigma] and card/dialog backdrop blurs
+/// use [phoneBackdropBlurSigma].
 ShellThemeData phoneShellTheme(
   ShellThemeData base,
   Brightness brightness, {
@@ -33,21 +36,51 @@ ShellThemeData phoneShellTheme(
       ? ShellTransparencyMode.blur
       : ShellTransparencyMode.off,
   backdropBlurLevel: _level,
-  blurStrength: phoneBlurSigma(strength) / _level.sigma,
+  blurStrength: phoneWindowBlurSigma(strength) / _level.sigma,
   panelOpacity: 1,
   cardOpacity: 1,
 );
 
 const ShellBackdropBlurLevel _level = ShellBackdropBlurLevel.best;
 
-/// EvolutionX's largest window blur (AxBlurConfig: 120 px on a 1080 px
-/// wide, 420 dp screen): about 46.7 dp.
-const double phoneMaxBlurRadius = 120 * 420 / 1080;
+/// EvolutionX's shade/bouncer window blur max radius: 175 px at 2.925 px/dp
+/// (32 % -> 56 px ≈ 19.15 dp).
+const double phoneMaxWindowBlurPx = 175;
+const double _phoneDensity = 2.925;
 
-/// The blur at EvolutionX's Blur Strength [strength] (0 to 1: the radius is
-/// that share of [phoneMaxBlurRadius]) as a Gaussian sigma, by Skia's
-/// radius-to-sigma rule (0.57735 r + 0.5).
-double phoneBlurSigma(double strength) {
-  final radius = phoneMaxBlurRadius * strength.clamp(0.0, 1.0);
+/// Shade/bouncer window blur radius in dp at EvolutionX's Blur Strength
+/// [strength] (0 to 1).
+double phoneWindowBlurRadiusDp(double strength) =>
+    (phoneMaxWindowBlurPx / _phoneDensity) * strength.clamp(0.0, 1.0);
+
+/// Window blur Gaussian sigma (Skia's `0.57735 r + 0.5`).
+double phoneWindowBlurSigma(double strength) {
+  final radius = phoneWindowBlurRadiusDp(strength);
   return radius > 0 ? 0.57735 * radius + 0.5 : 0;
 }
+
+/// Backdrop blur (cards, dialogs) radius in dp (`AxBackdropBlurInteractor`:
+/// `min(pct px, 68.06 dp * shortestSideDp / 420)`).
+double phoneBackdropBlurRadiusDp(
+  double strength, {
+  double shortestSideDp = 1216 / _phoneDensity,
+}) {
+  final pctPx = strength.clamp(0.0, 1.0) * 100;
+  final maxDp = 68.06 * shortestSideDp / 420;
+  return math.min(pctPx / _phoneDensity, maxDp);
+}
+
+/// Backdrop blur Gaussian sigma (Skia's `0.57735 r + 0.5`).
+double phoneBackdropBlurSigma(
+  double strength, {
+  double shortestSideDp = 1216 / _phoneDensity,
+}) {
+  final radius = phoneBackdropBlurRadiusDp(
+    strength,
+    shortestSideDp: shortestSideDp,
+  );
+  return radius > 0 ? 0.57735 * radius + 0.5 : 0;
+}
+
+/// Window blur sigma at [strength] (alias of [phoneWindowBlurSigma]).
+double phoneBlurSigma(double strength) => phoneWindowBlurSigma(strength);

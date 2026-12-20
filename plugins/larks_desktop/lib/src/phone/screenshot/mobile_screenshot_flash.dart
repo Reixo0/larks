@@ -72,7 +72,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
 
   late final AnimationController _entrance = AnimationController(
     vsync: this,
-    duration: androidDuration(420),
+    duration: androidDuration(500),
   );
 
   late final AnimationController _dismissal = AnimationController(
@@ -159,7 +159,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
       _filePath = null;
     });
     _entrance
-      ..duration = androidDuration(420)
+      ..duration = androidDuration(500)
       ..forward(from: 0);
     _scheduleAutoDismiss();
     unawaited(_loadCapturedPng(serial, captureTime, previousPath));
@@ -430,8 +430,9 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
               child: AnimatedBuilder(
                 animation: Listenable.merge([_entrance, _dismissal]),
                 builder: (context, child) {
-                  final enterT = AndroidInterpolators.emphasizedDecelerate
-                      .transform(_entrance.value);
+                  final enterT = Curves.fastOutSlowIn.transform(
+                    _entrance.value,
+                  );
                   final dismissT = _dismissing
                       ? AndroidInterpolators.emphasizedAccelerate.transform(
                           _dismissal.value,

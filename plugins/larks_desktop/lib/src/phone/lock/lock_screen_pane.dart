@@ -826,10 +826,11 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                       child: _BouncerBackdrop(
                         reveal: _credentialReveal,
                         scheme: phoneSchemeOf(context),
-                        // The shade's blur radius, 34 dp (max_window_blur_radius),
-                        // as a Gaussian sigma.
+                        // EvolutionX's window blur (175 px * pct/100) as a
+                        // Gaussian sigma, matching the shade.
                         sigma: ShellTheme.of(context).backdropBlurEnabled
-                            ? 34 * (size.width / (1216 / 2.925)) * 0.57735 + 0.5
+                            ? ShellTheme.of(context).backdropBlurSigma *
+                                  (size.width / (1216 / 2.925))
                             : 0,
                       ),
                     ),

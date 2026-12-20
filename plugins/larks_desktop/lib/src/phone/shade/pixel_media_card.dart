@@ -20,6 +20,7 @@ import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../core/motion/android_motion.dart' show androidDuration;
 import '../../core/state/reference_shell_controller.dart';
 import '../state/unlock_then.dart';
 import '../theme/phone_scheme.dart';
@@ -503,7 +504,7 @@ class _PixelMediaCardState extends ConsumerState<PixelMediaCard>
             children: <Widget>[
               // AOSP cross-fades a new artwork (TransitionDrawable, 333 ms).
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 333),
+                duration: androidDuration(333),
                 layoutBuilder: (current, previous) => Stack(
                   fit: StackFit.expand,
                   children: <Widget>[...previous, ?current],
@@ -520,7 +521,7 @@ class _PixelMediaCardState extends ConsumerState<PixelMediaCard>
               ),
               // AOSP: a radial scrim of the scheme's onSurface over the art.
               AnimatedContainer(
-                duration: const Duration(milliseconds: 333),
+                duration: androidDuration(333),
                 decoration: BoxDecoration(
                   color: art == null ? colors.scrim : null,
                   gradient: art == null
@@ -788,12 +789,12 @@ class _PlayPillState extends State<_PlayPill> with TickerProviderStateMixin {
 
   late final AnimationController _container = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 500),
+    duration: androidDuration(500),
     value: 1,
   );
   late final AnimationController _icon = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 333),
+    duration: androidDuration(333),
     value: widget.playing ? 1 : 0,
   );
 
@@ -894,7 +895,7 @@ class _SongTextState extends State<_SongText>
 
   late final AnimationController _change = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (_exit + _enter).round()),
+    duration: androidDuration((_exit + _enter).round()),
     value: 1,
   )..addListener(_swapWhenOut);
   late String _title = widget.title;
@@ -1035,7 +1036,7 @@ class _CardRipplesState extends State<_CardRipples>
     if (_ripples.length >= 10) return;
     final time = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: androidDuration(1500),
     );
     final ripple = (centre: centre, time: time);
     setState(() => _ripples.add(ripple));
@@ -1272,8 +1273,8 @@ class _SeekBarState extends State<WaveformSeekBar>
     with SingleTickerProviderStateMixin {
   /// EvolutionX's WaveformSeekBar: a full turn of the wave every 3.5 s,
   /// its height eased in or out over 300 ms when playback starts or stops.
-  static const _turn = Duration(milliseconds: 3500);
-  static const _fade = Duration(milliseconds: 300);
+  static final _turn = androidDuration(3500);
+  static final _fade = androidDuration(300);
 
   late final Ticker _ticker = createTicker(_onTick);
   Duration _now = Duration.zero;

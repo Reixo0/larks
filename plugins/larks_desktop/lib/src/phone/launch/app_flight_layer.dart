@@ -400,10 +400,12 @@ class _AppFlightLayerState extends ConsumerState<AppFlightLayer>
   void _head(_Flight flight, _Heading heading, {List<double>? velocity}) {
     flight
       ..heading = heading
-      ..grabbed = false
-      ..rect.motion = heading == _Heading.open
-          ? ShellSprings.appOpen
-          : ShellSprings.appClose;
+      ..grabbed = false;
+    if (heading == _Heading.open) {
+      flight.rect.motion = ShellSprings.appOpen;
+    } else {
+      flight.rect.motionPerDimension = ShellSprings.appClosePerDimension;
+    }
     flight.rect.animateTo(
       heading == _Heading.open ? _full : flight.anchor,
       withVelocity: velocity == null ? null : _velocityRect(velocity),

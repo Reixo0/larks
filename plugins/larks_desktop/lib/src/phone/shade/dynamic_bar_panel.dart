@@ -20,7 +20,8 @@ import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 
-import '../../core/motion/android_motion.dart' show AndroidInterpolators;
+import '../../core/motion/android_motion.dart'
+    show AndroidInterpolators, androidDuration;
 import '../../core/state/reference_shell_controller.dart';
 import '../../core/state/reference_shell_metrics.dart';
 import '../../launcher/home_icon_locator.dart' show launcherAppIdentity;
@@ -130,17 +131,17 @@ class _DynamicBarOverlayState extends ConsumerState<DynamicBarOverlay>
   // 300 ms (out 250 ms), both about the top centre.
   late final _Visibility _panel = _Visibility(
     this,
-    fadeIn: const Duration(milliseconds: 250),
-    scaleIn: const Duration(milliseconds: 350),
-    fadeOut: const Duration(milliseconds: 200),
-    scaleOut: const Duration(milliseconds: 250),
+    fadeIn: androidDuration(250),
+    scaleIn: androidDuration(350),
+    fadeOut: androidDuration(200),
+    scaleOut: androidDuration(250),
   );
   late final _Visibility _alert = _Visibility(
     this,
-    fadeIn: const Duration(milliseconds: 300),
-    scaleIn: const Duration(milliseconds: 300),
-    fadeOut: const Duration(milliseconds: 250),
-    scaleOut: const Duration(milliseconds: 250),
+    fadeIn: androidDuration(300),
+    scaleIn: androidDuration(300),
+    fadeOut: androidDuration(250),
+    scaleOut: androidDuration(250),
   );
   StreamSubscription<Object?>? _shellActions;
 
@@ -754,7 +755,7 @@ class _RoundButtonState extends State<_RoundButton>
   /// squishAnimation: 1.066 wide at 120 ms, back by 400 ms.
   late final AnimationController _squish = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 400),
+    duration: androidDuration(400),
   );
 
   @override
@@ -926,7 +927,7 @@ class _RingerChoice extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: androidDuration(150),
         padding: const EdgeInsets.symmetric(vertical: 20),
         decoration: BoxDecoration(
           color: background,
@@ -1035,7 +1036,7 @@ class _PulsingDotState extends State<_PulsingDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 600),
+    duration: androidDuration(600),
   )..repeat(reverse: true);
 
   @override
@@ -1902,10 +1903,7 @@ class _MediaCardState extends ConsumerState<_MediaCard> {
     final service = ref.read(mediaPlayerServiceProvider);
     final playing = media.playing;
     if (playing && _tick == null) {
-      _tick = Timer.periodic(
-        const Duration(milliseconds: 250),
-        (_) => setState(() {}),
-      );
+      _tick = Timer.periodic(androidDuration(250), (_) => setState(() {}));
     } else if (!playing) {
       _tick?.cancel();
       _tick = null;
@@ -2423,11 +2421,11 @@ class _AlertCardState extends ConsumerState<_AlertCard> {
       child: _IslandCard(
         scheme: scheme,
         child: AnimatedSize(
-          duration: const Duration(milliseconds: 300),
+          duration: androidDuration(300),
           curve: AndroidInterpolators.emphasizedDecelerate,
           alignment: Alignment.topCenter,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
+            duration: androidDuration(200),
             layoutBuilder: (current, previous) => Stack(
               alignment: Alignment.topCenter,
               children: [...previous, ?current],

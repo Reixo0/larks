@@ -51,13 +51,13 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
   Offset _fingerprintOrigin = const Offset(0.5, 0.753);
 
   // EvolutionX DisplayPowerController.COLOR_FADE_OFF_ANIMATION_DURATION_MILLIS = 400
-  // (scaled by androidDuration 0.75x -> 300 ms).
+  // (scaled by androidDuration 0.75x -> 300 ms); DOZING -> LOCKSCREEN = 500 ms.
   static const int _offDurationMs = 400;
-  static const int _wakeDurationMs = 350;
+  static const int _wakeDurationMs = 500;
 
-  // Power button Y on NX809J right edge (AOSP physical_power_button_center_screen_location_y
-  // fallback 0.38f in ElectronBeam.DEFAULT_POWER_BUTTON_Y_FRACTION).
-  static const double _powerButtonYFraction = 0.38;
+  // Power button Y on NX809J right edge (physical_power_button_center_screen_location_y
+  // = 620 px / 2688 px).
+  static const double _powerButtonYFraction = 620 / 2688;
 
   @override
   void initState() {
@@ -98,7 +98,9 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
         ScreenOffAnimation.crt => _PowerAnimMode.offCrt,
         ScreenOffAnimation.scale => _PowerAnimMode.offScale,
       };
-      final frozenTexture = ref.read(larksBridgeProvider).screenPowerOffTextureId;
+      final frozenTexture = ref
+          .read(larksBridgeProvider)
+          .screenPowerOffTextureId;
       setState(() {
         _mode = mode;
         _frozenTextureId = frozenTexture;
@@ -128,8 +130,7 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
           : (1.0 - _controller.value).clamp(0.0, 1.0);
       final auth = ref.read(authenticationProvider);
       final fp = ref.read(fingerprintSceneProvider);
-      final fromFp =
-          auth.unlockedByFingerprint || fp.black || fp.reveal;
+      final fromFp = auth.unlockedByFingerprint || fp.black || fp.reveal;
       setState(() {
         _mode = _PowerAnimMode.wake;
         _frozenTextureId = null;
@@ -286,9 +287,7 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
                 ),
               if (dimAlpha > 0.0)
                 IgnorePointer(
-                  child: ColoredBox(
-                    color: Color.fromRGBO(0, 0, 0, dimAlpha),
-                  ),
+                  child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dimAlpha)),
                 ),
               if (overlay != null) IgnorePointer(child: overlay),
             ],
@@ -352,10 +351,7 @@ class _CrtVFlashPainter extends CustomPainter {
 /// (`ElectronBeam.drawHStretch`: `setHStretchQuad(ag)` -> width `2*W*(1-ag)`,
 /// 1 px height, color `1 - 0.75 * ag`).
 class _CrtHLinePainter extends CustomPainter {
-  const _CrtHLinePainter({
-    required this.widthFactor,
-    required this.brightness,
-  });
+  const _CrtHLinePainter({required this.widthFactor, required this.brightness});
 
   final double widthFactor;
   final double brightness;
@@ -429,10 +425,7 @@ class _PowerButtonRevealPainter extends CustomPainter {
     final shader = ui.Gradient.radial(
       Offset.zero,
       1.0,
-      <Color>[
-        const Color(0x00000000),
-        Color.fromRGBO(0, 0, 0, endAlpha),
-      ],
+      <Color>[const Color(0x00000000), Color.fromRGBO(0, 0, 0, endAlpha)],
       const <double>[0.0, 1.0],
       TileMode.clamp,
       matrix.storage,

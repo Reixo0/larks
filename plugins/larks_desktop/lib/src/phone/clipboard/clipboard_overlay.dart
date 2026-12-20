@@ -76,10 +76,10 @@ class _ClipboardOverlayState extends ConsumerState<ClipboardOverlay>
   );
 
   /// getExitAnimation: content alpha 166 ms, scale 1 -> 0.9 over 250 ms
-  /// (standardAccelerate); the root fade after it is no longer visible.
+  /// (standardAccelerate); the root fades over 100 ms starting at 166 ms.
   late final AnimationController _exit = AnimationController(
     vsync: this,
-    duration: androidDuration(250),
+    duration: androidDuration(266),
   );
 
   /// DraggableConstraintLayout's swipe: dismissal or return.
@@ -359,7 +359,10 @@ class _ClipboardOverlayState extends ConsumerState<ClipboardOverlay>
       bytes = bytes.sublist(0, end);
     }
     try {
-      final process = await Process.start('larksdroidctl', const ['share', '-']);
+      final process = await Process.start('larksdroidctl', const [
+        'share',
+        '-',
+      ]);
       process.stdin.add(bytes);
       await process.stdin.close();
       final errors = process.stderr.transform(utf8.decoder).join();
@@ -575,7 +578,7 @@ class _ClipboardOverlayState extends ConsumerState<ClipboardOverlay>
                         scaleY *= 1 - 0.1 * out;
                         root *=
                             1 -
-                            ((_exit.value * 250 - 150) / 100).clamp(0.0, 1.0);
+                            ((_exit.value * 266 - 166) / 100).clamp(0.0, 1.0);
                       }
                       return Transform.translate(
                         offset: Offset(dx, 0),

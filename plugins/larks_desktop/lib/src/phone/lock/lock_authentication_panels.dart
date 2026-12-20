@@ -386,7 +386,8 @@ class _MobileLockAuthenticationPanel extends StatelessWidget {
     if (state.rateLimited) {
       primaryMessage = l10n.lockRetryInSeconds(cooldownSeconds);
     } else if (!state.available) {
-      primaryMessage = state.statusMessage ?? l10n.lockAuthenticationUnavailable;
+      primaryMessage =
+          state.statusMessage ?? l10n.lockAuthenticationUnavailable;
     } else if (error &&
         state.resultMessage != null &&
         state.resultMessage!.isNotEmpty) {
@@ -405,7 +406,7 @@ class _MobileLockAuthenticationPanel extends StatelessWidget {
             child: _BouncerBackdrop(
               reveal: reveal,
               scheme: scheme,
-              sigma: blur ? 34 * dp * 0.57735 + 0.5 : 0,
+              sigma: blur ? ShellTheme.of(context).backdropBlurSigma * dp : 0,
             ),
           ),
           IgnorePointer(

@@ -14,6 +14,7 @@ import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 
+import '../../core/motion/android_motion.dart' show androidDuration;
 import '../../core/state/quick_settings.dart';
 import '../theme/phone_scheme.dart' show PhoneSurfaceEffects, phoneSchemeOf;
 import '../notifications/notification_media.dart' show NotificationAppIcon;
@@ -398,7 +399,7 @@ class _GlassPill extends StatelessWidget {
       );
     }
     return AnimatedSize(
-      duration: const Duration(milliseconds: 350),
+      duration: androidDuration(350),
       curve: Curves.fastOutSlowIn,
       child: body,
     );
@@ -420,7 +421,7 @@ class _ChargingBoltState extends State<_ChargingBolt>
     with SingleTickerProviderStateMixin {
   late final AnimationController _glow = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 800),
+    duration: androidDuration(800),
   )..repeat(reverse: true);
 
   @override
@@ -482,7 +483,7 @@ class _BatteryOutline extends StatelessWidget {
         final h = constraints.maxHeight;
         return TweenAnimationBuilder<double>(
           tween: Tween(end: (level / 100).clamp(0.0, 1.0)),
-          duration: const Duration(milliseconds: 350),
+          duration: androidDuration(350),
           curve: Curves.fastOutSlowIn,
           builder: (context, fill, _) => CustomPaint(
             size: Size(h * 1.6, h),
@@ -594,8 +595,8 @@ class KeyguardDynamicBarChip extends ConsumerWidget {
       child: AnimatedSwitcher(
         // fadeIn + scaleIn 0.95 (defaultEffects/defaultSpatial), out
         // fadeOut + scaleOut 0.95 (fast).
-        duration: const Duration(milliseconds: 350),
-        reverseDuration: const Duration(milliseconds: 150),
+        duration: androidDuration(350),
+        reverseDuration: androidDuration(150),
         switchInCurve: Curves.fastOutSlowIn,
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
@@ -636,7 +637,7 @@ class _KeyguardEventChipState extends ConsumerState<_KeyguardEventChip>
   // squishAnimation: 400 ms; x 1.06 at 120 ms, 0.97 at 260; y 0.95, 1.03.
   late final AnimationController _squish = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 400),
+    duration: androidDuration(400),
   );
   static final Animatable<double> _x = TweenSequence<double>([
     TweenSequenceItem(
