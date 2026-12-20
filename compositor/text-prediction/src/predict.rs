@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 use crate::layout::{KeyboardLayout, Point};
-use crate::lexicon::{Lexicon, NONE, ROOT, key_of};
+use crate::lexicon::{Languages, Lexicon, NONE, ROOT, key_of};
 use crate::tuning::Tuning;
 
 /// What a keyboard has typed of the current word: its text, and where each
@@ -286,7 +286,13 @@ impl Predictor {
             .collect()
     }
 
-    fn score(&self, entry: u32, cost: f32, completion_extra: Option<usize>) -> f32 {
+    fn score(
+        &self,
+        entry: u32,
+        cost: f32,
+        completion_extra: Option<usize>,
+        preferred_languages: Languages,
+    ) -> f32 {
         let t = &self.tuning;
         let mut score = f32::from(self.lexicon.frequency(entry)) - t.cost_weight * cost;
         match completion_extra {
@@ -294,10 +300,72 @@ impl Predictor {
             None if cost == 0.0 => score += t.exact_bonus,
             None => {}
         }
+        if preferred_languages != 0 && (self.lexicon.languages(entry) & preferred_languages) != 0 {
+            score += t.language_bias;
+        }
         score
     }
 
-    fn candidates(&self, typed: &[u8], touches: &[Option<Point>]) -> Vec<Candidate> {
+    /// Infers the dominant language bitmask from the words already typed in
+    /// the current sentence (`previous`, with `"."` marking a sentence
+    /// boundary). Returns `0` when the sentence just started or has no clear
+    /// winner.
+    pub fn sentence_languages(&self, previous: &str) -> Languages {
+        let mut counts = [0u32; Languages::BITS as usize];
+        let mut after_boundary = previous.rsplit('.').next().unwrap_or(previous);
+        after_boundary = after_boundary.trim();
+        if after_boundary.is_empty() {
+            return 0;
+        }
+        for token in after_boundary.split_whitespace() {
+            let Some(key) = key_of(token) else {
+                continue;
+            };
+            if key.is_empty() {
+                continue;
+            }
+            let mut langs: Languages = 0;
+            for entry in self.lexicon.entries(&key) {
+                if spells(token, self.lexicon.word(entry)) {
+                    langs |= self.lexicon.languages(entry);
+                }
+            }
+            // Fall back to accent-insensitive key match (e.g. unaccented
+            // "como" or "estas" typed before finishing accents).
+            if langs == 0 {
+                for entry in self.lexicon.entries(&key) {
+                    langs |= self.lexicon.languages(entry);
+                }
+            }
+            if langs.count_ones() == 1 {
+                counts[langs.trailing_zeros() as usize] += 1;
+            }
+        }
+        let mut best_bit: Option<usize> = None;
+        let mut best_count = 0u32;
+        let mut tied = false;
+        for (bit, &count) in counts.iter().enumerate() {
+            if count > best_count {
+                best_count = count;
+                best_bit = Some(bit);
+                tied = false;
+            } else if count > 0 && count == best_count {
+                tied = true;
+            }
+        }
+        if tied {
+            0
+        } else {
+            best_bit.map_or(0, |bit| 1u8 << bit)
+        }
+    }
+
+    fn candidates(
+        &self,
+        typed: &[u8],
+        touches: &[Option<Point>],
+        preferred_languages: Languages,
+    ) -> Vec<Candidate> {
         let n = typed.len();
         let t = &self.tuning;
         let w = n + 1;
@@ -345,7 +413,7 @@ impl Predictor {
             for entry in node.entry_start..node.entry_start + u32::from(node.entry_count) {
                 offer(Candidate {
                     entry,
-                    score: self.score(entry, cost, None),
+                    score: self.score(entry, cost, None, preferred_languages),
                     cost,
                     completion: false,
                 });
@@ -382,7 +450,7 @@ impl Predictor {
                             .saturating_sub(depth);
                         offer(Candidate {
                             entry,
-                            score: self.score(entry, cost, Some(extra)),
+                            score: self.score(entry, cost, Some(extra), preferred_languages),
                             cost,
                             completion: true,
                         });
@@ -428,6 +496,14 @@ impl Predictor {
     }
 
     pub fn predict(&self, typed: Typed<'_>) -> Prediction {
+        self.predict_in_languages(typed, 0)
+    }
+
+    pub fn predict_in_languages(
+        &self,
+        typed: Typed<'_>,
+        preferred_languages: Languages,
+    ) -> Prediction {
         let mut prediction = Prediction {
             typed: typed.text.to_owned(),
             ..Prediction::default()
@@ -447,7 +523,7 @@ impl Predictor {
         prediction.typed_is_word = entries
             .clone()
             .any(|entry| spells(typed.text, self.lexicon.word(entry)));
-        let candidates = self.candidates(&key, typed.touches);
+        let candidates = self.candidates(&key, typed.touches, preferred_languages);
         let t = &self.tuning;
 
         // A form written with capitals ("Monday", "I've") keeps them.
@@ -491,7 +567,12 @@ impl Predictor {
                     !candidate.completion && !self.lexicon.is_offensive(candidate.entry)
                 })
                 .find(|candidate| !name_typed || capitals(self.lexicon.word(candidate.entry)))
-                .filter(|candidate| candidate.cost <= limit && candidate.score >= t.auto_min_score)
+                .filter(|candidate| {
+                    (candidate.cost <= limit && candidate.score >= t.auto_min_score)
+                        || (key.len() >= 5
+                            && candidate.cost <= t.sub_max
+                            && candidate.score >= t.auto_near_miss_score)
+                })
                 .map(|candidate| display(candidate.entry));
         }
         if prediction.correction.is_none()
@@ -558,5 +639,38 @@ mod tests {
         assert!(spells("MONDAY", "Monday"));
         assert!(!spells("monday", "Monday"));
         assert!(!spells("citta", "città"));
+    }
+
+    #[test]
+    fn near_miss_and_sentence_language_bias() {
+        let es = crate::lexicon::with_chat_words_for(
+            "es",
+            "gracias\t180\nvalle\t150\ncomo\t175\nestas\t150\n".to_owned(),
+        );
+        let en = "value\t155\nhello\t180\nworld\t175\n".to_owned();
+        let lexicon = Lexicon::parse_all(&[es, en]).unwrap();
+        let predictor = Predictor::new(
+            lexicon,
+            KeyboardLayout::phone(632.0, 70.0),
+            Tuning::default(),
+        );
+        // Spanish chat words stay known.
+        assert!(predictor.knows("porfa"));
+        assert!(predictor.knows("jaja"));
+        assert!(predictor.knows("xq"));
+        // Near-miss non-adjacent substitution autocorrects common 5+ letter words.
+        let near = predictor.predict(Typed::plain("grasias"));
+        assert_eq!(near.correction.as_deref(), Some("gracias"));
+        // Per-sentence language bias detects Spanish and resets after ".".
+        let es_lang = predictor.sentence_languages(". hola como");
+        assert_eq!(es_lang, 0b01);
+        assert_eq!(predictor.sentence_languages("hola como ."), 0);
+        assert_eq!(predictor.sentence_languages("hola . hello world"), 0b10);
+        // Without bias, higher-frequency English "value" beats Spanish "valle";
+        // in a Spanish sentence, "valle" wins.
+        let unbiased = predictor.predict(Typed::plain("vale"));
+        assert_eq!(unbiased.suggestions.first().map(String::as_str), Some("value"));
+        let biased = predictor.predict_in_languages(Typed::plain("vale"), es_lang);
+        assert_eq!(biased.suggestions.first().map(String::as_str), Some("valle"));
     }
 }

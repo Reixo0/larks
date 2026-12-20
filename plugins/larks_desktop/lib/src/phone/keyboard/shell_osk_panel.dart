@@ -895,21 +895,27 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       });
       return;
     }
+    final nextAfter = _input?.textAfter ?? '';
+    final spaceAfter =
+        nextAfter.isNotEmpty && nextAfter.startsWith(RegExp(r'\s'));
+    final trailing = spaceAfter ? '' : ' ';
     if (word.isEmpty) {
-      // A next word, and the space after it.
+      // A next word, and the space after it (unless whitespace already follows).
       _update(() {
-        widget.onKey?.call(ShellOskKeyIntent.text('$choice '));
-        _remember('$choice ');
+        widget.onKey?.call(ShellOskKeyIntent.text('$choice$trailing'));
+        _remember('$choice$trailing');
       });
       return;
     }
     _update(() {
       if (choice == word) {
-        widget.onKey?.call(const ShellOskKeyIntent.space());
+        if (!spaceAfter) {
+          widget.onKey?.call(const ShellOskKeyIntent.space());
+        }
       } else {
-        widget.onKey?.call(ShellOskKeyIntent.replace(word, '$choice '));
+        widget.onKey?.call(ShellOskKeyIntent.replace(word, '$choice$trailing'));
       }
-      _replaceTyped(word, '$choice ');
+      _replaceTyped(word, '$choice$trailing');
     });
   }
 

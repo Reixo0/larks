@@ -23,7 +23,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use larks_text_prediction::bench::{self, Options, Sample, Typist};
-use larks_text_prediction::lexicon::{decode, with_chat_words};
+use larks_text_prediction::lexicon::{decode, with_chat_words_for};
 use larks_text_prediction::{KeyboardLayout, Lexicon, Pack, Predictor, Tuning, Typed};
 
 struct Args {
@@ -136,15 +136,21 @@ fn run() -> Result<(), String> {
     }
 
     let started = Instant::now();
-    let mut texts: Vec<String> = packs.iter().map(|pack| pack.words.clone()).collect();
+    let mut texts: Vec<String> = packs
+        .iter()
+        .map(|pack| with_chat_words_for(&pack.header.id, pack.words.clone()))
+        .collect();
     for path in &dictionaries {
         let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        let text = decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-        let english = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("en."));
-        texts.push(if english { with_chat_words(text) } else { text });
+        let mut text = decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+        if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+            if name.starts_with("en.") {
+                text = with_chat_words_for("en", text);
+            } else if name.starts_with("es.") {
+                text = with_chat_words_for("es", text);
+            }
+        }
+        texts.push(text);
     }
     let lexicon = Lexicon::parse_all(&texts).map_err(|error| format!("word lists: {error}"))?;
     eprintln!(

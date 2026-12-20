@@ -182,7 +182,7 @@ class _SuggestionStrip extends StatelessWidget {
                     slots[index] ?? '',
                     style: ShellText.cardTitle.copyWith(
                       color: scheme.onSurface,
-                      fontSize: 17.0 * dp,
+                      fontSize: 18.0 * dp,
                       fontWeight: index == 1 && strip.committing
                           ? FontWeight.w600
                           : FontWeight.w400,

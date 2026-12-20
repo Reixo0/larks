@@ -40,3 +40,6 @@ pub const ENGLISH_CORPUS_NEXT: &[u8] = include_bytes!("../data/en-corpus.next.gz
 
 /// Chat words the English list lacks ("lol", "gonna"); add it to English.
 pub const ENGLISH_CHAT_WORDS: &str = include_str!("../data/en-chat.words");
+
+/// Chat words the Spanish list lacks ("porfa", "jaja", "xq"); add it to Spanish.
+pub const SPANISH_CHAT_WORDS: &str = include_str!("../data/es-chat.words");

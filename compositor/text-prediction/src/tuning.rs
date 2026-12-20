@@ -73,6 +73,8 @@ tuning! {
     completion_per_char = 3.0;
     /// The typed word itself, spelled exactly.
     exact_bonus = 35.0;
+    /// Bonus for entries matching the current sentence's dominant language.
+    language_bias = 18.0;
 
     /// Autocorrect: shortest typed word it touches, its cost limit up to 4
     /// letters and longer, and the score the replacement needs.
@@ -80,6 +82,9 @@ tuning! {
     auto_cost_mid = 0.95;
     auto_cost_long = 0.9;
     auto_min_score = 12.0;
+    /// Score needed to autocorrect a single non-adjacent substitution
+    /// (`cost <= sub_max`) on words of 5+ letters ("grasias" -> "gracias").
+    auto_near_miss_score = 40.0;
     /// Autocompletion, as Gboard: a typed prefix that is no word becomes
     /// its clear favourite completion. Shortest prefix, the score the
     /// completion needs and its lead over the next candidate.

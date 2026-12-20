@@ -106,12 +106,23 @@ pub fn decode(bytes: &[u8]) -> Result<String, LoadError> {
 }
 
 /// An English list with [crate::ENGLISH_CHAT_WORDS] added.
-pub fn with_chat_words(mut english: String) -> String {
-    if !english.ends_with('\n') {
-        english.push('\n');
+pub fn with_chat_words(english: String) -> String {
+    with_chat_words_for("en", english)
+}
+
+/// Appends built-in chat words for `language` when Larks ships a chat list for
+/// it (`en`, `es`).
+pub fn with_chat_words_for(language: &str, mut words: String) -> String {
+    let extra = match language {
+        "en" => crate::ENGLISH_CHAT_WORDS,
+        "es" => crate::SPANISH_CHAT_WORDS,
+        _ => return words,
+    };
+    if !words.ends_with('\n') {
+        words.push('\n');
     }
-    english.push_str(crate::ENGLISH_CHAT_WORDS);
-    english
+    words.push_str(extra);
+    words
 }
 
 impl Lexicon {
@@ -126,13 +137,12 @@ impl Lexicon {
         let mut texts = Vec::with_capacity(paths.len());
         for path in paths {
             let mut text = decode(&std::fs::read(path.as_ref()).map_err(LoadError::Io)?)?;
-            let english = path
-                .as_ref()
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("en."));
-            if english {
-                text = with_chat_words(text);
+            if let Some(name) = path.as_ref().file_name().and_then(|name| name.to_str()) {
+                if name.starts_with("en.") {
+                    text = with_chat_words_for("en", text);
+                } else if name.starts_with("es.") {
+                    text = with_chat_words_for("es", text);
+                }
             }
             texts.push(text);
         }

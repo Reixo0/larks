@@ -22,7 +22,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use larks_text_prediction::history::{self, SENTENCE_START};
-use larks_text_prediction::lexicon::{decode, key_char, with_chat_words};
+use larks_text_prediction::lexicon::{decode, key_char, with_chat_words_for};
 use larks_text_prediction::pack::{self, Pack};
 use larks_text_prediction::{History, KeyboardLayout, Lexicon, Point, Predictor, Tuning, Typed};
 use smithay::reexports::calloop::channel::{Channel, Sender, channel};
@@ -121,7 +121,7 @@ impl Language {
     fn english(words: String) -> Self {
         Self {
             id: ENGLISH.to_owned(),
-            words: with_chat_words(words),
+            words: with_chat_words_for(ENGLISH, words),
             next: english_next(),
             rows: Vec::new(),
             tuning: Vec::new(),
@@ -138,11 +138,9 @@ impl Language {
             tuning: pack.header.tuning,
             fallback: pack.header.fallback,
         };
-        if language.id == ENGLISH {
-            language.words = with_chat_words(language.words);
-            if language.next.is_empty() {
-                language.next = english_next();
-            }
+        language.words = with_chat_words_for(&language.id, language.words);
+        if language.id == ENGLISH && language.next.is_empty() {
+            language.next = english_next();
         }
         language
     }
@@ -158,7 +156,7 @@ impl Language {
         };
         Self {
             id: id.to_owned(),
-            words,
+            words: with_chat_words_for(id, words),
             next: String::new(),
             rows: rows.iter().map(|row| (*row).to_owned()).collect(),
             tuning: Vec::new(),
@@ -381,11 +379,15 @@ fn answer(engine: &mut Engine, request: TextPredictionRequest) -> TextPrediction
             predictor.layout.touch_at(key_char(character)?, dx, dy)
         })
         .collect();
-    let mut prediction = predictor.predict(Typed {
-        text: &request.word,
-        touches: &touches,
-        manual_capital: request.manual_capital,
-    });
+    let preferred_languages = predictor.sentence_languages(&request.previous);
+    let mut prediction = predictor.predict_in_languages(
+        Typed {
+            text: &request.word,
+            touches: &touches,
+            manual_capital: request.manual_capital,
+        },
+        preferred_languages,
+    );
     // What the user wrote after this word before comes first, then what
     // the language's seed says follows it.
     if !last.is_empty() {
