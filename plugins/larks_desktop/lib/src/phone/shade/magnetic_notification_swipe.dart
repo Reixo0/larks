@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
@@ -6,7 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../notifications/notification_banner.dart'
-    show PixelNotificationMetrics;
+    show PixelNotificationMetrics, SwipeContentAlpha;
 import '../notifications/notification_pull_expand.dart'
     show playNotificationSpring;
 import 'notification_shade_list.dart';
@@ -20,18 +21,54 @@ int _pullLastMs = -60;
 
 /// MagneticNotificationRowManagerImpl.playPullHaptics: while a row is
 /// pulled towards detaching, DRAG_INDICATOR_CONTINUOUS (PRIMITIVE_LOW_TICK
-/// at 0.3) at most every 60 ms, scaled by how far the row has come (0.2
-/// times its share of the detach threshold to the 1.27, perception
-/// compensated). The swiped row moves half the finger's distance.
-void _pullHaptics(double rawDx) {
+/// at 0.3) at most every 60 ms, scaled by how far the row has come (0.2 for a
+/// dismissible row, 0.4 for an undismissable row, times its share of the
+/// detach threshold to the 1.27, perception compensated). The swiped row moves
+/// half the finger's distance.
+void _pullHaptics(double rawDx, {required bool clearable}) {
   final now = _pullClock.elapsedMilliseconds;
   if (now - _pullLastMs < 60) return;
   _pullLastMs = now;
   final normalized =
       (0.5 * rawDx).abs() / MagneticNotificationSwipeManager.detachThresholdDp;
-  final scale = 0.2 * math.pow(normalized, 1.27);
+  final scale = (clearable ? 0.2 : 0.4) * math.pow(normalized, 1.27);
   final compensated = math.min(math.pow(scale, 1 / 0.89).toDouble(), 1.0);
   Haptic.dragTexture.play(scale: hapticFeel(0.3 * compensated));
+}
+
+/// MagneticNotificationRowManagerImpl.DirectionEstimator: 10-sample
+/// cosine-weighted estimator (`0.55 - 0.45 cos((i+1)π/10)`) used at detach to
+/// determine the swipe direction for fling-back checks.
+class _DirectionEstimator {
+  static final Float64List _kernel = Float64List.fromList(<double>[
+    for (var i = 0; i < 10; i++)
+      0.55 - 0.45 * math.cos(((i + 1) / 10.0) * math.pi),
+  ]);
+
+  final Float64List _buffer = Float64List(10);
+  int _head = 0;
+  bool _accepting = true;
+
+  void record(double translation) {
+    if (!_accepting) return;
+    _buffer[_head] = translation;
+    _head = (_head + 1) % 10;
+  }
+
+  double estimate() {
+    _accepting = false;
+    var sum = 0.0;
+    for (var i = 0; i < 10; i++) {
+      sum += _buffer[(_head + i) % 10] * _kernel[i];
+    }
+    return sum == 0 ? 0 : sum.sign;
+  }
+
+  void reset() {
+    _buffer.fillRange(0, _buffer.length, 0);
+    _head = 0;
+    _accepting = true;
+  }
 }
 
 class _RowMagneticState {
@@ -179,12 +216,17 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   final TickerProvider _vsync;
   final Map<int, _RowMagneticState> _rows = <int, _RowMagneticState>{};
   final Map<int, int> _sections = <int, int>{};
+  final Map<int, bool> _clearable = <int, bool>{};
+  final _DirectionEstimator _directionEstimator = _DirectionEstimator();
 
   int? _activeIndex;
+  int? _swipedIndex;
   _MagneticState _state = _MagneticState.idle;
   double _rawDx = 0;
   double _detachSign = 0;
   bool _disposed = false;
+
+  static const double _undismissableFactor = 0.65;
 
   _RowMagneticState _row(int index) =>
       _rows.putIfAbsent(index, () => _RowMagneticState(_vsync, _onRowTick));
@@ -203,10 +245,17 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   }
 
   /// Registers the section index of top-level row [index] (e.g. alerting vs
-  /// silent) so magnetic coupling stops cleanly at section headers.
-  void registerRow(int index, int section) {
+  /// silent) and whether it can be dismissed, so magnetic coupling stops at
+  /// section headers and resists undismissable rows.
+  void registerRow(int index, int section, {bool clearable = true}) {
     _sections[index] = section;
+    _clearable[index] = clearable;
   }
+
+  bool _isClearable(int index) => _clearable[index] ?? true;
+
+  bool isSwipedRow(int index) =>
+      _swipedIndex == index && translationOf(index).abs() > 0.01;
 
   bool _sameSection(int a, int b) =>
       _sections.containsKey(a) && _sections[a] == _sections[b];
@@ -226,9 +275,12 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   void beginDrag(int index) {
     if (_disposed) return;
     _activeIndex = index;
+    _swipedIndex = index;
     _state = _MagneticState.pulling;
     _rawDx = 0;
     _detachSign = 0;
+    _directionEstimator.reset();
+    final factor = _isClearable(index) ? 1.0 : _undismissableFactor;
     for (var k = -3; k <= 3; k++) {
       final row = _rows[index + k];
       if (row == null) continue;
@@ -239,18 +291,21 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
         ..fromTx = prev
         ..baseTx = prev
         ..neighborFollow.value = 1;
-      if (k == 0) _rawDx = prev * 2;
+      if (k == 0) _rawDx = prev / (0.5 * factor);
     }
   }
 
   void updateDrag(int index, double deltaDx, {required bool reduceMotion}) {
     if (_disposed || _activeIndex != index || deltaDx == 0) return;
     _rawDx += deltaDx;
+    final swipedClearable = _isClearable(index);
 
     if (_state == _MagneticState.pulling) {
-      if (_rawDx.abs() >= detachThresholdDp) {
+      _directionEstimator.record(_rawDx);
+      if (swipedClearable && _rawDx.abs() >= detachThresholdDp) {
         _state = _MagneticState.detached;
-        _detachSign = _rawDx.sign;
+        final estimated = _directionEstimator.estimate();
+        _detachSign = estimated != 0 ? estimated : _rawDx.sign;
         // MagneticNotificationRowManagerImpl: SWIPE_THRESHOLD_INDICATOR on
         // detaching, re-attaching and dismissing; the stock driver's
         // strongest click, so it stands out after the pull's textures
@@ -282,7 +337,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
         _snapNeighbors(index, reduceMotion: reduceMotion);
         _setDetachedRoundness(index, reduceMotion: reduceMotion);
       } else {
-        _pullHaptics(_rawDx);
+        _pullHaptics(_rawDx, clearable: swipedClearable);
         _applyCoupledPull(index, _rawDx);
         _updatePreDetachRoundness(
           index,
@@ -294,6 +349,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
       if (_rawDx.abs() <= attachThresholdDp) {
         _state = _MagneticState.pulling;
         _detachSign = 0;
+        _directionEstimator.reset();
         Haptic.heavyClick.play();
 
         final swiped = _row(index);
@@ -326,11 +382,14 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
           if (!_sameSection(index, targetIdx)) continue;
           final neighbor = _row(targetIdx);
           final prev = neighbor.translation;
+          final factor = (swipedClearable && _isClearable(targetIdx))
+              ? 1.0
+              : _undismissableFactor;
           neighbor
             ..stopTranslations()
             ..catchup.value = 0
             ..fromTx = prev
-            ..baseTx = _translationMultipliers[k + 2] * _rawDx;
+            ..baseTx = _translationMultipliers[k + 2] * _rawDx * factor;
           if (reduceMotion) {
             neighbor.neighborFollow.value = 1;
           } else {
@@ -369,10 +428,12 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
     final state = _state;
     final rawDx = _rawDx;
     final detachSign = _detachSign;
+    final swipedClearable = _isClearable(index);
     _activeIndex = null;
     _state = _MagneticState.idle;
     _rawDx = 0;
     _detachSign = 0;
+    _directionEstimator.reset();
 
     final flingEnough = velocityDx.abs() >= dismissVelocityDpPerSec;
     final flungBack =
@@ -385,7 +446,8 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
         flingEnough &&
         (rawDx == 0 || velocityDx.sign == rawDx.sign);
     final shouldDismiss =
-        (state == _MagneticState.detached && !flungBack) || flungOut;
+        swipedClearable &&
+        ((state == _MagneticState.detached && !flungBack) || flungOut);
 
     _snapNeighbors(index, velocityDx: velocityDx, reduceMotion: reduceMotion);
 
@@ -445,6 +507,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   /// Resets the swiped translation slot once [MagneticSwipeRow] takes over the
   /// exit/collapse animation or finishes cancelling.
   void clearRowTranslation(int index) {
+    if (_swipedIndex == index) _swipedIndex = null;
     final row = _rows[index];
     if (row == null) return;
     row
@@ -458,9 +521,11 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   void reset() {
     if (_disposed) return;
     _activeIndex = null;
+    _swipedIndex = null;
     _state = _MagneticState.idle;
     _rawDx = 0;
     _detachSign = 0;
+    _directionEstimator.reset();
     for (final row in _rows.values) {
       row
         ..stopTranslations()
@@ -475,11 +540,15 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   }
 
   void _applyCoupledPull(int index, double translation) {
+    final swipedClearable = _isClearable(index);
     for (var k = -2; k <= 2; k++) {
       final targetIdx = index + k;
       if (k != 0 && !_sameSection(index, targetIdx)) continue;
       final row = _row(targetIdx);
-      final value = _translationMultipliers[k + 2] * translation;
+      final factor = (swipedClearable && _isClearable(targetIdx))
+          ? 1.0
+          : _undismissableFactor;
+      final value = _translationMultipliers[k + 2] * translation * factor;
       if (!row.neighborFollow.isAnimating) {
         row.fromTx = value;
       }
@@ -611,13 +680,40 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
   }
 }
 
-/// A swiped-out row's place closes once the row is a third of the way out
-/// (the slide takes the first half of 360 ms), on the notification spring.
+/// SwipeHelper.getSwipeAlpha (config_fadeDependingOnAmountSwiped = false):
+/// fades linearly from 1 at rest to 0 at 60 % of the row's width.
+double _swipeAlpha(double dx, double width) {
+  if (width <= 0) return 1;
+  return (1 - (dx.abs() / width / 0.6)).clamp(0.0, 1.0);
+}
+
+/// SwipeHelper.dismissChild: velocity-based slide to the row's width at
+/// max(2000 dp/s, |fling velocity|) in the swipe direction, capped at 400 ms,
+/// scaled by Android's animator scale.
+Duration _dismissSlideDuration({
+  required double width,
+  required double startTx,
+  required double dir,
+  required double velocityDx,
+}) {
+  final remaining = (dir * width - startTx).abs();
+  final speed = velocityDx * dir > 0
+      ? math.max(2000.0, velocityDx.abs())
+      : 2000.0;
+  final unscaledMs = (remaining * 1000 / speed).clamp(1.0, 400.0).round();
+  return androidDuration(unscaledMs);
+}
+
+/// A swiped-out row's place closes once the row is most of the way out, on
+/// the notification spring.
 Future<void> _closePlace(
   AnimationController collapse,
+  Duration slideDuration,
   bool Function() mounted,
 ) async {
-  await Future<void>.delayed(androidDuration(126));
+  await Future<void>.delayed(
+    Duration(milliseconds: (slideDuration.inMilliseconds * 0.7).round()),
+  );
   if (!mounted()) return;
   collapse.value = 1;
   await playNotificationSpring(collapse, 0);
@@ -626,6 +722,7 @@ Future<void> _closePlace(
 Widget _buildSwipeChild({
   required double width,
   required bool exiting,
+  required bool fade,
   required Animation<double> dismissAnimation,
   required double currentTx,
   required double exitStartTx,
@@ -634,23 +731,24 @@ Widget _buildSwipeChild({
   double collapse = 1,
 }) {
   if (!exiting) {
-    return Transform.translate(offset: Offset(currentTx, 0), child: child);
+    final alpha = fade ? _swipeAlpha(currentTx, width) : 1.0;
+    final moved = Transform.translate(
+      offset: Offset(currentTx, 0),
+      child: child,
+    );
+    return alpha < 1 ? SwipeContentAlpha(alpha: alpha, child: moved) : moved;
   }
   final t = dismissAnimation.value;
-  final slideT = const Interval(
-    0.0,
-    0.5,
-    curve: Cubic(0.4, 0, 1, 1),
-  ).transform(t);
-  final dx = lerpDouble(exitStartTx, exitDir * (width + 48), slideT)!;
-  final opacity = (1 - slideT).clamp(0.0, 1.0);
+  final slideT = const Cubic(0.4, 0, 1, 1).transform(t);
+  final dx = lerpDouble(exitStartTx, exitDir * width, slideT)!;
+  final opacity = _swipeAlpha(dx, width);
   return ClipRect(
     clipBehavior: t > 0 ? Clip.hardEdge : Clip.none,
     child: Align(
       alignment: Alignment.topCenter,
       heightFactor: collapse.clamp(0.0, 1.0),
-      child: Opacity(
-        opacity: opacity,
+      child: SwipeContentAlpha(
+        alpha: opacity,
         child: Transform.translate(offset: Offset(dx, 0), child: child),
       ),
     ),
@@ -710,7 +808,11 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
   @override
   void initState() {
     super.initState();
-    widget.manager.registerRow(widget.index, widget.section);
+    widget.manager.registerRow(
+      widget.index,
+      widget.section,
+      clearable: widget.clearable,
+    );
     widget.manager.addListener(_onMagneticChanged);
     _dismissController.addListener(_invalidateOcclusion);
   }
@@ -722,7 +824,11 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
       oldWidget.manager.removeListener(_onMagneticChanged);
       widget.manager.addListener(_onMagneticChanged);
     }
-    widget.manager.registerRow(widget.index, widget.section);
+    widget.manager.registerRow(
+      widget.index,
+      widget.section,
+      clearable: widget.clearable,
+    );
   }
 
   void _onMagneticChanged() {
@@ -737,8 +843,19 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
     if (mounted) NotificationShadeList.invalidateOcclusion(context);
   }
 
-  Future<void> _runDismiss(double startTx, double dir) async {
+  Future<void> _runDismiss(
+    double startTx,
+    double dir,
+    double velocityDx,
+  ) async {
     if (_exiting || !mounted) return;
+    final rowWidth = context.size?.width ?? MediaQuery.sizeOf(context).width;
+    final slideDuration = _dismissSlideDuration(
+      width: rowWidth,
+      startTx: startTx,
+      dir: dir,
+      velocityDx: velocityDx,
+    );
     setState(() {
       _exiting = true;
       _exitStartTx = startTx;
@@ -751,9 +868,10 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
       _dismissController.value = 1;
       _collapse.value = 0;
     } else {
+      _dismissController.duration = slideDuration;
       await Future.wait<void>([
         _dismissController.forward(from: 0).orCancel.catchError((_) {}),
-        _closePlace(_collapse, () => mounted),
+        _closePlace(_collapse, slideDuration, () => mounted),
       ]);
     }
     if (!mounted) return;
@@ -781,26 +899,34 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final content = AnimatedBuilder(
-      animation: Listenable.merge([
-        widget.manager,
-        _dismissController,
-        _collapse,
-      ]),
-      child: widget.child,
-      builder: (context, child) => _buildSwipeChild(
-        width: MediaQuery.sizeOf(context).width,
-        exiting: _exiting,
-        dismissAnimation: _dismissController,
-        currentTx: widget.manager.translationOf(widget.index),
-        exitStartTx: _exitStartTx,
-        exitDir: _exitDir,
-        collapse: _collapse.value,
-        child: child!,
-      ),
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return AnimatedBuilder(
+          animation: Listenable.merge([
+            widget.manager,
+            _dismissController,
+            _collapse,
+          ]),
+          child: widget.child,
+          builder: (context, child) => _buildSwipeChild(
+            width: width,
+            exiting: _exiting,
+            fade: widget.clearable && widget.manager.isSwipedRow(widget.index),
+            dismissAnimation: _dismissController,
+            currentTx: widget.manager.translationOf(widget.index),
+            exitStartTx: _exitStartTx,
+            exitDir: _exitDir,
+            collapse: _collapse.value,
+            child: child!,
+          ),
+        );
+      },
     );
 
-    if (!widget.clearable || _exiting) return content;
+    if (_exiting) return content;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -812,13 +938,14 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
       ),
       onHorizontalDragEnd: (d) {
         final currentTx = widget.manager.translationOf(widget.index);
+        final velocityDx = d.velocity.pixelsPerSecond.dx;
         final dir = widget.manager.endDrag(
           widget.index,
-          d.velocity.pixelsPerSecond.dx,
+          velocityDx,
           reduceMotion: reduceMotion,
         );
         if (dir != null) {
-          _runDismiss(currentTx, dir);
+          _runDismiss(currentTx, dir, velocityDx);
         }
       },
       onHorizontalDragCancel: () =>
@@ -879,6 +1006,7 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
     value: 1,
   );
 
+  final _DirectionEstimator _directionEstimator = _DirectionEstimator();
   _MagneticState _state = _MagneticState.idle;
   double _rawDx = 0;
   double _detachSign = 0;
@@ -904,15 +1032,20 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
     _rawDx = 0;
     _detachSign = 0;
     _baseTx = 0;
+    _directionEstimator.reset();
     _catchup.value = current;
   }
 
   void _onDragUpdate(double deltaDx, {required bool reduceMotion}) {
     _rawDx += deltaDx;
+    final factor = widget.clearable ? 1.0 : 0.65;
     if (_state == _MagneticState.pulling) {
-      if (_rawDx.abs() >= MagneticNotificationSwipeManager.detachThresholdDp) {
+      _directionEstimator.record(_rawDx);
+      if (widget.clearable &&
+          _rawDx.abs() >= MagneticNotificationSwipeManager.detachThresholdDp) {
         _state = _MagneticState.detached;
-        _detachSign = _rawDx.sign;
+        final estimated = _directionEstimator.estimate();
+        _detachSign = estimated != 0 ? estimated : _rawDx.sign;
         // MagneticNotificationRowManagerImpl: SWIPE_THRESHOLD_INDICATOR on
         // detaching, re-attaching and dismissing; the stock driver's
         // strongest click, so it stands out after the pull's textures
@@ -935,14 +1068,15 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
           );
         }
       } else {
-        _pullHaptics(_rawDx);
-        setState(() => _baseTx = 0.5 * _rawDx);
+        _pullHaptics(_rawDx, clearable: widget.clearable);
+        setState(() => _baseTx = 0.5 * factor * _rawDx);
         return;
       }
     } else if (_state == _MagneticState.detached) {
       if (_rawDx.abs() <= MagneticNotificationSwipeManager.attachThresholdDp) {
         _state = _MagneticState.pulling;
         _detachSign = 0;
+        _directionEstimator.reset();
         Haptic.heavyClick.play();
         final current = _tx;
         final target = 0.5 * _rawDx;
@@ -986,7 +1120,8 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
         flingEnough &&
         (_rawDx == 0 || velocityDx.sign == _rawDx.sign);
     final shouldDismiss =
-        (_state == _MagneticState.detached && !flungBack) || flungOut;
+        widget.clearable &&
+        ((_state == _MagneticState.detached && !flungBack) || flungOut);
 
     final current = _tx;
     final dir = _detachSign != 0
@@ -997,6 +1132,7 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
     _state = _MagneticState.idle;
     _rawDx = 0;
     _detachSign = 0;
+    _directionEstimator.reset();
 
     if (!shouldDismiss) {
       _baseTx = 0;
@@ -1019,6 +1155,13 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
     }
 
     if (flungOut) Haptic.heavyClick.play();
+    final rowWidth = context.size?.width ?? MediaQuery.sizeOf(context).width;
+    final slideDuration = _dismissSlideDuration(
+      width: rowWidth,
+      startTx: current,
+      dir: dir,
+      velocityDx: velocityDx,
+    );
     setState(() {
       _exiting = true;
       _exitStartTx = current;
@@ -1030,9 +1173,10 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
       _dismissController.value = 1;
       _collapse.value = 0;
     } else {
+      _dismissController.duration = slideDuration;
       await Future.wait<void>([
         _dismissController.forward(from: 0).orCancel.catchError((_) {}),
-        _closePlace(_collapse, () => mounted),
+        _closePlace(_collapse, slideDuration, () => mounted),
       ]);
     }
     if (!mounted) return;
@@ -1047,22 +1191,34 @@ class _MagneticSingleSwipeRowState extends State<MagneticSingleSwipeRow>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final content = AnimatedBuilder(
-      animation: Listenable.merge([_catchup, _dismissController, _collapse]),
-      child: widget.child,
-      builder: (context, child) => _buildSwipeChild(
-        width: MediaQuery.sizeOf(context).width,
-        exiting: _exiting,
-        dismissAnimation: _dismissController,
-        currentTx: _tx,
-        exitStartTx: _exitStartTx,
-        exitDir: _exitDir,
-        collapse: _collapse.value,
-        child: child!,
-      ),
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return AnimatedBuilder(
+          animation: Listenable.merge([
+            _catchup,
+            _dismissController,
+            _collapse,
+          ]),
+          child: widget.child,
+          builder: (context, child) => _buildSwipeChild(
+            width: width,
+            exiting: _exiting,
+            fade: widget.clearable && _tx.abs() > 0.01,
+            dismissAnimation: _dismissController,
+            currentTx: _tx,
+            exitStartTx: _exitStartTx,
+            exitDir: _exitDir,
+            collapse: _collapse.value,
+            child: child!,
+          ),
+        );
+      },
     );
 
-    if (!widget.clearable || _exiting) return content;
+    if (_exiting) return content;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,

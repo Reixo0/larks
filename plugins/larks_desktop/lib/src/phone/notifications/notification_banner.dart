@@ -36,6 +36,8 @@ import 'package:larks_flutter_sdk/effects.dart';
 import 'package:larks_flutter_sdk/rendering.dart'
     show FadeSnapshot, WindowBackdropCache, WindowBackdropSlice;
 
+import '../shade/magnetic_notification_swipe.dart'
+    show MagneticNotificationSwipeManager, MagneticSwipeRow;
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import '../shade/shade_expansion_motion.dart' show androidDuration;
 import '../shade/shade_progress.dart' show shadeExpansionProvider;

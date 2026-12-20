@@ -65,6 +65,27 @@ abstract final class PixelNotificationMetrics {
   ];
 }
 
+/// Content opacity driven by a horizontal swipe (Android's
+/// `ExpandableNotificationRow.setContentAlpha`): fades the card's content
+/// while keeping its rounded background visible.
+class SwipeContentAlpha extends InheritedWidget {
+  const SwipeContentAlpha({
+    super.key,
+    required this.alpha,
+    required super.child,
+  });
+
+  final double alpha;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SwipeContentAlpha>()?.alpha ??
+      1.0;
+
+  @override
+  bool updateShouldNotify(SwipeContentAlpha oldWidget) =>
+      alpha != oldWidget.alpha;
+}
+
 /// Sets a notification in Android's own face: Google Sans Flex
 /// (config_bodyFontFamily on the owner's EvolutionX) at Android's sp sizes,
 /// even when another font is chosen for the rest of the phone. Applied once
@@ -709,21 +730,26 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         full &&
         !_expanded &&
         !_guts;
+    final contentAlpha = SwipeContentAlpha.of(context);
+    Widget inner = AnimatedSize(
+      // Opening and closing move the height themselves.
+      duration: _sizing ? androidDuration(360) : Duration.zero,
+      curve: Curves.fastOutSlowIn,
+      alignment: Alignment.topCenter,
+      child: _buildGutsTransition(
+        notification: notification,
+        appName: appName,
+        pullable: pullable,
+        layout: layout,
+      ),
+    );
+    if (contentAlpha < 1) {
+      inner = Opacity(opacity: contentAlpha, child: inner);
+    }
     Widget card = AnimatedContainer(
       duration: androidDuration(120),
       decoration: BoxDecoration(color: background, borderRadius: radius),
-      child: AnimatedSize(
-        // Opening and closing move the height themselves.
-        duration: _sizing ? androidDuration(360) : Duration.zero,
-        curve: Curves.fastOutSlowIn,
-        alignment: Alignment.topCenter,
-        child: _buildGutsTransition(
-          notification: notification,
-          appName: appName,
-          pullable: pullable,
-          layout: layout,
-        ),
-      ),
+      child: inner,
     );
     if (blurEnabled) {
       final sigma = shellTheme.backdropBlurSigma;
@@ -1931,12 +1957,13 @@ class _GutsButton extends StatelessWidget {
 /// change: the lines turn into their rows, the header's line goes to the
 /// middle of its row and the other notifications follow. Sizes measured on
 /// EvolutionX.
-class PixelNotificationGroupCard extends StatelessWidget {
+class PixelNotificationGroupCard extends StatefulWidget {
   const PixelNotificationGroupCard({
     required this.group,
     required this.row,
     required this.open,
     required this.onOpen,
+    this.onDismissMember,
     this.interactive = true,
     this.roundTop = true,
     this.roundBottom = true,
@@ -1949,6 +1976,7 @@ class PixelNotificationGroupCard extends StatelessWidget {
 
   /// It was opened or folded: by a pull, the header or a tap when folded.
   final ValueChanged<bool> onOpen;
+  final bool Function(DesktopNotificationRecord record)? onDismissMember;
   final bool interactive;
   final bool roundTop;
   final bool roundBottom;
@@ -1958,15 +1986,32 @@ class PixelNotificationGroupCard extends StatelessWidget {
   static const int most = 8;
 
   @override
+  State<PixelNotificationGroupCard> createState() =>
+      _PixelNotificationGroupCardState();
+}
+
+class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
+    with TickerProviderStateMixin {
+  late final MagneticNotificationSwipeManager _childMagnetic =
+      MagneticNotificationSwipeManager(this);
+
+  @override
+  void dispose() {
+    _childMagnetic.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
     final l10n = context.l10n;
-    final notification = group.newest.notification;
+    final notification = widget.group.newest.notification;
     final appName = notificationAppName(notification, l10n);
     final age = pixelNotificationAge(context, notification);
-    final subText = group.summary?.notification.subText ?? '';
+    final subText = widget.group.summary?.notification.subText ?? '';
     const big = Radius.circular(PixelNotificationMetrics.radius);
     const small = Radius.circular(PixelNotificationMetrics.innerRadius);
+    final outerAlpha = SwipeContentAlpha.of(context);
     final info = TextStyle(
       color: scheme.onSurface,
       fontSize: PixelNotificationMetrics.infoSize,
@@ -1976,38 +2021,69 @@ class PixelNotificationGroupCard extends StatelessWidget {
       height: 1.35,
     );
     return _AndroidNotificationType(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceEffect1,
-          borderRadius: BorderRadius.vertical(
-            top: roundTop ? big : small,
-            bottom: roundBottom ? big : small,
-          ),
-        ),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: interactive && !open ? () => onOpen(true) : null,
-          child: NotificationPullExpand(
-            enabled: interactive,
-            open: open,
-            pullKey: interactive ? group.key : null,
-            onOpen: (value) {
-              if (value != open) onOpen(value);
-            },
-            builder: (context, motion) {
-              final toggle = interactive ? () => onOpen(!motion.open) : null;
-              final members = group.members
-                  .take(motion.showsExpanded ? most : folded)
-                  .toList();
-              return _PixelGroupBody(
-                motion: motion,
-                children: <Widget>[
-                  Semantics(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.interactive && !widget.open
+            ? () => widget.onOpen(true)
+            : null,
+        child: NotificationPullExpand(
+          enabled: widget.interactive,
+          open: widget.open,
+          pullKey: widget.interactive ? widget.group.key : null,
+          onOpen: (value) {
+            if (value != widget.open) widget.onOpen(value);
+          },
+          builder: (context, motion) {
+            final toggle = widget.interactive
+                ? () => widget.onOpen(!motion.open)
+                : null;
+            final members = widget.group.members
+                .take(
+                  motion.showsExpanded
+                      ? PixelNotificationGroupCard.most
+                      : PixelNotificationGroupCard.folded,
+                )
+                .toList();
+            final openAtRest = motion.open && !motion.active;
+            _childMagnetic.syncSections(<(int, int)>[
+              for (var i = 0; i <= members.length; i++) (i, 0),
+            ]);
+            _childMagnetic.registerRow(0, 0, clearable: false);
+            for (var i = 0; i < members.length; i++) {
+              _childMagnetic.registerRow(
+                i + 1,
+                0,
+                clearable:
+                    widget.interactive && members[i].notification.clearable,
+              );
+            }
+
+            Widget headerItem(Widget child) {
+              final faded = outerAlpha < 1
+                  ? Opacity(opacity: outerAlpha, child: child)
+                  : child;
+              if (!openAtRest) return faded;
+              return AnimatedBuilder(
+                animation: _childMagnetic,
+                child: faded,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(_childMagnetic.translationOf(0), 0),
+                  child: child,
+                ),
+              );
+            }
+
+            Widget body = _PixelGroupBody(
+              motion: motion,
+              children: <Widget>[
+                AnimatedBuilder(
+                  animation: _childMagnetic,
+                  child: Semantics(
                     button: toggle != null,
                     expanded: motion.open,
                     label: l10n.notificationGroupHeader(
                       appName,
-                      group.members.length,
+                      widget.group.members.length,
                     ),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -2015,9 +2091,33 @@ class PixelNotificationGroupCard extends StatelessWidget {
                       child: const SizedBox.expand(),
                     ),
                   ),
+                  builder: (context, child) {
+                    if (!openAtRest) return child!;
+                    final topR = widget.roundTop
+                        ? PixelNotificationMetrics.radius
+                        : PixelNotificationMetrics.innerRadius;
+                    final bottomR = _childMagnetic.bottomRadiusFor(0, 0);
+                    return Transform.translate(
+                      offset: Offset(_childMagnetic.translationOf(0), 0),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceEffect1,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(topR),
+                            bottom: Radius.circular(bottomR),
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    );
+                  },
+                ),
+                headerItem(
                   IgnorePointer(
                     child: _PixelAppIcon(notification: notification),
                   ),
+                ),
+                headerItem(
                   IgnorePointer(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -2036,27 +2136,92 @@ class PixelNotificationGroupCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                ),
+                headerItem(
                   _PixelExpandPill(
                     expanded: motion.open,
-                    count: group.members.length,
+                    count: widget.group.members.length,
                     onTap: toggle,
                   ),
-                  for (final (index, record) in members.indexed)
-                    NotificationMorph(
-                      key: ValueKey<Object>(record.notification.id),
-                      fromLine: true,
-                      collapsed: index < folded && motion.showsCollapsed
-                          ? _PixelGroupLine(
-                              notification: record.notification,
-                              full: true,
-                            )
-                          : null,
-                      expanded: motion.showsExpanded ? row(record) : null,
-                    ),
-                ],
-              );
-            },
-          ),
+                ),
+                for (final (index, record) in members.indexed)
+                  NotificationMorph(
+                    key: ValueKey<Object>(record.notification.id),
+                    fromLine: true,
+                    collapsed:
+                        index < PixelNotificationGroupCard.folded &&
+                            motion.showsCollapsed
+                        ? _PixelGroupLine(
+                            notification: record.notification,
+                            full: true,
+                          )
+                        : null,
+                    expanded: motion.showsExpanded
+                        ? MagneticSwipeRow(
+                            manager: _childMagnetic,
+                            index: index + 1,
+                            section: 0,
+                            clearable:
+                                widget.interactive &&
+                                record.notification.clearable,
+                            onDismiss: () =>
+                                widget.onDismissMember?.call(record) ?? false,
+                            child: AnimatedBuilder(
+                              animation: _childMagnetic,
+                              child: widget.row(record),
+                              builder: (context, child) {
+                                if (!openAtRest) return child!;
+                                final baseBottom = index == members.length - 1
+                                    ? (widget.roundBottom
+                                          ? PixelNotificationMetrics.radius
+                                          : PixelNotificationMetrics
+                                                .innerRadius)
+                                    : 0.0;
+                                final topR = _childMagnetic.topRadiusFor(
+                                  index + 1,
+                                  0,
+                                );
+                                final bottomR = _childMagnetic.bottomRadiusFor(
+                                  index + 1,
+                                  baseBottom,
+                                );
+                                final br = BorderRadius.vertical(
+                                  top: Radius.circular(topR),
+                                  bottom: Radius.circular(bottomR),
+                                );
+                                return DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceEffect1,
+                                    borderRadius: br,
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: br,
+                                    child: child,
+                                  ),
+                                );
+                              },
+                            ),
+                          )
+                        : null,
+                  ),
+              ],
+            );
+            if (!openAtRest && outerAlpha < 1) {
+              body = Opacity(opacity: outerAlpha, child: body);
+            }
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: openAtRest
+                    ? const Color(0x00000000)
+                    : scheme.surfaceEffect1,
+                borderRadius: BorderRadius.vertical(
+                  top: widget.roundTop ? big : small,
+                  bottom: widget.roundBottom ? big : small,
+                ),
+              ),
+              child: body,
+            );
+          },
         ),
       ),
     );

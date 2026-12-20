@@ -81,9 +81,7 @@ class _MobileNotificationHistoryState
     expansion: () => widget.expansion,
     scale: () => _scale,
   );
-  late final _HistoryScrollPhysics _physics = _HistoryScrollPhysics(
-    _shadeDrag,
-  );
+  late final _HistoryScrollPhysics _physics = _HistoryScrollPhysics(_shadeDrag);
   late final NotificationClearAll _clearAll;
   late final MagneticNotificationSwipeManager _magnetic =
       MagneticNotificationSwipeManager(this);
@@ -347,21 +345,17 @@ class _MobileNotificationHistoryState
     // One notification inside an open group's card.
     Widget member(DesktopNotificationRecord record) {
       final clearable = record.notification.clearable;
-      return MagneticSingleSwipeRow(
+      return PixelNotificationCard(
         key: ValueKey<Object>(('member', record.notification.id)),
-        clearable: clearable,
-        onDismiss: () => controller.dismissFromHistory(record.notification.id),
-        child: PixelNotificationCard(
-          notification: record.notification,
-          embedded: true,
-          previewMode: preview,
-          onOpen: () => open(record),
-          onAction: (key) => action(record, key),
-          onDismiss: clearable
-              ? () => controller.dismissFromHistory(record.notification.id)
-              : null,
-          onControl: (value) => control(record, value),
-        ),
+        notification: record.notification,
+        embedded: true,
+        previewMode: preview,
+        onOpen: () => open(record),
+        onAction: (key) => action(record, key),
+        onDismiss: clearable
+            ? () => controller.dismissFromHistory(record.notification.id)
+            : null,
+        onControl: (value) => control(record, value),
       );
     }
 
@@ -509,6 +503,10 @@ class _MobileNotificationHistoryState
                                       group.key,
                                     ),
                                     member: member,
+                                    onDismissMember: (record) =>
+                                        controller.dismissFromHistory(
+                                          record.notification.id,
+                                        ),
                                     onExpand: () => ref
                                         .read(
                                           expandedNotificationGroupsProvider
@@ -665,6 +663,7 @@ class _HistoryNotification extends StatelessWidget {
     this.group,
     this.expanded = false,
     this.member,
+    this.onDismissMember,
     this.onExpand,
     this.onCollapse,
     super.key,
@@ -696,6 +695,7 @@ class _HistoryNotification extends StatelessWidget {
   /// The [group] is open: one card with a row per notification ([member]).
   final bool expanded;
   final Widget Function(DesktopNotificationRecord record)? member;
+  final bool Function(DesktopNotificationRecord record)? onDismissMember;
   final VoidCallback? onExpand;
   final VoidCallback? onCollapse;
 
@@ -715,6 +715,7 @@ class _HistoryNotification extends StatelessWidget {
             row: member!,
             open: expanded,
             onOpen: (open) => (open ? onExpand : onCollapse)?.call(),
+            onDismissMember: onDismissMember,
             interactive: interactive,
             roundTop: roundTop,
             roundBottom: roundBottom,
