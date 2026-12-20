@@ -144,18 +144,27 @@ class _HomePagerState extends State<HomePager> {
           );
           content = ValueListenableBuilder<_PagerMode>(
             valueListenable: _mode!,
-            builder: (context, mode, _) => PageView.builder(
-              controller: widget.controller,
-              physics: mode.locked
-                  ? const NeverScrollableScrollPhysics()
-                  : null,
-              // Keep the neighbors built, and every visited page alive: a
-              // swipe would otherwise build its incoming page's tiles, and
-              // re-decode their vector icons, on its first frame.
-              allowImplicitScrolling: true,
-              itemCount: pageCount + (mode.extraPage ? 1 : 0),
-              onPageChanged: widget.onPageChanged,
-              itemBuilder: (context, page) => _page(page, slots, geometry),
+            builder: (context, mode, _) => ScrollConfiguration(
+              behavior: const ScrollBehavior().copyWith(
+                overscroll: false,
+                scrollbars: false,
+              ),
+              child: StretchingOverscrollIndicator(
+                axisDirection: AxisDirection.right,
+                child: PageView.builder(
+                  controller: widget.controller,
+                  physics: mode.locked
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  // Keep the neighbors built, and every visited page alive: a
+                  // swipe would otherwise build its incoming page's tiles, and
+                  // re-decode their vector icons, on its first frame.
+                  allowImplicitScrolling: true,
+                  itemCount: pageCount + (mode.extraPage ? 1 : 0),
+                  onPageChanged: widget.onPageChanged,
+                  itemBuilder: (context, page) => _page(page, slots, geometry),
+                ),
+              ),
             ),
           );
         }

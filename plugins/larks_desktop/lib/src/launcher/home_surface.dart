@@ -16,6 +16,7 @@ import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
 import 'home_back.dart';
+import '../core/motion/android_motion.dart';
 import '../core/state/reference_shell_controller.dart';
 import '../core/state/reference_shell_presentation.dart';
 import '../core/state/reference_shell_profile.dart';
@@ -98,10 +99,11 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// starting a drag never flashes it.
   static const Duration _menuDelay = Duration.zero;
 
-  /// A swipe this fast opens or closes the app drawer however short it was;
-  /// slower, it has to travel a quarter of the screen.
-  static const double _drawerFling = 500;
-  static const double _drawerTravel = 0.25;
+  /// Launcher3 `AbstractStateChangeTouchController`: commits at
+  /// `SUCCESS_TRANSITION_PROGRESS = 0.5`, or on a fling faster than
+  /// `base_swift_detector_fling_release_velocity = 1000 dp/s`.
+  static const double _drawerFlingDp = 1000;
+  static const double _drawerTravel = 0.5;
 
   /// A widget held in its resize frame starts moving past this distance.
   static const double _widgetDragSlop = 28;
@@ -554,16 +556,38 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _drawer.value -= dy / _height;
   }
 
-  /// Let go at [velocity] pixels a second downwards, the drawer goes where
-  /// the finger sent it: a quarter of the way, or flung.
+  /// Let go at [velocity] pixels a second downwards: Launcher3 commits past
+  /// 0.5 progress or on a 1000 dp/s fling; a cancelled swipe reverts over
+  /// 200 ms (`REVERT_SWIPE_ALL_APPS_TO_HOME_ANIMATION_DURATION_MS`).
   void _releaseDrawer(double velocity, {required bool opening}) {
-    final open = velocity < -_drawerFling
+    final size = _boxOf(_surfaceKey)?.size;
+    final dp = size != null && PhoneHomeMetrics.applies(size)
+        ? PhoneHomeMetrics(size).dp
+        : 1.0;
+    final fling = _drawerFlingDp * dp;
+    final open = velocity < -fling
         ? true
-        : velocity > _drawerFling
+        : velocity > fling
         ? false
-        : opening
-        ? _drawer.value > _drawerTravel
-        : _drawer.value > 1 - _drawerTravel;
+        : _drawer.value >= _drawerTravel;
+    final cancelled = (opening && !open) || (!opening && open);
+    if (cancelled) {
+      if (!open) _menu.value = null;
+      unawaited(
+        open
+            ? _drawer.animateTo(
+                1.0,
+                duration: androidDuration(200),
+                curve: AndroidInterpolators.decelerate,
+              )
+            : _drawer.animateBack(
+                0.0,
+                duration: androidDuration(200),
+                curve: AndroidInterpolators.decelerate,
+              ),
+      );
+      return;
+    }
     _settleDrawer(open ? 1 : 0, velocity: velocity);
   }
 
@@ -1136,16 +1160,17 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Lawnchair 16 FolderSpringAnimatorSet: scale workspace and
-            // hotseat to LAUNCHER_SCALE (0.975) behind an open folder.
+            // Lawnchair 16 FolderSpringAnimatorSet (0.975) + AllApps slight
+            // workspace scale behind the blurred drawer (no fade-out).
             AnimatedBuilder(
               key: const ValueKey('home_folder_scale'),
-              animation: folders.progress,
+              animation: Listenable.merge([folders.progress, _drawer]),
               child: RepaintBoundary(child: workspaceAndDock),
               builder: (context, child) {
-                final scale = 1.0 - 0.025 * folders.progress.value;
+                final folderScale = 1.0 - 0.025 * folders.progress.value;
+                final drawerScale = 1.0 - 0.05 * _drawer.value;
                 return Transform.scale(
-                  scale: scale,
+                  scale: folderScale * drawerScale,
                   alignment: Alignment.center,
                   child: child,
                 );
