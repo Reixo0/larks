@@ -95,26 +95,26 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
   final Animation<double> ambient;
 
   static const ColorFilter _grayscale = ColorFilter.matrix(<double>[
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ]);
+
+  /// Android MediaViewController sepia: saturation 0, then +30 R / +20 G / -10 B.
+  static const ColorFilter _sepia = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 30, //
+    0.2126, 0.7152, 0.0722, 0, 20, //
+    0.2126, 0.7152, 0.0722, 0, -10, //
+    0, 0, 0, 1, 0, //
+  ]);
+
+  /// Android MediaViewController invert.
+  static const ColorFilter _invert = ColorFilter.matrix(<double>[
+    -1, 0, 0, 0, 255, //
+    0, -1, 0, 0, 255, //
+    0, 0, -1, 0, 255, //
+    0, 0, 0, 1, 0, //
   ]);
 
   static ImageProvider<Object>? _imageFor(String url) {
@@ -139,50 +139,60 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
     final artUrl = playing ? card.playback.artUrl : '';
     final provider = _imageFor(artUrl);
     final scheme = phoneSchemeOf(context);
+    // Android ls_media_art_filter: 0 none, 1 blur, 2 grayscale, 3 sepia,
+    // 4 tint (accent alpha 150 SRC_ATOP), 5 invert, 6 grayscale + blur.
     final filter = settings.mediaArtFilter;
-    final blurSigma = (filter == 1 || filter == 3)
-        ? (settings.mediaArtBlur / 200.0) * 25.0
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final blurRadius = dpr > 0 ? settings.mediaArtBlur / dpr : 0.0;
+    final blurSigma = (filter == 1 || filter == 6) && blurRadius > 0
+        ? 0.57735 * blurRadius + 0.5
         : 0.0;
-    final grayscale = filter == 2 || filter == 3;
-    final tint = filter == 4;
+    final ColorFilter? colorFilter = switch (filter) {
+      2 || 6 => _grayscale,
+      3 => _sepia,
+      4 => ColorFilter.mode(scheme.primary.withAlpha(150), BlendMode.srcATop),
+      5 => _invert,
+      _ => null,
+    };
     final fadeAlpha = (settings.mediaArtFade / 100.0).clamp(0.0, 1.0);
     final aodDim = (settings.mediaArtAodDim / 100.0).clamp(0.0, 1.0);
 
-    Widget art = provider == null
-        ? const SizedBox.shrink(key: ValueKey<String>('no-art'))
-        : Stack(
-            key: ValueKey<String>(artUrl),
-            fit: StackFit.expand,
-            children: [
-              Image(
-                image: provider,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-              if (tint)
-                ColoredBox(color: scheme.primary.withValues(alpha: 0.32)),
-              if (fadeAlpha > 0)
-                ColoredBox(
-                  color: const Color(0xFF000000).withValues(alpha: fadeAlpha),
-                ),
-            ],
-          );
-
-    if (provider != null && grayscale) {
-      art = ColorFiltered(colorFilter: _grayscale, child: art);
-    }
-    if (provider != null && blurSigma > 0.1) {
-      art = ClipRect(
-        child: ImageFiltered(
-          imageFilter: ImageFilter.blur(
-            sigmaX: blurSigma,
-            sigmaY: blurSigma,
-            tileMode: TileMode.clamp,
+    Widget art;
+    if (provider == null) {
+      art = const SizedBox.shrink(key: ValueKey<String>('no-art'));
+    } else {
+      Widget image = Image(
+        image: provider,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+      if (colorFilter != null) {
+        image = ColorFiltered(colorFilter: colorFilter, child: image);
+      }
+      if (blurSigma > 0.1) {
+        image = ClipRect(
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: blurSigma,
+              sigmaY: blurSigma,
+              tileMode: TileMode.clamp,
+            ),
+            child: image,
           ),
-          child: art,
-        ),
+        );
+      }
+      art = Stack(
+        key: ValueKey<String>(artUrl),
+        fit: StackFit.expand,
+        children: [
+          image,
+          if (fadeAlpha > 0)
+            ColoredBox(
+              color: const Color(0xFF000000).withValues(alpha: fadeAlpha),
+            ),
+        ],
       );
     }
 
@@ -195,7 +205,7 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
         return Opacity(opacity: opacity, child: child);
       },
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 350),
+        duration: androidDuration(350),
         switchInCurve: AndroidInterpolators.fastOutSlowIn,
         switchOutCurve: AndroidInterpolators.fastOutSlowIn,
         child: art,
@@ -1009,15 +1019,12 @@ class _LockFingerprintRingPainter extends CustomPainter {
         canvas.drawArc(rect, angle, math.pi * 0.55, false, paint);
         canvas.drawArc(rect, angle + math.pi, math.pi * 0.55, false, paint);
       case 'glow':
-        final glowR = discRadius * (1.8 + 0.35 * math.sin(phase * 2.0 * math.pi));
-        final shader = ui.Gradient.radial(
-          center,
-          glowR,
-          [
-            accent.withValues(alpha: 0.55 * intensity),
-            accent.withValues(alpha: 0.0),
-          ],
-        );
+        final glowR =
+            discRadius * (1.8 + 0.35 * math.sin(phase * 2.0 * math.pi));
+        final shader = ui.Gradient.radial(center, glowR, [
+          accent.withValues(alpha: 0.55 * intensity),
+          accent.withValues(alpha: 0.0),
+        ]);
         canvas.drawCircle(center, glowR, Paint()..shader = shader);
       case 'pulse':
       default:
@@ -1029,7 +1036,9 @@ class _LockFingerprintRingPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = (2.6 - 0.8 * pulse) * dp
-            ..color = accent.withValues(alpha: (0.75 - 0.35 * pulse) * intensity),
+            ..color = accent.withValues(
+              alpha: (0.75 - 0.35 * pulse) * intensity,
+            ),
         );
     }
   }

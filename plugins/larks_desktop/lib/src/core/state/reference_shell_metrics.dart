@@ -172,22 +172,24 @@ class ReferenceShellMetrics {
 
   /// The left and right Back strips, between the status bar and [bottom]:
   /// the bottom gesture area, or the keyboard's top edge while it is open.
-  /// Maps EvolutionX's back sensitivity level (0..2) to an edge strip width
-  /// in logical pixels.
+  /// Maps Android's back sensitivity level (0..2) to an edge strip width in
+  /// logical pixels (`config_backGestureInset` 30 dp × 0.6 / 1 / 1.33).
   static double backEdgeWidthForSensitivity(int level, double dp) =>
       switch (level) {
         0 => 18.0 * dp,
-        2 => 36.0 * dp,
-        _ => 26.0 * dp,
+        2 => 40.0 * dp,
+        _ => 30.0 * dp,
       };
 
-  /// Maps EvolutionX's back height level (0..3) to the fraction of usable edge
-  /// height (from the bottom up) that accepts edge back swipes.
+  /// Maps Android's `back_gesture_height` level (0..3) to the fraction of
+  /// usable edge height (from the bottom up) that accepts edge back swipes
+  /// (`EdgeBackGestureHandler.updateEdgeHeightValue`: 0 full, 1 three-quarters,
+  /// 2 half, 3 quarter).
   static double backHeightFractionForLevel(int level) => switch (level) {
-    0 => 0.55,
-    1 => 0.70,
-    2 => 0.85,
-    _ => 1.0,
+    0 => 1.0,
+    1 => 0.75,
+    2 => 0.50,
+    _ => 0.25,
   };
 
   static ({Rect left, Rect right}) backGestureRects(

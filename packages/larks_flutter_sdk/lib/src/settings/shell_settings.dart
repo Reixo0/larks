@@ -714,7 +714,7 @@ class ShellLockScreenSettings {
     this.fingerprintErrorVibrate = true,
     this.screenOffFingerprintUnlock = true,
     this.udfpsIcon = 'default',
-    this.udfpsAnimation = 'pulse',
+    this.udfpsAnimation = 'none',
     this.autoPinConfirm = false,
     this.enhancedPinPrivacy = false,
     this.scramblePinLayout = false,
@@ -724,17 +724,17 @@ class ShellLockScreenSettings {
     this.alwaysOnDisplay = false,
     this.ambientWallpaper = false,
     this.depthWallpaper = false,
-    this.mediaArt = true,
+    this.mediaArt = false,
     this.mediaArtAod = false,
     this.mediaArtAodDim = 35,
     this.mediaArtFilter = 1,
     this.mediaArtFade = 40,
     this.mediaArtBlur = 90,
-    this.nowPlaying = true,
+    this.nowPlaying = false,
     this.nowPlayingAod = true,
     this.leftShortcut = 'flashlight',
     this.rightShortcut = 'camera',
-    this.chargingAnimation = true,
+    this.chargingAnimation = false,
     this.chargingAnimationStyle = 3,
     this.chargingRippleOpacity = 60,
     this.chargingGlowIntensity = 80,
@@ -1082,7 +1082,7 @@ class ShellGesturesSettings {
     this.predictiveBack = true,
     this.backGestureArrow = true,
     this.backGestureHaptic = true,
-    this.backGestureHeight = 3,
+    this.backGestureHeight = 0,
     this.backSensitivityLeft = 1,
     this.backSensitivityRight = 1,
     this.screenshotFlash = true,
@@ -1100,12 +1100,12 @@ class ShellGesturesSettings {
   /// EvolutionX back_gesture_haptic: vibrate on back threshold activation.
   final bool backGestureHaptic;
 
-  /// EvolutionX gesture_back_height: 0 = Low (55%), 1 = Medium (70%),
-  /// 2 = High (85%), 3 = Full (100%).
+  /// EvolutionX back_gesture_height: 0 = Full (100%), 1 = Three quarters (75%),
+  /// 2 = Half (50%), 3 = Bottom (25%).
   final int backGestureHeight;
 
-  /// EvolutionX gesture_left/right_back_sensitivity: 0 = Low (18 dp),
-  /// 1 = Default (26 dp), 2 = High (36 dp).
+  /// EvolutionX back_gesture_inset_scale_left/right: 0 = Low (18 dp),
+  /// 1 = Default (30 dp), 2 = High (40 dp).
   final int backSensitivityLeft;
   final int backSensitivityRight;
 
@@ -1437,7 +1437,7 @@ class ShellSoundSettings {
   const ShellSoundSettings({
     this.keyboardVibration = true,
     this.ringerMode = PhoneRingerMode.normal,
-    this.appVolume = true,
+    this.appVolume = false,
   });
 
   /// The on-screen keyboard's keys pulse the vibration motor.
@@ -3027,8 +3027,7 @@ class ShellSettings {
         fingerprintRipple: lockJson['fingerprintRipple'] is bool
             ? lockJson['fingerprintRipple'] as bool
             : defaults.lockScreen.fingerprintRipple,
-        fingerprintSuccessVibrate:
-            lockJson['fingerprintSuccessVibrate'] is bool
+        fingerprintSuccessVibrate: lockJson['fingerprintSuccessVibrate'] is bool
             ? lockJson['fingerprintSuccessVibrate'] as bool
             : defaults.lockScreen.fingerprintSuccessVibrate,
         fingerprintErrorVibrate: lockJson['fingerprintErrorVibrate'] is bool
@@ -3038,11 +3037,13 @@ class ShellSettings {
             lockJson['screenOffFingerprintUnlock'] is bool
             ? lockJson['screenOffFingerprintUnlock'] as bool
             : defaults.lockScreen.screenOffFingerprintUnlock,
-        udfpsIcon: lockJson['udfpsIcon'] is String &&
+        udfpsIcon:
+            lockJson['udfpsIcon'] is String &&
                 (lockJson['udfpsIcon'] as String).isNotEmpty
             ? lockJson['udfpsIcon'] as String
             : defaults.lockScreen.udfpsIcon,
-        udfpsAnimation: lockJson['udfpsAnimation'] is String &&
+        udfpsAnimation:
+            lockJson['udfpsAnimation'] is String &&
                 (lockJson['udfpsAnimation'] as String).isNotEmpty
             ? lockJson['udfpsAnimation'] as String
             : defaults.lockScreen.udfpsAnimation,
@@ -3091,7 +3092,7 @@ class ShellSettings {
           lockJson['mediaArtFilter'],
           defaults.lockScreen.mediaArtFilter,
           0,
-          4,
+          6,
         ),
         mediaArtFade: _integer(
           lockJson['mediaArtFade'],

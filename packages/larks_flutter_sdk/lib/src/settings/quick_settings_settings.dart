@@ -63,7 +63,7 @@ class ShellQuickSettingsSettings {
       QsHeaderClockStyle.values[_int('headerClockStyle', 0, 0, 4)];
 
   /// media_waveform_seekbar: animated waveform seekbar on the media card.
-  bool get mediaWaveform => _bool('mediaWaveform', true);
+  bool get mediaWaveform => _bool('mediaWaveform', false);
 
   /// media_squiggle_animation: squiggle animation when waveform is off.
   bool get mediaSquiggle => _bool('mediaSquiggle', true);
@@ -77,10 +77,14 @@ class ShellQuickSettingsSettings {
   QsBrightnessSliderShown get brightnessSlider =>
       QsBrightnessSliderShown.values[_int('brightnessSlider', 1, 0, 2)];
 
-  /// qs_show_volume_slider: 0 brightness only, 1 both side by side,
-  /// 2 volume below brightness, 3 volume only.
-  QsSliderMode get sliderMode =>
-      QsSliderMode.values[_int('sliderMode', 0, 0, 3)];
+  /// qs_show_volume_slider: 0 brightness only (hide), 1 both side by side,
+  /// 2 volume only, 3 volume below brightness.
+  QsSliderMode get sliderMode => switch (_int('sliderMode', 1, 0, 3)) {
+    0 => QsSliderMode.brightnessOnly,
+    1 => QsSliderMode.sideBySide,
+    2 => QsSliderMode.volumeOnly,
+    _ => QsSliderMode.volumeBelow,
+  };
 
   /// qs_brightness_slider_shape: 0 default, 1 circle, 2 rounded square, 3 square.
   QsBrightnessSliderShape get brightnessSliderShape =>
@@ -107,8 +111,7 @@ class ShellQuickSettingsSettings {
 
   /// qs_tile_shape: 0 dynamic, 1 smooth rounded square, 2 rounded square,
   /// 3 square, 4 circle.
-  QsTileShape get tileShape =>
-      QsTileShape.values[_int('tileShape', 0, 0, 4)];
+  QsTileShape get tileShape => QsTileShape.values[_int('tileShape', 0, 0, 4)];
 
   /// qs_tile_icon_shape: 0 default, 1 circle, 2 rounded square, 3 square,
   /// 4 squircle.
@@ -118,9 +121,9 @@ class ShellQuickSettingsSettings {
   /// qs_tile_label_hide: show icon only in tiles.
   bool get hideLabel => _bool('hideLabel', false);
 
-  /// qs_tile_animation_style: 0..10 tap animation.
+  /// qs_tile_animation_style: 0..12 tap animation.
   QsTileAnimation get tileAnimation =>
-      QsTileAnimation.values[_int('tileAnimation', 0, 0, 10)];
+      QsTileAnimation.values[_int('tileAnimation', 0, 0, 12)];
 
   /// qs_tiles_columns (2..6, default 4).
   int get columnsPortrait => _int('columnsPortrait', 4, 2, 6);
@@ -195,7 +198,13 @@ enum QsHeaderClockStyle { standard, chip, oxygen, analog, simple }
 enum QsPanelStyle { card, classic }
 
 /// qs_tile_shape's options.
-enum QsTileShape { dynamicShape, smoothRoundedSquare, roundedSquare, square, circle }
+enum QsTileShape {
+  dynamicShape,
+  smoothRoundedSquare,
+  roundedSquare,
+  square,
+  circle,
+}
 
 /// qs_tile_icon_shape's options.
 enum QsTileIconShape { standard, circle, roundedSquare, square, squircle }
@@ -213,4 +222,6 @@ enum QsTileAnimation {
   spin,
   squish,
   tilt,
+  heartbeat,
+  swing,
 }

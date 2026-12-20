@@ -98,7 +98,12 @@ class _LockEdgeLightState extends ConsumerState<_LockEdgeLight>
 
     final scheme = phoneSchemeOf(context);
     final Color baseColor = switch (ls.edgeLightColorMode) {
-      'wallpaper' => scheme.tertiary,
+      'wallpaper' => () {
+        final seeds = ref.watch(wallpaperSeedsProvider);
+        if (seeds.lock.isNotEmpty) return seeds.lock.first;
+        if (seeds.home.isNotEmpty) return seeds.home.first;
+        return scheme.primary;
+      }(),
       'notification' => scheme.secondary,
       'custom' => _parseHexColor(ls.edgeLightCustomColor) ?? scheme.primary,
       _ => scheme.primary,
@@ -233,12 +238,7 @@ class _EdgeLightPainter extends CustomPainter {
     if (roundedFrame) {
       final inset = effectiveStroke / 2.0;
       final rrect = RRect.fromRectAndRadius(
-        Rect.fromLTRB(
-          inset,
-          inset,
-          size.width - inset,
-          size.height - inset,
-        ),
+        Rect.fromLTRB(inset, inset, size.width - inset, size.height - inset),
         Radius.circular(cornerRadius),
       );
       if (animationEffect == 'chase' ||
@@ -247,7 +247,8 @@ class _EdgeLightPainter extends CustomPainter {
         final path = Path()..addRRect(rrect);
         for (final metric in path.computeMetrics()) {
           final len = metric.length;
-          final segLen = len *
+          final segLen =
+              len *
               switch (animationEffect) {
                 'wave' => 0.42,
                 'comet' => 0.24,
@@ -293,8 +294,9 @@ class _EdgeLightPainter extends CustomPainter {
     // Sparkle dots along the edges when sparkle effect is chosen.
     if (animationEffect == 'sparkle') {
       final dotPaint = Paint()
-        ..color = (rainbow ? const Color(0xFFFFFFFF) : baseColor)
-            .withValues(alpha: envelope)
+        ..color = (rainbow ? const Color(0xFFFFFFFF) : baseColor).withValues(
+          alpha: envelope,
+        )
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
       for (var i = 0; i < 16; i++) {
         final phase = (progress * pulseCount * 2.0 + i * 0.19) % 1.0;

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/input.dart';
+import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 
 import '../state/over_lock_window.dart';
 import 'phone_desk.dart';
@@ -77,6 +78,8 @@ class _InputLayoutPublisherState extends ConsumerState<InputLayoutPublisher> {
     ref.watch(mobilePresentationTopInsetProvider);
     // Beside a desk the phone's regions move into the scene.
     ref.watch(phoneDeskProvider);
+    // Back edge strip width and height follow the user's gesture settings.
+    ref.watch(shellSettingsProvider.select((s) => s.gestures));
     _viewSize = MediaQuery.sizeOf(context);
     _schedulePublish(_viewSize);
     return widget.child;

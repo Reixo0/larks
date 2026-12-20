@@ -22,8 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
 import '../theme/phone_scheme.dart';
 import 'qs_tile_bounce.dart';
-import 'shade_expansion_motion.dart'
-    show androidAnimatorScale, androidDuration;
+import 'shade_expansion_motion.dart' show androidAnimatorScale, androidDuration;
 import 'shade_launch.dart' show LaunchSource;
 
 /// Android 17 quick-settings geometry, in dp (the shade lays itself out in
@@ -140,7 +139,8 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active != widget.active) {
       final target = widget.active ? 1.0 : 0.0;
-      if (MediaQuery.disableAnimationsOf(context)) {
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      if (reduceMotion) {
         _activeAnim.value = target;
       } else {
         _activeAnim.animateWith(
@@ -153,6 +153,11 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
             snapToEnd: true,
           ),
         );
+        final anim = _quickSettingsOf(context).tileAnimation;
+        if (anim != QsTileAnimation.standard) {
+          _tapAnim.duration = androidDuration(_tapAnimationDurationMs(anim));
+          _tapAnim.forward(from: 0);
+        }
       }
     }
   }
@@ -174,10 +179,6 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
     // TileHapticsViewModel: SWITCH_ON / SWITCH_OFF; EvolutionX's
     // qs_tile_haptic turns it off.
     if (qs.tileHaptic) Haptic.switchToggle.play();
-    if (qs.tileAnimation != QsTileAnimation.standard &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _tapAnim.forward(from: 0);
-    }
     final withOrigin = widget.onTapWithOrigin;
     if (withOrigin != null) {
       withOrigin(_onScreen());
@@ -220,8 +221,13 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
         ? rawTile
         : AnimatedBuilder(
             animation: _tapAnim,
-            builder: (context, child) =>
-                _applyTapAnimation(qs.tileAnimation, _tapAnim.value, child!),
+            builder: (context, child) => _applyTapAnimation(
+              qs.tileAnimation,
+              _tapAnim.value,
+              child!,
+              accent: scheme.primary,
+              tileRadius: _tileRadius(qs.tileShape, widget.active),
+            ),
             child: rawTile,
           );
     return Semantics(
@@ -317,56 +323,222 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
         QsTileIconShape.squircle => 20,
       };
 
+  /// Android `TileToggleAnimationKt` base duration (ms, scaled by
+  /// `androidDuration`).
+  static int _tapAnimationDurationMs(QsTileAnimation anim) => switch (anim) {
+    QsTileAnimation.standard => 0,
+    QsTileAnimation.bounce => 500,
+    QsTileAnimation.ripple => 500,
+    QsTileAnimation.flip => 550,
+    QsTileAnimation.fade => 400,
+    QsTileAnimation.pulse => 500,
+    QsTileAnimation.shake => 450,
+    QsTileAnimation.wobble => 450,
+    QsTileAnimation.spin => 600,
+    QsTileAnimation.squish => 500,
+    QsTileAnimation.tilt => 500,
+    QsTileAnimation.heartbeat => 600,
+    QsTileAnimation.swing => 600,
+  };
+
+  /// Piecewise keyframe evaluation with [AndroidInterpolators.fastOutSlowIn]
+  /// on each segment, matching Compose `keyframes { ... }`.
+  static double _keyframes(double t, List<(double, double)> stops) {
+    if (t <= stops.first.$1) return stops.first.$2;
+    for (var i = 0; i < stops.length - 1; i++) {
+      final (t0, v0) = stops[i];
+      final (t1, v1) = stops[i + 1];
+      if (t <= t1) {
+        final span = t1 - t0;
+        if (span <= 0) return v1;
+        final seg = AndroidInterpolators.fastOutSlowIn.transform(
+          ((t - t0) / span).clamp(0.0, 1.0),
+        );
+        return lerpDouble(v0, v1, seg)!;
+      }
+    }
+    return stops.last.$2;
+  }
+
   static Widget _applyTapAnimation(
     QsTileAnimation anim,
     double t,
-    Widget child,
-  ) {
-    if (t <= 0 || t >= 1) return child;
-    final sinPi = math.sin(t * math.pi);
+    Widget child, {
+    required Color accent,
+    required double tileRadius,
+  }) {
+    // Keep the wrapper widget type constant across t == 0, 0 < t < 1, and
+    // t == 1 so `child` (including `AvdIcon` state) is never unmounted and
+    // remounted when the tap animation starts or ends.
+    final active = t > 0 && t < 1;
+    const deg = math.pi / 180.0;
+    const perspective = 0.0008; // ~12 * density cameraDistance
     return switch (anim) {
       QsTileAnimation.standard => child,
       QsTileAnimation.bounce => Transform.scale(
-        scale: 1 - 0.1 * sinPi + 0.04 * math.sin(t * 2 * math.pi),
+        scale: active
+            ? _keyframes(t, const [
+                (0.0, 1.0),
+                (160 / 500, 1.18),
+                (320 / 500, 0.92),
+                (1.0, 1.0),
+              ])
+            : 1.0,
         child: child,
       ),
-      QsTileAnimation.ripple || QsTileAnimation.pulse => Transform.scale(
-        scale: 1 + 0.07 * sinPi,
+      QsTileAnimation.ripple => _TileCircleOverlay(
+        radius: tileRadius,
+        color: accent,
+        progress: active ? AndroidInterpolators.fastOutSlowIn.transform(t) : 0,
+        isRipple: true,
         child: child,
       ),
-      QsTileAnimation.flip => Transform(
-        alignment: Alignment.center,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.002)
-          ..rotateY(t * 2 * math.pi),
-        child: child,
-      ),
-      QsTileAnimation.fade => Opacity(
-        opacity: (1 - 0.5 * sinPi).clamp(0.0, 1.0),
+      QsTileAnimation.flip => () {
+        final angleDeg = active
+            ? AndroidInterpolators.fastOutSlowIn.transform(t) * 360
+            : 0.0;
+        final hidden = active && angleDeg > 80 && angleDeg < 280;
+        return Opacity(
+          opacity: hidden ? 0.0 : 1.0,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: active
+                ? (Matrix4.identity()
+                    ..setEntry(3, 2, perspective)
+                    ..rotateY(angleDeg * deg))
+                : Matrix4.identity(),
+            child: child,
+          ),
+        );
+      }(),
+      QsTileAnimation.fade => () {
+        final alpha = !active
+            ? 1.0
+            : (t < 0.5
+                  ? 1.0 - AndroidInterpolators.fastOutSlowIn.transform(t * 2)
+                  : AndroidInterpolators.fastOutSlowIn.transform(
+                      (t - 0.5) * 2,
+                    ));
+        final scale = !active
+            ? 1.0
+            : SpringSimulation(
+                _morphSpring,
+                0.93,
+                1.0,
+                0,
+              ).x(t * 0.4 * androidAnimatorScale).clamp(0.9, 1.05);
+        return Opacity(
+          opacity: alpha.clamp(0.0, 1.0),
+          child: Transform.scale(scale: scale, child: child),
+        );
+      }(),
+      QsTileAnimation.pulse => _TileCircleOverlay(
+        radius: tileRadius,
+        color: accent,
+        progress: active ? AndroidInterpolators.fastOutSlowIn.transform(t) : 0,
+        isRipple: false,
         child: child,
       ),
       QsTileAnimation.shake => Transform.translate(
-        offset: Offset(math.sin(t * 4 * math.pi) * (1 - t) * 8, 0),
+        offset: active
+            ? Offset(
+                _keyframes(t, const [
+                  (0.0, 0.0),
+                  (75 / 450, 4.0),
+                  (150 / 450, -4.0),
+                  (225 / 450, 4.0),
+                  (300 / 450, -4.0),
+                  (375 / 450, 2.0),
+                  (1.0, 0.0),
+                ]),
+                0,
+              )
+            : Offset.zero,
         child: child,
       ),
       QsTileAnimation.wobble => Transform.rotate(
-        angle: math.sin(t * 3 * math.pi) * (1 - t) * 0.14,
+        angle: active
+            ? _keyframes(t, const [
+                    (0.0, 0.0),
+                    (75 / 450, 8.0),
+                    (150 / 450, -8.0),
+                    (225 / 450, 6.0),
+                    (300 / 450, -6.0),
+                    (375 / 450, 3.0),
+                    (1.0, 0.0),
+                  ]) *
+                  deg
+            : 0.0,
         child: child,
       ),
       QsTileAnimation.spin => Transform.rotate(
-        angle: t * 2 * math.pi,
+        angle: active
+            ? AndroidInterpolators.fastOutSlowIn.transform(t) * 2 * math.pi
+            : 0.0,
         child: child,
       ),
       QsTileAnimation.squish => Transform.scale(
-        scaleX: 1 + 0.08 * sinPi,
-        scaleY: 1 - 0.12 * sinPi,
+        scaleX: active
+            ? _keyframes(t, const [
+                (0.0, 1.0),
+                (150 / 500, 1.18),
+                (300 / 500, 0.92),
+                (1.0, 1.0),
+              ])
+            : 1.0,
+        scaleY: active
+            ? _keyframes(t, const [
+                (0.0, 1.0),
+                (150 / 500, 0.85),
+                (300 / 500, 1.08),
+                (1.0, 1.0),
+              ])
+            : 1.0,
         child: child,
       ),
       QsTileAnimation.tilt => Transform(
         alignment: Alignment.center,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.002)
-          ..rotateX(0.28 * sinPi),
+        transform: active
+            ? (Matrix4.identity()
+                ..setEntry(3, 2, perspective)
+                ..rotateX(
+                  _keyframes(t, const [
+                        (0.0, 0.0),
+                        (150 / 500, 25.0),
+                        (300 / 500, -10.0),
+                        (1.0, 0.0),
+                      ]) *
+                      deg,
+                ))
+            : Matrix4.identity(),
+        child: child,
+      ),
+      QsTileAnimation.heartbeat => Transform.scale(
+        scale: active
+            ? _keyframes(t, const [
+                (0.0, 1.0),
+                (100 / 600, 1.15),
+                (200 / 600, 1.0),
+                (320 / 600, 1.12),
+                (450 / 600, 1.0),
+                (1.0, 1.0),
+              ])
+            : 1.0,
+        child: child,
+      ),
+      QsTileAnimation.swing => Transform.rotate(
+        alignment: Alignment.topCenter,
+        angle: active
+            ? _keyframes(t, const [
+                    (0.0, 0.0),
+                    (120 / 600, 15.0),
+                    (240 / 600, -12.0),
+                    (360 / 600, 8.0),
+                    (480 / 600, -5.0),
+                    (1.0, 0.0),
+                  ]) *
+                  deg
+            : 0.0,
         child: child,
       ),
     };
@@ -1776,3 +1948,88 @@ ShellQuickSettingsSettings _quickSettingsOf(BuildContext context) =>
       context,
       listen: false,
     ).read(shellSettingsProvider).quickSettings;
+
+/// Accent-colour circle overlay for Android's `TileToggleAnimationKt` ripple
+/// (mode 2) and pulse (mode 5) animations.
+class _TileCircleOverlay extends StatelessWidget {
+  const _TileCircleOverlay({
+    required this.radius,
+    required this.color,
+    required this.progress,
+    required this.isRipple,
+    required this.child,
+  });
+
+  final double radius;
+  final Color color;
+  final double progress;
+  final bool isRipple;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: CustomPaint(
+                painter: _TileCirclePainter(
+                  color: color,
+                  progress: progress,
+                  isRipple: isRipple,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TileCirclePainter extends CustomPainter {
+  const _TileCirclePainter({
+    required this.color,
+    required this.progress,
+    required this.isRipple,
+  });
+
+  final Color color;
+  final double progress;
+  final bool isRipple;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final v = progress.clamp(0.0, 1.0);
+    final double alpha;
+    final double circleRadius;
+    final maxSide = math.max(size.width, size.height);
+    if (isRipple) {
+      // Ripple: alpha ramps 0 -> 0.45 over 0..0.4, 0.45 -> 0 over 0.4..1.0;
+      // radius (0.8 + 0.4 * v) * maxSide.
+      alpha = v < 0.4 ? (v / 0.4) * 0.45 : ((1.0 - v) / 0.6) * 0.45;
+      circleRadius = (0.8 + 0.4 * v) * maxSide;
+    } else {
+      // Pulse: alpha min(0.5, 1 - v); radius v * maxSide.
+      alpha = math.min(0.5, 1.0 - v);
+      circleRadius = v * maxSide;
+    }
+    if (alpha <= 0.001 || circleRadius <= 0) return;
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      circleRadius,
+      Paint()..color = color.withValues(alpha: alpha),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TileCirclePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.isRipple != isRipple;
+}
