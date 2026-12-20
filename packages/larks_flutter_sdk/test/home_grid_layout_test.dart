@@ -287,6 +287,114 @@ void main() {
     });
   });
 
+  group('push reorder', () {
+    test('pushDirectionsForOffset pushes away from the held side', () {
+      // Finger on left of target -> delta.dx > 0 -> push right.
+      expect(
+        HomeGridLayout.pushDirectionsForOffset(const Offset(20, 5)).first,
+        (1, 0),
+      );
+      // Finger on right of target -> delta.dx < 0 -> push left.
+      expect(
+        HomeGridLayout.pushDirectionsForOffset(const Offset(-20, 5)).first,
+        (-1, 0),
+      );
+      // Finger above target -> delta.dy > 0 -> push down.
+      expect(
+        HomeGridLayout.pushDirectionsForOffset(const Offset(5, 20)).first,
+        (0, 1),
+      );
+      // Finger below target -> delta.dy < 0 -> push up.
+      expect(
+        HomeGridLayout.pushDirectionsForOffset(const Offset(5, -20)).first,
+        (0, -1),
+      );
+    });
+
+    test('push direction follows held side rather than origin cell', () {
+      // Grid 4x4: A at 0, B at 1, C at 2 empty, row 1 empty.
+      final slots = [_item('a'), _item('b'), null, null];
+      // Drag A (from 0) onto B (at 1), holding on the LEFT side of B -> push B RIGHT to 2.
+      final pushRight = HomeGridLayout.moveSlot(
+        slots,
+        0,
+        1,
+        pageSize,
+        preferredDirections: HomeGridLayout.pushDirectionsForOffset(
+          const Offset(20, 0),
+        ),
+      )!;
+      expect(_ids(pushRight), [null, 'app:a', 'app:b', null]);
+
+      // Drag A (from 0) onto B (at 1), holding on the RIGHT side of B -> push B LEFT to 0.
+      final pushLeft = HomeGridLayout.moveSlot(
+        slots,
+        0,
+        1,
+        pageSize,
+        preferredDirections: HomeGridLayout.pushDirectionsForOffset(
+          const Offset(-20, 0),
+        ),
+      )!;
+      expect(_ids(pushLeft), ['app:b', 'app:a', null, null]);
+
+      // Drag A (from 0) onto B (at 1), holding ABOVE B -> push B DOWN to 5.
+      final pushDown = HomeGridLayout.moveSlot(
+        slots,
+        0,
+        1,
+        pageSize,
+        preferredDirections: HomeGridLayout.pushDirectionsForOffset(
+          const Offset(0, 20),
+        ),
+      )!;
+      expect(pushDown[0], isNull);
+      expect(pushDown[1]!.id, 'app:a');
+      expect(pushDown[5]!.id, 'app:b');
+    });
+
+    test('chains multiple items along the push direction', () {
+      // A at 4 (row 1 col 0), B at 1, C at 2, col 3 empty.
+      final slots = <HomeGridItem?>[
+        null,
+        _item('b'),
+        _item('c'),
+        null,
+        _item('a'),
+      ];
+      final next = HomeGridLayout.moveSlot(
+        slots,
+        4,
+        1,
+        pageSize,
+        preferredDirections: const [(1, 0)],
+      )!;
+      expect(_ids(next).take(5), [null, 'app:a', 'app:b', 'app:c', null]);
+    });
+
+    test('falls back when primary direction hits grid edge', () {
+      // B at col 0 (index 0), A at index 5. Pushing left hits edge -> falls back to down.
+      final slots = <HomeGridItem?>[
+        _item('b'),
+        null,
+        null,
+        null,
+        null,
+        _item('a'),
+      ];
+      final next = HomeGridLayout.moveSlot(
+        slots,
+        5,
+        0,
+        pageSize,
+        preferredDirections: const [(-1, 0), (0, 1)],
+      )!;
+      expect(next[0]!.id, 'app:a');
+      expect(next[4]!.id, 'app:b');
+      expect(next[5], isNull);
+    });
+  });
+
   group('resizing', () {
     test('a widget grows leftward by moving its anchor', () {
       final slots = [null, HomeGridItem.clock()];

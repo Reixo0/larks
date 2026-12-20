@@ -4,6 +4,7 @@ import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_grid_geometry.dart';
 import '../launcher_profile.dart';
 import 'home_item_icon.dart';
@@ -16,6 +17,7 @@ class HomeAppTile extends StatelessWidget {
     required this.item,
     this.merging = false,
     this.iconHidden = false,
+    this.hiddenFolderAppId,
   });
 
   final HomeGridItem item;
@@ -25,6 +27,9 @@ class HomeAppTile extends StatelessWidget {
 
   /// A window transition draws the icon in its place; the name stays.
   final bool iconHidden;
+
+  /// An app currently dragged out of this folder, omitted from its 2×2 preview.
+  final String? hiddenFolderAppId;
 
   static String nameOf(BuildContext context, HomeGridItem item) =>
       item.folderName ??
@@ -85,11 +90,14 @@ class HomeAppTile extends StatelessWidget {
                 SizedBox.square(
                   dimension: HomeTileMetrics.icon,
                   child: AnimatedScale(
-                    // A folder about to take an app swells to receive it.
+                    // PreviewBackground.animateToAccept: 100 ms, no overshoot.
                     scale: merging && item.isFolder ? 1.1 : 1,
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutCubic,
-                    child: HomeItemIcon(item: item),
+                    duration: androidDuration(100),
+                    curve: AndroidInterpolators.decelerate,
+                    child: HomeItemIcon(
+                      item: item,
+                      hiddenFolderAppId: hiddenFolderAppId,
+                    ),
                   ),
                 ),
               if (!iconHidden)
@@ -98,7 +106,7 @@ class HomeAppTile extends StatelessWidget {
           ),
         ),
         SizedBox(height: HomeTileMetrics.labelGap),
-        if (LauncherProfile.current.showLabels || item.isFolder)
+        if (LauncherProfile.current.showLabels)
           Builder(
             builder: (context) {
               final label = Text(
@@ -127,13 +135,16 @@ class _MergePlate extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedOpacity(
       opacity: visible ? 1 : 0,
-      duration: const Duration(milliseconds: 140),
+      duration: androidDuration(100),
+      curve: AndroidInterpolators.decelerate,
       child: AnimatedScale(
         scale: visible ? 1 : 0.86,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutBack,
+        // PreviewBackground.animateToAccept: ACCEPT_SCALE_FACTOR 1.20 over
+        // 100 ms (CONSUMPTION_ANIMATION_DURATION), no overshoot.
+        duration: androidDuration(100),
+        curve: AndroidInterpolators.decelerate,
         child: SizedBox.square(
-          dimension: HomeTileMetrics.icon * 1.18,
+          dimension: HomeTileMetrics.icon * 1.20,
           child: const HomeFolderPlate(),
         ),
       ),

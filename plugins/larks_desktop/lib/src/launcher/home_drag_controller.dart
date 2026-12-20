@@ -39,13 +39,14 @@ class HomeDrag {
     required this.item,
     required this.source,
     required this.inFolder,
+    this.exitedFolder = false,
     this.inDock = false,
     this.fromDrawer = false,
     required this.size,
     required this.grip,
     this.target,
-    this.displacedId,
-    this.displacement = Offset.zero,
+    this.displacements = const <String, Offset>{},
+    this.pushDirections,
     this.landing,
     this.preDrag = false,
   });
@@ -56,10 +57,19 @@ class HomeDrag {
   /// position in the dock.
   final int source;
   final bool inFolder;
+
+  /// True once a folder drag has left the open folder panel (or started from
+  /// the drawer for an app living in a folder) and is now dragging over the
+  /// home grid.
+  final bool exitedFolder;
   final bool inDock;
 
   /// Picked up in the app drawer. An app not on home has no [source].
   final bool fromDrawer;
+
+  /// Whether this drag is currently over the home workspace (not inside an
+  /// open folder panel).
+  bool get overGrid => !inFolder || exitedFolder;
 
   /// An app from the drawer that is not on home yet: dropped, it joins it.
   bool get offHome => fromDrawer && source < 0;
@@ -70,10 +80,13 @@ class HomeDrag {
 
   final HomeDropTarget? target;
 
-  /// The item that would trade places with the dragged one, and how far it
-  /// moves to preview that.
-  final String? displacedId;
-  final Offset displacement;
+  /// Items pushed aside to preview a Launcher3 CellLayout push reorder,
+  /// keyed by item ID to their preview pixel offset.
+  final Map<String, Offset> displacements;
+
+  /// Preferred push directions used for the current preview so drop commits
+  /// the exact same layout.
+  final List<(int, int)>? pushDirections;
 
   /// Set once released.
   final HomeLanding? landing;
@@ -83,10 +96,12 @@ class HomeDrag {
   final bool preDrag;
 
   HomeDrag copyWith({
+    bool? exitedFolder,
     HomeDropTarget? target,
     bool clearTarget = false,
-    String? displacedId,
-    Offset displacement = Offset.zero,
+    Map<String, Offset>? displacements,
+    List<(int, int)>? pushDirections,
+    bool clearPushDirections = false,
     HomeLanding? landing,
     bool? preDrag,
   }) {
@@ -94,13 +109,16 @@ class HomeDrag {
       item: item,
       source: source,
       inFolder: inFolder,
+      exitedFolder: exitedFolder ?? this.exitedFolder,
       inDock: inDock,
       fromDrawer: fromDrawer,
       size: size,
       grip: grip,
       target: clearTarget ? null : target ?? this.target,
-      displacedId: displacedId,
-      displacement: displacement,
+      displacements: displacements ?? const <String, Offset>{},
+      pushDirections: clearPushDirections
+          ? null
+          : pushDirections ?? this.pushDirections,
       landing: landing,
       preDrag: preDrag ?? this.preDrag,
     );
@@ -114,16 +132,16 @@ class HomeDragController {
 
   final HomeGridHost _host;
 
-  /// A finger resting on an icon for this long makes it a folder target.
-  static const Duration mergeDwell = Duration(milliseconds: 260);
+  /// Launcher3 `FOLDER_CREATION_TIMEOUT = 0`: folder creation engages
+  /// immediately once the dragged icon enters `mergeRadius`.
+  static const Duration mergeDwell = Duration.zero;
 
-  /// A tile resting over a cell this long shows the trade it would make.
-  /// Shown at once, the icon a finger heads for would slide away before
-  /// it could be reached to make a folder.
-  static const Duration reorderDwell = Duration(milliseconds: 220);
+  /// Launcher3 `Workspace.REORDER_TIMEOUT = 650 ms`: a tile resting over an
+  /// occupied cell this long previews the push reorder.
+  static const Duration reorderDwell = Duration(milliseconds: 650);
 
-  /// Holding a tile at a screen edge this long turns the page.
-  static const Duration pageDwell = Duration(milliseconds: 480);
+  /// Launcher3 `SpringLoadedDragController.ENTER_SPRING_LOAD_HOVER_TIME`.
+  static const Duration pageDwell = Duration(milliseconds: 500);
   static const double pageEdge = 36;
 
   /// A merge needs the dragged icon's center this close to the target's,
@@ -166,6 +184,7 @@ class HomeDragController {
       item: item,
       source: source,
       inFolder: inFolder,
+      exitedFolder: inFolder && fromDrawer,
       inDock: inDock,
       fromDrawer: fromDrawer,
       size: tileRect.size,
@@ -182,8 +201,7 @@ class HomeDragController {
     drag.value = current.copyWith(
       target: current.target,
       clearTarget: current.target == null,
-      displacedId: current.displacedId,
-      displacement: current.displacement,
+      displacements: current.displacements,
       preDrag: false,
     );
   }
@@ -274,22 +292,32 @@ class HomeDragController {
     if (current == null || grid == null || geometry == null) return;
 
     final folder = _host.folders;
-    if (current.inFolder && folder.open.value != null) {
-      final layout = folder.layout;
-      if (layout != null && layout.bounds.inflate(24).contains(pointer.value)) {
-        _setTarget((
-          kind: HomeDropKind.folder,
-          index: layout.positionAt(pointer.value),
-        ));
-        return;
+    if (current.inFolder && !current.exitedFolder) {
+      if (folder.open.value != null) {
+        final layout = folder.layout;
+        if (layout != null && layout.bounds.inflate(24).contains(pointer.value)) {
+          _setTarget((
+            kind: HomeDropKind.folder,
+            index: layout.positionAt(pointer.value),
+          ));
+          return;
+        }
+        // Leaving the panel takes the app out: close the folder and enter
+        // spring-loaded mode on the grid.
+        folder.close();
       }
-      // Leaving the panel takes the app out: the grid shows again.
-      folder.close();
+      drag.value = current.copyWith(
+        exitedFolder: true,
+        target: current.target,
+        clearTarget: current.target == null,
+        displacements: current.displacements,
+      );
     }
+    final activeDrag = drag.value!;
 
     final remove = _host.removeTarget;
     if (remove != null &&
-        !current.offHome &&
+        !activeDrag.offHome &&
         remove.inflate(24).contains(pointer.value)) {
       _cancelDwells();
       _setTarget((kind: HomeDropKind.remove, index: 0));
@@ -299,13 +327,13 @@ class HomeDragController {
     final dock = _host.dock;
     if (dock != null && dock.bounds.inflate(12).contains(pointer.value)) {
       _cancelDwells();
-      _setTarget(_dockTarget(current, grid, dock));
+      _setTarget(_dockTarget(activeDrag, grid, dock));
       return;
     }
 
     // The held tile's screen rect in grid coordinates, corner by corner:
     // the pages may be drawn shrunk (spring-loaded) while the tile is not.
-    final held = pointer.value - current.grip & current.size;
+    final held = pointer.value - activeDrag.grip & activeDrag.size;
     var tile = Rect.fromPoints(
       _host.globalToGrid(held.topLeft),
       _host.globalToGrid(held.bottomRight),
@@ -316,13 +344,22 @@ class HomeDragController {
     if (page != grid.page) {
       tile = tile.shift(Offset((grid.page - page) * geometry.width, 0));
       _cancelDwells();
-      final cell = _cellTarget(current, grid, geometry, tile, page: page);
-      if (cell != current.target) _setTarget(cell, preview: false);
+      final cell = _cellTarget(activeDrag, grid, geometry, tile, page: page);
+      if (cell != activeDrag.target) _setTarget(cell, preview: false);
       return;
     }
-    final candidate = _mergeCandidateAt(current, grid, geometry, tile);
+    final candidate = _mergeCandidateAt(activeDrag, grid, geometry, tile);
     if (candidate != null) {
-      if (current.target == (kind: HomeDropKind.merge, index: candidate)) {
+      if (activeDrag.target == (kind: HomeDropKind.merge, index: candidate)) {
+        return;
+      }
+      _previewTimer?.cancel();
+      _previewTimer = null;
+      if (mergeDwell == Duration.zero) {
+        _mergeCandidate = null;
+        _mergeTimer?.cancel();
+        _mergeTimer = null;
+        _setTarget((kind: HomeDropKind.merge, index: candidate));
         return;
       }
       if (_mergeCandidate != candidate) {
@@ -336,24 +373,36 @@ class HomeDragController {
           }
         });
       }
-      // No trade preview while the finger may be making a folder.
-      _previewTimer?.cancel();
-      _previewTimer = null;
       _setTarget(null);
       return;
     }
     _mergeCandidate = null;
     _mergeTimer?.cancel();
     _mergeTimer = null;
-    final cell = _cellTarget(current, grid, geometry, tile);
-    if (cell == current.target) return;
+    final cell = _cellTarget(activeDrag, grid, geometry, tile);
+    if (cell == activeDrag.target) return;
     _setTarget(cell, preview: false);
     _previewTimer?.cancel();
     _previewTimer = cell == null
         ? null
         : Timer(reorderDwell, () {
             _previewTimer = null;
-            if (!_released && drag.value?.target == cell) _setTarget(cell);
+            final latest = drag.value;
+            final latestGrid = _host.grid;
+            final latestGeometry = _host.geometry;
+            if (!_released &&
+                latest != null &&
+                latestGrid != null &&
+                latestGeometry != null &&
+                latest.target == cell) {
+              final dirs = _pushDirectionsFor(
+                latest,
+                latestGrid,
+                latestGeometry,
+                cell.index,
+              );
+              _setTarget(cell, pushDirections: dirs);
+            }
           });
   }
 
@@ -395,8 +444,13 @@ class HomeDragController {
     final cell = geometry.cellAt(center, grid.page);
     if (cell == null) return null;
     final anchor = HomeGridLayout.anchorForCell(cell, grid.slots);
-    // Never onto itself, nor back onto the folder it came from.
-    if (anchor == null || (!drag.inDock && anchor == drag.source)) return null;
+    // Never onto itself; an app dragged out of a folder may drop back into it.
+    if (anchor == null ||
+        (!drag.inDock &&
+            !(drag.inFolder && drag.exitedFolder) &&
+            anchor == drag.source)) {
+      return null;
+    }
     final target = grid.slots[anchor];
     if (target == null || !(target.isApp || target.isFolder)) return null;
     final icon = HomeTileMetrics.iconRectIn(geometry.itemRect(anchor, target));
@@ -461,16 +515,19 @@ class HomeDragController {
         );
         final overlap = HomeGridLayout.rectOverlapArea(tile, candidate);
         if (overlap <= 0) continue;
-        final allowed = drag.inFolder || drag.inDock || drag.offHome
-            ? HomeGridLayout.anchorForCell(index, grid.slots) == null
-            // Its own cell takes it back where it was, as on Android.
-            : index == drag.source ||
-                  HomeGridLayout.canMoveSlot(
-                    grid.slots,
-                    drag.source,
-                    index,
-                    geometry.pageSize,
-                  );
+        final fromAnchor =
+            !drag.inFolder && !drag.inDock && !drag.offHome ? drag.source : null;
+        final allowed =
+            (fromAnchor != null && index == fromAnchor) ||
+            HomeGridLayout.pushReorderSolution(
+                  grid.slots,
+                  item,
+                  index,
+                  geometry.pageSize,
+                  fromIndex: fromAnchor,
+                  columns: geometry.columns,
+                ) !=
+                null;
         if (!allowed) continue;
         final distance = (tile.center - candidate.center).distanceSquared;
         if (overlap > bestOverlap ||
@@ -484,40 +541,104 @@ class HomeDragController {
     return best == null ? null : (kind: HomeDropKind.cell, index: best);
   }
 
-  /// Aims the drop at [target]; with [preview], the item it would trade
-  /// places with steps aside to show it.
-  void _setTarget(HomeDropTarget? target, {bool preview = true}) {
+  /// Computes Launcher3 `CellLayout.getDirectionVectorForDrop` push directions
+  /// from the current live pointer position relative to the target cell(s).
+  List<(int, int)> _pushDirectionsFor(
+    HomeDrag current,
+    HomeGridState grid,
+    HomeGridGeometry geometry,
+    int toIndex,
+  ) {
+    final held = pointer.value - current.grip & current.size;
+    var tile = Rect.fromPoints(
+      _host.globalToGrid(held.topLeft),
+      _host.globalToGrid(held.bottomRight),
+    );
+    final page = toIndex ~/ geometry.pageSize;
+    if (page != grid.page) {
+      tile = tile.shift(Offset((grid.page - page) * geometry.width, 0));
+    }
+    final fromAnchor =
+        !current.inFolder && !current.inDock && !current.offHome
+        ? current.source
+        : null;
+    Rect? dropRegion;
+    final targetCells = HomeGridLayout.cellsFor(
+      toIndex,
+      current.item,
+      columns: geometry.columns,
+    );
+    final seen = <int>{};
+    for (final cell in targetCells) {
+      final anchor = HomeGridLayout.anchorForCell(cell, grid.slots);
+      if (anchor == null || anchor == fromAnchor || !seen.add(anchor)) continue;
+      final existing = grid.slots[anchor];
+      if (existing == null) continue;
+      final rect = geometry.itemRect(anchor, existing);
+      dropRegion = dropRegion == null
+          ? rect
+          : dropRegion.expandToInclude(rect);
+    }
+    dropRegion ??= geometry.rectAt(
+      toIndex,
+      colSpan: current.item.colSpan,
+      rowSpan: current.item.rowSpan,
+    );
+    return HomeGridLayout.pushDirectionsForOffset(
+      dropRegion.center - tile.center,
+    );
+  }
+
+  /// Aims the drop at [target]; with [preview], items displaced by the
+  /// Launcher3 push-reorder solution slide aside to show where they will go.
+  void _setTarget(
+    HomeDropTarget? target, {
+    bool preview = true,
+    List<(int, int)>? pushDirections,
+  }) {
     final current = drag.value!;
-    String? displacedId;
-    var displacement = Offset.zero;
+    var displacements = const <String, Offset>{};
+    List<(int, int)>? resolvedDirs;
     final grid = _host.grid;
     final geometry = _host.geometry;
     if (preview &&
         target?.kind == HomeDropKind.cell &&
-        !current.inFolder &&
-        !current.inDock &&
-        !current.offHome &&
         grid != null &&
         geometry != null) {
-      final partner = HomeGridLayout.swapPartner(
+      final fromAnchor =
+          !current.inFolder && !current.inDock && !current.offHome
+          ? current.source
+          : null;
+      resolvedDirs =
+          pushDirections ?? _pushDirectionsFor(current, grid, geometry, target!.index);
+      final solution = HomeGridLayout.pushReorderSolution(
         grid.slots,
-        current.source,
+        current.item,
         target!.index,
+        geometry.pageSize,
+        fromIndex: fromAnchor,
+        columns: geometry.columns,
+        preferredDirections: resolvedDirs,
       );
-      final displaced = partner == null ? null : grid.slots[partner];
-      // Only a partner on the same page can show where it goes.
-      if (displaced != null &&
-          partner! ~/ geometry.pageSize ==
-              current.source ~/ geometry.pageSize) {
-        displacedId = displaced.id;
-        displacement =
-            geometry.rectAt(current.source).topLeft -
-            geometry.rectAt(partner).topLeft;
+      if (solution != null && solution.isNotEmpty) {
+        final pageStart = (target.index ~/ geometry.pageSize) * geometry.pageSize;
+        final offsets = <String, Offset>{};
+        for (var i = pageStart;
+            i < pageStart + geometry.pageSize && i < grid.slots.length;
+            i++) {
+          final existing = grid.slots[i];
+          if (existing == null) continue;
+          final dest = solution[existing.id];
+          if (dest != null) {
+            offsets[existing.id] =
+                geometry.rectAt(dest).topLeft - geometry.rectAt(i).topLeft;
+          }
+        }
+        displacements = offsets;
       }
     }
     if (current.target == target &&
-        current.displacedId == displacedId &&
-        current.displacement == displacement) {
+        _sameDisplacements(current.displacements, displacements)) {
       return;
     }
     // CellLayout.visualizeDropLocation: DRAG_INDICATOR_DISCRETE (tick) as
@@ -533,9 +654,21 @@ class HomeDragController {
     drag.value = current.copyWith(
       target: target,
       clearTarget: target == null,
-      displacedId: displacedId,
-      displacement: displacement,
+      displacements: displacements,
+      pushDirections: resolvedDirs,
+      clearPushDirections: resolvedDirs == null,
     );
+  }
+
+  static bool _sameDisplacements(
+    Map<String, Offset> a,
+    Map<String, Offset> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
   }
 
   void _followEdges(Offset global) {
@@ -609,7 +742,9 @@ class HomeDragController {
       case (kind: HomeDropKind.merge, :final index):
         final into = grid.slots[index];
         final name = _host.folderNameFor([?into, drag.item]);
-        if (drag.offHome) {
+        if (drag.inFolder && index == drag.source) {
+          // Dropped back onto the folder it was dragged out of: stays inside.
+        } else if (drag.offHome) {
           controller.addIntoFolder(appId, index, folderName: name);
         } else if (drag.inFolder) {
           controller.moveFromFolderInto(
@@ -646,14 +781,41 @@ class HomeDragController {
           controller.moveToDock(drag.source, index, capacity);
         }
       case (kind: HomeDropKind.cell, :final index):
+        final dirs =
+            drag.pushDirections ?? _pushDirectionsFor(drag, grid, geometry, index);
         if (drag.offHome) {
-          controller.addToHomeAt(appId, index);
+          controller.addToHomeAt(
+            appId,
+            index,
+            pageSize: pageSize,
+            columns: geometry.columns,
+            preferredDirections: dirs,
+          );
         } else if (drag.inFolder) {
-          controller.moveOutOfFolder(drag.source, appId, index, pageSize);
+          controller.moveOutOfFolder(
+            drag.source,
+            appId,
+            index,
+            pageSize,
+            columns: geometry.columns,
+            preferredDirections: dirs,
+          );
         } else if (drag.inDock) {
-          controller.moveFromDock(drag.source, index);
+          controller.moveFromDock(
+            drag.source,
+            index,
+            pageSize: pageSize,
+            columns: geometry.columns,
+            preferredDirections: dirs,
+          );
         } else {
-          controller.moveSlot(drag.source, index, pageSize);
+          controller.moveSlot(
+            drag.source,
+            index,
+            pageSize,
+            columns: geometry.columns,
+            preferredDirections: dirs,
+          );
         }
       case null when drag.fromDrawer:
         // Back where it was, on home or off it.
@@ -676,12 +838,14 @@ class HomeDragController {
           );
         }
         if (drag.inFolder) {
-          // Out of the folder, onto this page's first free cell.
+          // Out of the folder, onto this page's first free cell (no push).
           controller.moveOutOfFolder(
             drag.source,
             appId,
             grid.page * pageSize,
             pageSize,
+            columns: geometry.columns,
+            allowPush: false,
           );
         }
     }

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/motion.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_drag_controller.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
@@ -20,21 +21,23 @@ class HomeDragLayer extends StatefulWidget {
 
 class _HomeDragLayerState extends State<HomeDragLayer>
     with TickerProviderStateMixin {
-  /// A lifted icon grows by this much.
-  static const double _liftScale = 1.12;
+  /// Launcher3 `DragView.mEndScale`: (width + pre_drag_view_scale 6 dp) / width
+  /// (~1.092 at 65 dp, 1.4625 logical px/dp).
+  static const double _liftExtraPx = 6 * 1.4625;
 
   late final _lift = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 150),
+    // LauncherDragController VIEW_ZOOM_DURATION = 150 ms.
+    duration: androidDuration(150),
   );
   late final _land = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
+    duration: androidDuration(240),
   )..addStatusListener(_landed);
   final _rect = ValueNotifier(Rect.zero);
   late final _opacity = _land.drive(
     Animatable<double>.fromCallback(
-      (t) => _absorbed ? 1 - Curves.easeIn.transform(t) : 1,
+      (t) => _absorbed ? 1 - AndroidInterpolators.accelerate.transform(t) : 1,
     ),
   );
   late HomeDragController _drag;
@@ -96,6 +99,14 @@ class _HomeDragLayerState extends State<HomeDragLayer>
     if (landing != null && previous?.landing == null) {
       _landFrom = _liftedRect(drag);
       _absorbed = landing.absorbed;
+      // DragLayer.animateViewIntoPosition: duration = 500 * DECELERATE_1_5(dist / 800),
+      // clamped to [100, 500] ms (scaled by androidAnimatorScale).
+      final dist = (_landFrom.center - landing.rect.center).distance;
+      final progress = (dist / 800.0).clamp(0.0, 1.0);
+      final rawMs =
+          (500.0 * AndroidInterpolators.decelerate1_5.transform(progress))
+              .clamp(100.0, 500.0);
+      _land.duration = androidDuration(rawMs);
       _land.forward(from: 0);
     }
     _place();
@@ -110,7 +121,11 @@ class _HomeDragLayerState extends State<HomeDragLayer>
   Rect _liftedRect(HomeDrag drag) {
     final rect = HomeDragController.visualRectFor(drag, _drag.pointer.value);
     if (drag.item.resizable) return rect;
-    final scale = 1 + (_liftScale - 1) * Motion.standard.transform(_lift.value);
+    final targetScale = rect.width > 0
+        ? (rect.width + _liftExtraPx) / rect.width
+        : 1.092;
+    final scale =
+        1 + (targetScale - 1) * AndroidInterpolators.standard.transform(_lift.value);
     return Rect.fromCenter(
       center: rect.center,
       width: rect.width * scale,
@@ -128,7 +143,7 @@ class _HomeDragLayerState extends State<HomeDragLayer>
         : Rect.lerp(
             _landFrom,
             landing.rect,
-            Motion.md3Emphasized.transform(_land.value),
+            AndroidInterpolators.decelerate1_5.transform(_land.value),
           )!;
     final origin = box.localToGlobal(Offset.zero);
     _rect.value = global.shift(-origin);

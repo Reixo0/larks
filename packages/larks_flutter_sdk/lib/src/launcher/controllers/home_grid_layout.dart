@@ -543,6 +543,265 @@ class HomeGridLayout {
         );
   }
 
+  /// Orders cardinal push directions from [delta] = `dropRegionCenter - dragCenter`,
+  /// matching Launcher3's `CellLayout.getDirectionVectorForDrop` /
+  /// `computeDirectionVector`: holding on the left side of a target (`dx > 0`)
+  /// pushes right `(1, 0)`; holding on the right (`dx < 0`) pushes left `(-1, 0)`;
+  /// above (`dy > 0`) pushes down `(0, 1)`; below (`dy < 0`) pushes up `(0, -1)`.
+  static List<(int, int)> pushDirectionsForOffset(Offset delta) {
+    const epsilon = 1e-3;
+    final dx = delta.dx;
+    final dy = delta.dy;
+    final dirs = <(int, int)>[];
+    if (dx.abs() >= epsilon || dy.abs() >= epsilon) {
+      if (dx.abs() >= dy.abs()) {
+        dirs.add((dx > 0 ? 1 : -1, 0));
+        if (dy.abs() >= epsilon) {
+          dirs.add((0, dy > 0 ? 1 : -1));
+        }
+      } else {
+        dirs.add((0, dy > 0 ? 1 : -1));
+        if (dx.abs() >= epsilon) {
+          dirs.add((dx > 0 ? 1 : -1, 0));
+        }
+      }
+    }
+    for (final fallback in const [(1, 0), (0, 1), (-1, 0), (0, -1)]) {
+      if (!dirs.contains(fallback)) dirs.add(fallback);
+    }
+    return dirs;
+  }
+
+  /// Computes a Launcher3-style CellLayout push-reorder solution on the target
+  /// page for placing [item] at [toIndex]. Returns a map of displaced item IDs
+  /// to their new anchor indices on that page, an empty map if [toIndex] is
+  /// already free, or null if no valid layout exists on that page.
+  static Map<String, int>? pushReorderSolution(
+    List<HomeGridItem?> slots,
+    HomeGridItem item,
+    int toIndex,
+    int pageSize, {
+    int? fromIndex,
+    int? columns,
+    List<(int, int)>? preferredDirections,
+  }) {
+    final cols = columns ?? HomeGridLayout.columns;
+    if (toIndex < 0 || pageSize <= 0 || cols <= 0) return null;
+    if (!itemFitsInPage(toIndex, item, pageSize, columns: cols)) return null;
+    final page = toIndex ~/ pageSize;
+    final pageStart = page * pageSize;
+    final rows = pageSize ~/ cols;
+    final targetCells = cellsFor(toIndex, item, columns: cols).toSet();
+
+    // Collect existing items on the target page (excluding fromIndex if same page).
+    final items = <String, ({HomeGridItem item, int anchor})>{};
+    for (var i = pageStart; i < pageStart + pageSize && i < slots.length; i++) {
+      if (i == fromIndex) continue;
+      final existing = slots[i];
+      if (existing == null) continue;
+      items[existing.id] = (item: existing, anchor: i);
+    }
+
+    // Build initial occupancy map for the page (cell index -> item id).
+    final occupied = <int, String>{};
+    for (final entry in items.values) {
+      for (final cell in cellsFor(entry.anchor, entry.item, columns: cols)) {
+        occupied[cell] = entry.item.id;
+      }
+    }
+
+    // Find colliding items overlapping the target footprint.
+    final colliding = <String>{};
+    for (final cell in targetCells) {
+      final id = occupied[cell];
+      if (id != null) colliding.add(id);
+    }
+    if (colliding.isEmpty) return const <String, int>{};
+
+    // Preferred push directions: approach direction first (from Launcher3's
+    // getDirectionVectorForDrop), then cardinal fallbacks.
+    final directions = <(int, int)>[];
+    if (preferredDirections != null) {
+      for (final dir in preferredDirections) {
+        if (!directions.contains(dir)) directions.add(dir);
+      }
+    }
+    for (final dir in const [(1, 0), (0, 1), (-1, 0), (0, -1)]) {
+      if (!directions.contains(dir)) directions.add(dir);
+    }
+
+    // Helper: try pushing a set of items in direction (dx, dy) recursively.
+    Map<String, int>? tryDirectionalPush(int dx, int dy) {
+      final positions = <String, int>{
+        for (final entry in items.values) entry.item.id: entry.anchor,
+      };
+      final grid = Map<int, String>.from(occupied);
+      // Reserve targetCells for the dragged item.
+      final reserved = targetCells;
+
+      bool pushItem(String id, Set<String> visiting) {
+        if (!visiting.add(id)) return false;
+        final curAnchor = positions[id]!;
+        final curItem = items[id]!.item;
+        final local = curAnchor - pageStart;
+        final nextCol = (local % cols) + dx;
+        final nextRow = (local ~/ cols) + dy;
+        if (nextCol < 0 ||
+            nextRow < 0 ||
+            nextCol + curItem.colSpan > cols ||
+            nextRow + curItem.rowSpan > rows) {
+          return false;
+        }
+        final nextAnchor = pageStart + nextRow * cols + nextCol;
+        final nextCells = cellsFor(nextAnchor, curItem, columns: cols);
+        for (final c in nextCells) {
+          if (reserved.contains(c)) return false;
+        }
+        // Clear curItem's old cells temporarily.
+        final oldCells = cellsFor(curAnchor, curItem, columns: cols);
+        for (final c in oldCells) {
+          if (grid[c] == id) grid.remove(c);
+        }
+        // Push any blockers in nextCells first.
+        final blockers = <String>{};
+        for (final c in nextCells) {
+          final blocker = grid[c];
+          if (blocker != null && blocker != id) blockers.add(blocker);
+        }
+        for (final blocker in blockers) {
+          if (!pushItem(blocker, visiting)) {
+            return false;
+          }
+        }
+        // Place curItem in nextCells.
+        positions[id] = nextAnchor;
+        for (final c in nextCells) {
+          grid[c] = id;
+        }
+        return true;
+      }
+
+      for (final id in colliding) {
+        // Re-check if still colliding with reserved.
+        final curAnchor = positions[id]!;
+        final curCells = cellsFor(curAnchor, items[id]!.item, columns: cols);
+        if (curCells.any(reserved.contains)) {
+          if (!pushItem(id, <String>{})) return null;
+        }
+      }
+      return <String, int>{
+        for (final entry in items.values)
+          if (positions[entry.item.id] != entry.anchor)
+            entry.item.id: positions[entry.item.id]!,
+      };
+    }
+
+    for (final (dx, dy) in directions) {
+      final solved = tryDirectionalPush(dx, dy);
+      if (solved != null) return solved;
+    }
+
+    // Fallback 1: relocate each colliding item to the nearest free area on page.
+    final grid = Map<int, String>.from(occupied);
+    for (final id in colliding) {
+      for (final c in cellsFor(items[id]!.anchor, items[id]!.item, columns: cols)) {
+        if (grid[c] == id) grid.remove(c);
+      }
+    }
+    for (final c in targetCells) {
+      grid[c] = item.id;
+    }
+    final relocated = <String, int>{};
+    var allPlaced = true;
+    for (final id in colliding) {
+      final cur = items[id]!;
+      final origLocal = cur.anchor - pageStart;
+      final origCol = origLocal % cols;
+      final origRow = origLocal ~/ cols;
+      int? bestAnchor;
+      var bestDist = 1 << 30;
+      for (var r = 0; r <= rows - cur.item.rowSpan; r++) {
+        for (var c = 0; c <= cols - cur.item.colSpan; c++) {
+          final cand = pageStart + r * cols + c;
+          final candCells = cellsFor(cand, cur.item, columns: cols);
+          if (candCells.any(grid.containsKey)) continue;
+          final dist = (c - origCol) * (c - origCol) + (r - origRow) * (r - origRow);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestAnchor = cand;
+          }
+        }
+      }
+      if (bestAnchor == null) {
+        allPlaced = false;
+        break;
+      }
+      relocated[id] = bestAnchor;
+      for (final c in cellsFor(bestAnchor, cur.item, columns: cols)) {
+        grid[c] = id;
+      }
+    }
+    if (allPlaced) return relocated;
+
+    // Fallback 2: swap with fromIndex if on the same page and single partner.
+    if (fromIndex != null &&
+        fromIndex ~/ pageSize == page &&
+        colliding.length == 1) {
+      final partnerId = colliding.first;
+      final partner = items[partnerId]!;
+      if (itemFitsInPage(fromIndex, partner.item, pageSize, columns: cols)) {
+        final swapCells = cellsFor(fromIndex, partner.item, columns: cols);
+        final blocked = swapCells.any(
+          (c) =>
+              targetCells.contains(c) ||
+              (occupied[c] != null && occupied[c] != partnerId),
+        );
+        if (!blocked) {
+          return {partnerId: fromIndex};
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Applies a [pushReorderSolution] map, placing [item] at [toIndex] and
+  /// optionally clearing [fromIndex].
+  static List<HomeGridItem?> applyPushReorder(
+    List<HomeGridItem?> slots,
+    HomeGridItem item,
+    int toIndex,
+    int pageSize,
+    Map<String, int> displacements, {
+    int? fromIndex,
+    int? columns,
+  }) {
+    final cols = columns ?? HomeGridLayout.columns;
+    var maxCell = cellsFor(toIndex, item, columns: cols).reduce(math.max);
+    final movedItems = <(int oldAnchor, int newAnchor, HomeGridItem item)>[];
+    for (var i = 0; i < slots.length; i++) {
+      final existing = slots[i];
+      if (existing == null || i == fromIndex) continue;
+      final dest = displacements[existing.id];
+      if (dest != null) {
+        movedItems.add((i, dest, existing));
+        final end = cellsFor(dest, existing, columns: cols).reduce(math.max);
+        if (end > maxCell) maxCell = end;
+      }
+    }
+    final next = ensureListLength([...slots], maxCell + 1);
+    if (fromIndex != null && fromIndex >= 0 && fromIndex < next.length) {
+      next[fromIndex] = null;
+    }
+    for (final (oldAnchor, _, _) in movedItems) {
+      next[oldAnchor] = null;
+    }
+    for (final (_, newAnchor, moved) in movedItems) {
+      next[newAnchor] = moved;
+    }
+    next[toIndex] = item;
+    return next;
+  }
+
   /// The anchor an item displaced by a move from [fromIndex] to [toIndex]
   /// had, or null when that cell is empty.
   static int? swapPartner(
@@ -558,24 +817,32 @@ class HomeGridLayout {
     List<HomeGridItem?> slots,
     int fromIndex,
     int toIndex,
-    int pageSize,
-  ) {
-    if (!canMoveSlot(slots, fromIndex, toIndex, pageSize)) {
-      return null;
-    }
-
-    final source = slots[fromIndex]!;
-    final targetAnchor = anchorForCell(toIndex, slots) ?? toIndex;
-    final target = targetAnchor < slots.length ? slots[targetAnchor] : null;
-    final requiredLength = [
-      ...cellsFor(targetAnchor, source),
-      if (target != null) ...cellsFor(fromIndex, target),
-    ].reduce(math.max);
-
-    final next = ensureListLength([...slots], requiredLength + 1);
-    next[fromIndex] = target;
-    next[targetAnchor] = source;
-    return next;
+    int pageSize, {
+    int? columns,
+    List<(int, int)>? preferredDirections,
+  }) {
+    if (fromIndex < 0 || fromIndex >= slots.length || toIndex < 0) return null;
+    final source = slots[fromIndex];
+    if (source == null || fromIndex == toIndex) return null;
+    final solution = pushReorderSolution(
+      slots,
+      source,
+      toIndex,
+      pageSize,
+      fromIndex: fromIndex,
+      columns: columns,
+      preferredDirections: preferredDirections,
+    );
+    if (solution == null) return null;
+    return applyPushReorder(
+      slots,
+      source,
+      toIndex,
+      pageSize,
+      solution,
+      fromIndex: fromIndex,
+      columns: columns,
+    );
   }
 
   // Resizing -----------------------------------------------------------------

@@ -488,9 +488,22 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
         HomeGridLayout.canMoveSlot(slots, fromIndex, toIndex, pageSize);
   }
 
-  void moveSlot(int fromIndex, int toIndex, int pageSize) {
+  void moveSlot(
+    int fromIndex,
+    int toIndex,
+    int pageSize, {
+    int? columns,
+    List<(int, int)>? preferredDirections,
+  }) {
     _update(
-      (slots) => HomeGridLayout.moveSlot(slots, fromIndex, toIndex, pageSize),
+      (slots) => HomeGridLayout.moveSlot(
+        slots,
+        fromIndex,
+        toIndex,
+        pageSize,
+        columns: columns,
+        preferredDirections: preferredDirections,
+      ),
     );
   }
 
@@ -556,17 +569,61 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
     int folderIndex,
     String appId,
     int toIndex,
-    int pageSize,
-  ) {
-    _update(
-      (slots) => HomeGridLayout.moveOutOfFolder(
+    int pageSize, {
+    int? columns,
+    List<(int, int)>? preferredDirections,
+    bool allowPush = true,
+  }) {
+    _update((slots) {
+      if (!allowPush) {
+        return HomeGridLayout.moveOutOfFolder(
+          slots,
+          folderIndex,
+          appId,
+          toIndex,
+          pageSize,
+        );
+      }
+      if (folderIndex < 0 || folderIndex >= slots.length) return null;
+      final folder = slots[folderIndex];
+      if (folder == null || !folder.isFolder) return null;
+      final app = folder.folderApps.where((a) => a.id == appId).firstOrNull;
+      if (app == null) return null;
+      final remaining = folder.folderApps
+          .where((a) => a.id != appId)
+          .toList(growable: false);
+      final updated = [...slots];
+      updated[folderIndex] = remaining.isEmpty
+          ? null
+          : remaining.length == 1
+          ? remaining.first
+          : folder.withFolder(apps: remaining);
+      final solution = HomeGridLayout.pushReorderSolution(
+        updated,
+        app,
+        toIndex,
+        pageSize,
+        columns: columns,
+        preferredDirections: preferredDirections,
+      );
+      if (solution != null) {
+        return HomeGridLayout.applyPushReorder(
+          updated,
+          app,
+          toIndex,
+          pageSize,
+          solution,
+          columns: columns,
+        );
+      }
+      return HomeGridLayout.moveOutOfFolder(
         slots,
         folderIndex,
         appId,
         toIndex,
         pageSize,
-      ),
-    );
+      );
+    });
   }
 
   void moveFromFolderInto(
@@ -632,11 +689,40 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
     });
   }
 
-  void moveFromDock(int position, int toIndex) {
-    _updateWithDock(
-      (slots, dock) =>
-          HomeGridLayout.moveFromDock(slots, dock, position, toIndex),
-    );
+  void moveFromDock(
+    int position,
+    int toIndex, {
+    int? pageSize,
+    int? columns,
+    List<(int, int)>? preferredDirections,
+  }) {
+    _updateWithDock((slots, dock) {
+      if (position < 0 || position >= dock.length) return null;
+      final app = dock[position];
+      if (pageSize != null) {
+        final solution = HomeGridLayout.pushReorderSolution(
+          slots,
+          app,
+          toIndex,
+          pageSize,
+          columns: columns,
+          preferredDirections: preferredDirections,
+        );
+        if (solution != null) {
+          final nextSlots = HomeGridLayout.applyPushReorder(
+            slots,
+            app,
+            toIndex,
+            pageSize,
+            solution,
+            columns: columns,
+          );
+          final nextDock = [...dock]..removeAt(position);
+          return (slots: nextSlots, dock: nextDock);
+        }
+      }
+      return HomeGridLayout.moveFromDock(slots, dock, position, toIndex);
+    });
   }
 
   /// Drops the dock's app at [position] on the app or folder at
@@ -736,8 +822,37 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
   }
 
   /// Puts the app [id], taken off home, on the free grid cell [index].
-  void addToHomeAt(String id, int index) {
+  void addToHomeAt(
+    String id,
+    int index, {
+    int? pageSize,
+    int? columns,
+    List<(int, int)>? preferredDirections,
+  }) {
     _addHidden(id, (slots, dock, app) {
+      if (pageSize != null) {
+        final solution = HomeGridLayout.pushReorderSolution(
+          slots,
+          app,
+          index,
+          pageSize,
+          columns: columns,
+          preferredDirections: preferredDirections,
+        );
+        if (solution != null) {
+          return (
+            slots: HomeGridLayout.applyPushReorder(
+              slots,
+              app,
+              index,
+              pageSize,
+              solution,
+              columns: columns,
+            ),
+            dock: dock,
+          );
+        }
+      }
       final placed = HomeGridLayout.placeItemAt(slots, index, app);
       return identical(placed, slots) ? null : (slots: placed, dock: dock);
     });

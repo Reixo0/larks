@@ -17,11 +17,13 @@ class HomeGridItemCard extends ConsumerWidget {
     required this.item,
     this.merging = false,
     this.iconHidden = false,
+    this.hiddenFolderAppId,
   });
 
   final HomeGridItem item;
   final bool merging;
   final bool iconHidden;
+  final String? hiddenFolderAppId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,6 +42,7 @@ class HomeGridItemCard extends ConsumerWidget {
         item: item,
         merging: merging,
         iconHidden: iconHidden,
+        hiddenFolderAppId: hiddenFolderAppId,
       ),
     };
   }

@@ -8,16 +8,28 @@ import 'launcher_icon.dart';
 
 /// The icon of an app or folder on home, filling its parent's square.
 class HomeItemIcon extends StatelessWidget {
-  const HomeItemIcon({super.key, required this.item, this.rasterize = false});
+  const HomeItemIcon({
+    super.key,
+    required this.item,
+    this.rasterize = false,
+    this.hiddenFolderAppId,
+  });
 
   final HomeGridItem item;
   final bool rasterize;
+  final String? hiddenFolderAppId;
 
   @override
   Widget build(BuildContext context) {
-    return item.isFolder
-        ? HomeFolderIcon(apps: item.folderApps)
-        : LauncherIcon.of(item, rasterize: rasterize);
+    if (!item.isFolder) {
+      return LauncherIcon.of(item, rasterize: rasterize);
+    }
+    final apps = hiddenFolderAppId == null
+        ? item.folderApps
+        : item.folderApps
+              .where((app) => app.id != hiddenFolderAppId)
+              .toList(growable: false);
+    return HomeFolderIcon(apps: apps);
   }
 }
 

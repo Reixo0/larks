@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_drag_controller.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
@@ -89,8 +90,9 @@ class HomeDock extends ConsumerWidget {
           AnimatedPositioned.fromRect(
             key: ValueKey(app.id),
             rect: geometry.iconRect(place, places.length),
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
+            // CellLayout.REORDER_ANIMATION_DURATION = 150 ms.
+            duration: androidDuration(150),
+            curve: AndroidInterpolators.accelerateDecelerate,
             child: _DockIcon(
               app: app,
               position: dock.indexOf(app),

@@ -5,6 +5,7 @@ import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/motion.dart' show SelectedListenable;
 import 'package:larks_flutter_sdk/rendering.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_drag_controller.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
@@ -67,8 +68,8 @@ class HomeSlidingTile extends StatefulWidget {
   final int index;
   final bool inFolder;
 
-  /// Long presses lift tiles a little sooner than the platform default.
-  static const Duration holdDuration = Duration(milliseconds: 380);
+  /// Launcher3 `CheckLongPressHelper`: 0.75 × 400 ms = 300 ms.
+  static const Duration holdDuration = Duration(milliseconds: 300);
 
   @override
   State<HomeSlidingTile> createState() => _HomeSlidingTileState();
@@ -79,6 +80,7 @@ typedef _TileLook = ({
   bool iconHidden,
   bool merging,
   Offset preview,
+  String? hiddenFolderAppId,
 });
 
 class _HomeSlidingTileState extends State<HomeSlidingTile>
@@ -86,7 +88,8 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
   final _offset = ValueNotifier(Offset.zero);
   late final _slide = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    // CellLayout.REORDER_ANIMATION_DURATION = 150 ms.
+    duration: androidDuration(150),
   )..addListener(_glide);
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
@@ -150,9 +153,19 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
           drag != null &&
           drag.landing == null &&
           drag.target == (kind: HomeDropKind.merge, index: widget.index),
-      preview: !widget.inFolder && drag?.displacedId == id
-          ? drag!.displacement
+      preview: !widget.inFolder
+          ? (drag?.displacements[id] ?? Offset.zero)
           : Offset.zero,
+      hiddenFolderAppId:
+          !widget.inFolder &&
+              widget.item.isFolder &&
+              drag != null &&
+              drag.inFolder &&
+              drag.exitedFolder &&
+              drag.landing == null &&
+              drag.source == widget.index
+          ? drag.item.id
+          : null,
     );
   }
 
@@ -169,7 +182,7 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
   }
 
   void _glide() {
-    final t = Curves.easeOutCubic.transform(_slide.value);
+    final t = AndroidInterpolators.accelerateDecelerate.transform(_slide.value);
     _offset.value = Offset.lerp(_from, _to, t)!;
   }
 
@@ -240,6 +253,7 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
                       item: item,
                       merging: look.merging,
                       iconHidden: look.iconHidden,
+                      hiddenFolderAppId: look.hiddenFolderAppId,
                     ),
                   ),
           ),

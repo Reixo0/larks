@@ -92,6 +92,7 @@ class _HomeSpringLoadedState extends State<HomeSpringLoaded>
     duration: const Duration(milliseconds: 150),
   );
   late final _eased = CurvedAnimation(parent: _spring, curve: const _ZoomOut());
+  bool _active = false;
 
   /// The outlines on screen, the newest last (CellLayout keeps four).
   final _outlines = <_Outline>[];
@@ -102,7 +103,13 @@ class _HomeSpringLoadedState extends State<HomeSpringLoaded>
   @override
   void initState() {
     super.initState();
+    _spring.addStatusListener(_statusChanged);
     widget.drag.addListener(_dragChanged);
+  }
+
+  void _statusChanged(AnimationStatus status) {
+    final next = status != AnimationStatus.dismissed;
+    if (next != _active) setState(() => _active = next);
   }
 
   @override
@@ -128,10 +135,11 @@ class _HomeSpringLoadedState extends State<HomeSpringLoaded>
 
   void _dragChanged() {
     final drag = widget.drag.value;
-    // A drag inside an open folder keeps home as it is, and so does a held
-    // app whose menu is open until the finger moves on.
+    // A drag inside an open folder keeps home as it is until it exits the
+    // folder panel, and so does a held app whose menu is open until the
+    // finger moves on.
     final springs =
-        drag != null && drag.landing == null && !drag.inFolder && !drag.preDrag;
+        drag != null && drag.landing == null && drag.overGrid && !drag.preDrag;
     if (springs) {
       _spring.forward();
     } else {
@@ -196,114 +204,155 @@ class _HomeSpringLoadedState extends State<HomeSpringLoaded>
     ].where((panel) => screen.overlaps(panel.rect)).toList();
   }
 
+  Matrix4 _transformFor(double t, PhoneHomeMetrics metrics) {
+    final scale = 1 - (1 - metrics.springScale) * t;
+    final pivot = metrics.springPivot;
+    return Matrix4.identity()
+      ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final metrics = widget.metrics;
     final dp = metrics.dp;
     final tones = LauncherTones.of(context);
     final accent = tones.workspaceAccent;
-    return AnimatedBuilder(
-      animation: Listenable.merge([_eased, widget.pages, _outlinesChanged]),
-      child: widget.child,
-      builder: (context, child) {
-        final t = _eased.value;
-        final scale = 1 - (1 - metrics.springScale) * t;
-        final pivot = metrics.springPivot;
-        final transform = Matrix4.identity()
-          ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
-          ..scaleByDouble(scale, scale, 1, 1)
-          ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
-        final active = t > 0 ? widget.activePage() : null;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (t > 0) ...[
-              // Launcher3's depth for the spring-loaded state (0.5): the
-              // wallpaper blurs behind the pages...
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ShellBackdropBlur(
-                    edgeless: true,
-                    separateChild: true,
-                    strength: 0.5 * t,
-                    borderRadius: BorderRadius.zero,
-                    child: const SizedBox.expand(),
-                  ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_active) ...[
+          // Constant-sigma blur faded via compositor opacity: avoids rebuilding
+          // the blur kernel on every frame of the 150 ms zoom.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ShellBackdropBlur(
+                edgeless: true,
+                separateChild: true,
+                strength: 0.5,
+                opacity: _eased,
+                borderRadius: BorderRadius.zero,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: FadeTransition(
+                opacity: _eased,
+                child: ColoredBox(
+                  color: tones.dragScrim.withValues(alpha: 0.2),
                 ),
               ),
-              // ...and dims a little under them.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: tones.dragScrim.withValues(alpha: 0.2 * t),
-                  ),
-                ),
-              ),
-              for (final panel in _panels(transform))
-                Positioned.fromRect(
-                  rect: panel.rect,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.35 * t),
-                        border: panel.page == active
-                            ? Border.all(
-                                color: accent.withValues(alpha: t),
-                                width: 2 * dp * scale,
-                              )
-                            : null,
-                        borderRadius: BorderRadius.circular(28 * dp * scale),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-            Transform(transform: transform, child: child),
-            for (final outline in _outlines)
-              if (widget.outlinePlace(outline.target) case final place?)
-                if (outline.fade.value * t > 0)
-                  Positioned.fromRect(
-                    rect: place.onPages
-                        ? MatrixUtils.transformRect(transform, place.rect)
-                        : place.rect,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: accent.withValues(
-                              alpha: outline.fade.value * t,
+            ),
+          ),
+          AnimatedBuilder(
+            animation: Listenable.merge([_eased, widget.pages, widget.drag]),
+            builder: (context, _) {
+              final t = _eased.value;
+              if (t <= 0) return const SizedBox.shrink();
+              final scale = 1 - (1 - metrics.springScale) * t;
+              final transform = _transformFor(t, metrics);
+              final active = widget.activePage();
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final panel in _panels(transform))
+                    Positioned.fromRect(
+                      rect: panel.rect,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.35 * t),
+                            border: panel.page == active
+                                ? Border.all(
+                                    color: accent.withValues(alpha: t),
+                                    width: 2 * dp * scale,
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(
+                              28 * dp * scale,
                             ),
-                            // 8 device px (CellLayout.visualizeGrid).
-                            width: 4 * (place.onPages ? scale : 1),
-                          ),
-                          borderRadius: BorderRadius.circular(
-                            16 * dp * (place.onPages ? scale : 1),
                           ),
                         ),
                       ),
                     ),
-                  ),
-            if (t > 0)
-              Positioned.fromRect(
-                rect: metrics.removeTarget,
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: t,
-                    child: ValueListenableBuilder<HomeDrag?>(
-                      valueListenable: widget.drag,
-                      builder: (context, drag, _) => _RemovePill(
-                        dp: dp,
-                        accent: accent,
-                        hoverText: tones.dropTargetHoverText,
-                        armed: drag?.target?.kind == HomeDropKind.remove,
-                      ),
-                    ),
+                ],
+              );
+            },
+          ),
+        ],
+        AnimatedBuilder(
+          key: const ValueKey('home_spring_workspace'),
+          animation: _eased,
+          child: RepaintBoundary(child: widget.child),
+          builder: (context, child) {
+            final t = _eased.value;
+            return Transform(
+              transform: t == 0 ? Matrix4.identity() : _transformFor(t, metrics),
+              child: child,
+            );
+          },
+        ),
+        if (_active) ...[
+          AnimatedBuilder(
+            animation: Listenable.merge([_eased, _outlinesChanged]),
+            builder: (context, _) {
+              final t = _eased.value;
+              if (t <= 0 || _outlines.isEmpty) return const SizedBox.shrink();
+              final scale = 1 - (1 - metrics.springScale) * t;
+              final transform = _transformFor(t, metrics);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final outline in _outlines)
+                    if (widget.outlinePlace(outline.target) case final place?)
+                      if (outline.fade.value * t > 0)
+                        Positioned.fromRect(
+                          rect: place.onPages
+                              ? MatrixUtils.transformRect(transform, place.rect)
+                              : place.rect,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: accent.withValues(
+                                    alpha: outline.fade.value * t,
+                                  ),
+                                  // 8 device px (CellLayout.visualizeGrid).
+                                  width: 4 * (place.onPages ? scale : 1),
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  16 * dp * (place.onPages ? scale : 1),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                ],
+              );
+            },
+          ),
+          Positioned.fromRect(
+            rect: metrics.removeTarget,
+            child: IgnorePointer(
+              child: FadeTransition(
+                opacity: _eased,
+                child: ValueListenableBuilder<HomeDrag?>(
+                  valueListenable: widget.drag,
+                  builder: (context, drag, _) => _RemovePill(
+                    dp: dp,
+                    accent: accent,
+                    hoverText: tones.dropTargetHoverText,
+                    armed: drag?.target?.kind == HomeDropKind.remove,
                   ),
                 ),
               ),
-          ],
-        );
-      },
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
