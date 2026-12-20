@@ -397,10 +397,6 @@ class RenderNotificationMorph extends RenderBox
       const Cubic(0, 0, 0.2, 1).transform(math.min(1, amount * 360 / 150));
   static double _lineOut(double amount) => 1 - math.min(1, amount * 360 / 120);
 
-  /// ImageTransformState.mapToDuration.
-  static double _lateAmount(double amount) =>
-      ((amount * 360 - 150) / 210).clamp(0.0, 1.0);
-
   Offset _placeOf(RenderMorphPart part) =>
       MatrixUtils.transformPoint(part.getTransformTo(this), Offset.zero);
 
@@ -509,24 +505,10 @@ class RenderNotificationMorph extends RenderBox
   }
 
   void _appear(RenderMorphPart part, double amount) {
-    if (_fromLine && part.kind == MorphKind.picture) {
-      final late = _lateAmount(amount);
-      part
-        .._alpha = const Cubic(0.4, 0, 1, 1).transform(late)
-        .._scale = math.max(0.001, const Cubic(0, 0, 0.2, 1).transform(late));
-      return;
-    }
     part._alpha = _fadeIn(amount);
   }
 
   void _disappear(RenderMorphPart part, double amount) {
-    if (_fromLine && part.kind == MorphKind.picture) {
-      final late = _lateAmount(1 - amount);
-      part
-        .._alpha = const Cubic(0, 0, 0.8, 1).transform(late)
-        .._scale = math.max(0.001, const Cubic(0, 0, 0.2, 1).transform(late));
-      return;
-    }
     part._alpha = _fadeOut(amount);
   }
 

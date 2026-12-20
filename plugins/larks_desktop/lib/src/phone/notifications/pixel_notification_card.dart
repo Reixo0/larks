@@ -615,6 +615,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 top: PixelNotificationMetrics.reducedMargin,
                 child: MorphPart(
                   id: 'rightIcon',
+                  same: 'rightIcon',
                   kind: MorphKind.picture,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(
