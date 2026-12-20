@@ -143,6 +143,7 @@ fn supports(display: &EGLDisplay, extension: &str) -> bool {
 fn create_shared_version(
     shared: &EGLContext,
     version: (u8, u8),
+    allow_no_implicit_flush: bool,
 ) -> Result<SharedEglContext, Box<dyn Error>> {
     let display = shared.display().clone();
     let mut attributes = Vec::<egl_ffi::EGLint>::with_capacity(13);
@@ -155,10 +156,11 @@ fn create_shared_version(
     // so requesting LOSE_CONTEXT_ON_RESET only for this child makes
     // eglCreateContext fail with EGL_BAD_MATCH. Leave the attribute unset and
     // inherit the root context's compatible default.
-    if supports(&display, "EGL_KHR_context_flush_control") {
-        // Flutter explicitly publishes every completed frame with glFlush
-        // before exporting its native fence. The EGL default would flush the
-        // same context again whenever clear_current unbinds it.
+    if allow_no_implicit_flush && supports(&display, "EGL_KHR_context_flush_control") {
+        // Flutter's raster thread explicitly publishes every completed frame
+        // with glFlush before exporting its native fence. The resource/IO
+        // context uploads textures and unbinds without an explicit glFlush, so
+        // it must keep EGL's default flush-on-unbind behavior.
         attributes.push(EGL_CONTEXT_RELEASE_BEHAVIOR_KHR);
         attributes.push(EGL_CONTEXT_RELEASE_BEHAVIOR_NONE_KHR);
     }
@@ -226,15 +228,33 @@ pub fn create_shared_context(
     role: &'static str,
     shared: &EGLContext,
 ) -> Result<SharedEglContext, Box<dyn Error>> {
-    let no_implicit_flush = supports(shared.display(), "EGL_KHR_context_flush_control");
-    if !no_implicit_flush {
+    create_shared_context_with_flush(role, shared, true)
+}
+
+#[cfg(feature = "flutter")]
+pub fn create_resource_context(
+    role: &'static str,
+    shared: &EGLContext,
+) -> Result<SharedEglContext, Box<dyn Error>> {
+    create_shared_context_with_flush(role, shared, false)
+}
+
+#[cfg(feature = "flutter")]
+fn create_shared_context_with_flush(
+    role: &'static str,
+    shared: &EGLContext,
+    allow_no_implicit_flush: bool,
+) -> Result<SharedEglContext, Box<dyn Error>> {
+    let no_implicit_flush =
+        allow_no_implicit_flush && supports(shared.display(), "EGL_KHR_context_flush_control");
+    if allow_no_implicit_flush && !no_implicit_flush {
         warn!(
             role,
             "EGL_KHR_context_flush_control unavailable; Flutter context unbinds may flush"
         );
     }
 
-    match create_shared_version(shared, PREFERRED_GLES_VERSION) {
+    match create_shared_version(shared, PREFERRED_GLES_VERSION, allow_no_implicit_flush) {
         Ok(context) => {
             info!(
                 role,
@@ -250,7 +270,7 @@ pub fn create_shared_context(
                 %error,
                 "could not create shared GLES 3.2 context; falling back to GLES 3.0"
             );
-            create_shared_version(shared, FALLBACK_GLES_VERSION)
+            create_shared_version(shared, FALLBACK_GLES_VERSION, allow_no_implicit_flush)
                 .inspect(|_context| {
                     info!(
                         role,

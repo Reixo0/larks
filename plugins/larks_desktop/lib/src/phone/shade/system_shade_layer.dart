@@ -64,7 +64,7 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
     _offstage = !_mountedPanel;
     _active = _mountedPanel;
     _sharedProgress = ref.read(shadeProgressProvider)..parent = _panel;
-    ref.read(shadeExpansionProvider).current = _expansion;
+    _expansionHandle = ref.read(shadeExpansionProvider)..current = _expansion;
     _back = ref.read(shadeBackProvider)..handler = _onBack;
     // Collapse the shade when the screen turns off (Android
     // NotificationPanelViewController.onFinishedGoingToSleep).
@@ -74,6 +74,7 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
     });
   }
 
+  late final ShadeExpansionHandle _expansionHandle;
   late final ShadeBack _back;
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<bool>? _ambient;
@@ -142,8 +143,9 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
     _lifecycle.dispose();
     _ambient?.cancel();
     _launch.removeListener(_launchChanged);
-    final handle = ref.read(shadeExpansionProvider);
-    if (identical(handle.current, _expansion)) handle.current = null;
+    if (identical(_expansionHandle.current, _expansion)) {
+      _expansionHandle.current = null;
+    }
     _expansion.dispose();
     super.dispose();
   }

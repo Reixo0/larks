@@ -568,15 +568,21 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
         final content = Listener(
           // The shade gets ready under the finger: a pull may follow.
           onPointerDown: allowsSwipe
-              ? (event) => ref
-                    .read(shadeExpansionProvider)
-                    .current
-                    ?.touchDown(event.pointer)
+              ? (event) {
+                  if (!mounted) return;
+                  ref.read(shadeExpansionProvider).current?.touchDown(
+                    event.pointer,
+                  );
+                }
               : null,
-          onPointerUp: (event) =>
-              ref.read(shadeExpansionProvider).current?.touchUp(event.pointer),
-          onPointerCancel: (event) =>
-              ref.read(shadeExpansionProvider).current?.touchUp(event.pointer),
+          onPointerUp: (event) {
+            if (!mounted) return;
+            ref.read(shadeExpansionProvider).current?.touchUp(event.pointer);
+          },
+          onPointerCancel: (event) {
+            if (!mounted) return;
+            ref.read(shadeExpansionProvider).current?.touchUp(event.pointer);
+          },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.authenticationEnabled && widget.desktop

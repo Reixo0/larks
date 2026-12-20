@@ -34,6 +34,7 @@ class _ShellActionsBindingState extends ConsumerState<ShellActionsBinding> {
   int _generation = 0;
   String? _published;
   static int _nextGeneration = DateTime.now().microsecondsSinceEpoch;
+  static _ShellActionsBindingState? _activeOwner;
 
   @override
   void initState() {
@@ -115,6 +116,7 @@ class _ShellActionsBindingState extends ConsumerState<ShellActionsBinding> {
       throw StateError('Plugin action catalog exceeds 128 KiB');
     }
     _handlers = handlers;
+    _activeOwner = this;
     if (_published == signature) return;
     _published = signature;
     _generation = ++_nextGeneration;
@@ -125,7 +127,10 @@ class _ShellActionsBindingState extends ConsumerState<ShellActionsBinding> {
   void dispose() {
     unawaited(_subscription?.cancel());
     _handlers = const {};
-    _bridge.publishPluginActions(++_nextGeneration, const []);
+    if (identical(_activeOwner, this)) {
+      _activeOwner = null;
+      _bridge.publishPluginActions(++_nextGeneration, const []);
+    }
     super.dispose();
   }
 

@@ -91,7 +91,7 @@ impl PreparedFlutterRenderer {
             PreparedRendererConfiguration::new(&output_pools, desktop_size, offscreen_blit);
         let render_context = egl_context::create_shared_context("Flutter raster", shared_context)?;
         let resource_context =
-            egl_context::create_shared_context("Flutter resource", shared_context)?;
+            egl_context::create_resource_context("Flutter resource", shared_context)?;
         let handler = FlutterGlHandler::new(
             render_context,
             resource_context,

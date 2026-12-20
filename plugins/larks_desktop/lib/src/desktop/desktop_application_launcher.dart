@@ -35,7 +35,7 @@ class DesktopApplicationLauncher extends ConsumerStatefulWidget {
 
 class _DesktopApplicationLauncherHostState
     extends ConsumerState<DesktopApplicationLauncher> {
-  List<HomeGridItem?>? _slots;
+  List<HomeGridItem>? _catalog;
   LocalFlutterApplicationRegistry? _registry;
   Locale? _locale;
   List<LauncherApplication> _applications = const [];
@@ -44,19 +44,19 @@ class _DesktopApplicationLauncherHostState
 
   void _updateCatalog(
     BuildContext context,
-    List<HomeGridItem?>? slots,
+    List<HomeGridItem>? catalog,
     LocalFlutterApplicationRegistry registry,
   ) {
     final locale = Localizations.localeOf(context);
-    if (identical(_slots, slots) &&
+    if (identical(_catalog, catalog) &&
         identical(_registry, registry) &&
         _locale == locale) {
       return;
     }
-    _slots = slots;
+    _catalog = catalog;
     _registry = registry;
     _locale = locale;
-    final desktopApps = HomeGridLayout.appsIn(slots ?? const <HomeGridItem?>[])
+    final desktopApps = (catalog ?? const <HomeGridItem>[])
         .map((item) => item.app)
         .whereType<DesktopApp>();
     _desktopApps = {
@@ -114,7 +114,7 @@ class _DesktopApplicationLauncherHostState
     _updateCatalog(
       context,
       ref.watch(
-        homeGridControllerProvider.select((state) => state.asData?.value.slots),
+        homeGridControllerProvider.select((state) => state.asData?.value.catalog),
       ),
       ref.watch(localFlutterApplicationRegistryProvider),
     );
