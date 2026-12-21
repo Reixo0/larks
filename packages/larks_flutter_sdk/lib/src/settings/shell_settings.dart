@@ -588,6 +588,13 @@ class ShellHomeSettings {
     this.showLabels = true,
     this.showDock = true,
     this.glanceShowsTime = true,
+    this.glanceBattery = true,
+    this.glanceTorch = true,
+    this.glanceNowPlaying = true,
+    this.locked = false,
+    this.optionWallpapers = true,
+    this.optionLock = false,
+    this.optionSystemSettings = false,
     this.wrapIcons = false,
     this.iconSizeFactor = 1,
     this.labelSizeFactor = 1,
@@ -619,6 +626,28 @@ class ShellHomeSettings {
   /// Lawnchair's `smartspace_show_time`.
   final bool glanceShowsTime;
 
+  /// Lawnchair's `enable_smartspace_battery_status`.
+  final bool glanceBattery;
+
+  /// Lawnchair's `enable_smartspace_torch`.
+  final bool glanceTorch;
+
+  /// Lawnchair's `enable_smartspace_now_playing`.
+  final bool glanceNowPlaying;
+
+  /// Lawnchair's `lock_home_screen`: nothing on home moves, comes or goes.
+  final bool locked;
+
+  /// The home options' rows (Lawnchair's `launcher_popup_order`): the
+  /// wallpapers above them.
+  final bool optionWallpapers;
+
+  /// Lock home screen, among the home options.
+  final bool optionLock;
+
+  /// System settings, among the home options.
+  final bool optionSystemSettings;
+
   /// Lawnchair's "Auto-adapt icons" (prefs_wrapAdaptive): icons without an
   /// adaptive version on a white circle. Off: drawn as they are.
   final bool wrapIcons;
@@ -638,6 +667,13 @@ class ShellHomeSettings {
     bool? showLabels,
     bool? showDock,
     bool? glanceShowsTime,
+    bool? glanceBattery,
+    bool? glanceTorch,
+    bool? glanceNowPlaying,
+    bool? locked,
+    bool? optionWallpapers,
+    bool? optionLock,
+    bool? optionSystemSettings,
     bool? wrapIcons,
     double? iconSizeFactor,
     double? labelSizeFactor,
@@ -650,6 +686,13 @@ class ShellHomeSettings {
     showLabels: showLabels ?? this.showLabels,
     showDock: showDock ?? this.showDock,
     glanceShowsTime: glanceShowsTime ?? this.glanceShowsTime,
+    glanceBattery: glanceBattery ?? this.glanceBattery,
+    glanceTorch: glanceTorch ?? this.glanceTorch,
+    glanceNowPlaying: glanceNowPlaying ?? this.glanceNowPlaying,
+    locked: locked ?? this.locked,
+    optionWallpapers: optionWallpapers ?? this.optionWallpapers,
+    optionLock: optionLock ?? this.optionLock,
+    optionSystemSettings: optionSystemSettings ?? this.optionSystemSettings,
     wrapIcons: wrapIcons ?? this.wrapIcons,
     iconSizeFactor: iconSizeFactor ?? this.iconSizeFactor,
     labelSizeFactor: labelSizeFactor ?? this.labelSizeFactor,
@@ -664,6 +707,13 @@ class ShellHomeSettings {
     'showLabels': showLabels,
     'showDock': showDock,
     'glanceShowsTime': glanceShowsTime,
+    'glanceBattery': glanceBattery,
+    'glanceTorch': glanceTorch,
+    'glanceNowPlaying': glanceNowPlaying,
+    'locked': locked,
+    'optionWallpapers': optionWallpapers,
+    'optionLock': optionLock,
+    'optionSystemSettings': optionSystemSettings,
     'wrapIcons': wrapIcons,
     'iconSizeFactor': iconSizeFactor,
     'labelSizeFactor': labelSizeFactor,
@@ -680,6 +730,13 @@ class ShellHomeSettings {
       other.showLabels == showLabels &&
       other.showDock == showDock &&
       other.glanceShowsTime == glanceShowsTime &&
+      other.glanceBattery == glanceBattery &&
+      other.glanceTorch == glanceTorch &&
+      other.glanceNowPlaying == glanceNowPlaying &&
+      other.locked == locked &&
+      other.optionWallpapers == optionWallpapers &&
+      other.optionLock == optionLock &&
+      other.optionSystemSettings == optionSystemSettings &&
       other.wrapIcons == wrapIcons &&
       other.iconSizeFactor == iconSizeFactor &&
       other.labelSizeFactor == labelSizeFactor;
@@ -694,6 +751,13 @@ class ShellHomeSettings {
     showLabels,
     showDock,
     glanceShowsTime,
+    glanceBattery,
+    glanceTorch,
+    glanceNowPlaying,
+    locked,
+    optionWallpapers,
+    optionLock,
+    optionSystemSettings,
     wrapIcons,
     iconSizeFactor,
     labelSizeFactor,
@@ -2980,6 +3044,27 @@ class ShellSettings {
         glanceShowsTime: homeJson['glanceShowsTime'] is bool
             ? homeJson['glanceShowsTime'] as bool
             : defaults.home.glanceShowsTime,
+        glanceBattery: homeJson['glanceBattery'] is bool
+            ? homeJson['glanceBattery'] as bool
+            : defaults.home.glanceBattery,
+        glanceTorch: homeJson['glanceTorch'] is bool
+            ? homeJson['glanceTorch'] as bool
+            : defaults.home.glanceTorch,
+        glanceNowPlaying: homeJson['glanceNowPlaying'] is bool
+            ? homeJson['glanceNowPlaying'] as bool
+            : defaults.home.glanceNowPlaying,
+        locked: homeJson['locked'] is bool
+            ? homeJson['locked'] as bool
+            : defaults.home.locked,
+        optionWallpapers: homeJson['optionWallpapers'] is bool
+            ? homeJson['optionWallpapers'] as bool
+            : defaults.home.optionWallpapers,
+        optionLock: homeJson['optionLock'] is bool
+            ? homeJson['optionLock'] as bool
+            : defaults.home.optionLock,
+        optionSystemSettings: homeJson['optionSystemSettings'] is bool
+            ? homeJson['optionSystemSettings'] as bool
+            : defaults.home.optionSystemSettings,
         wrapIcons: homeJson['wrapIcons'] is bool
             ? homeJson['wrapIcons'] as bool
             : defaults.home.wrapIcons,

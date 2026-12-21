@@ -2,7 +2,7 @@
 /// Desktop-entry utilities support command validation without launching apps.
 library;
 
-export 'package:larks_sdk/applications.dart' show DesktopApp;
+export 'package:larks_sdk/applications.dart' show DesktopApp, DesktopAppAction;
 
 export 'src/launcher/controllers/application_recents_controller.dart'
     show

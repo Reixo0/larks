@@ -11,6 +11,7 @@ export 'src/widgets/output_relative_translation.dart'
 export 'src/widgets/posed_window.dart' show PosedWindow, WindowPose;
 export 'src/widgets/retained_scale.dart' show RetainedScale;
 export 'src/widgets/fade_snapshot.dart' show FadeSnapshot;
+export 'src/widgets/motion_snapshot.dart' show MotionSnapshot;
 export 'src/widgets/retained_translation.dart'
     show CompositedTranslation, RetainedTranslation;
 export 'src/widgets/retained_window_motion.dart' show RetainedWindowMotion;

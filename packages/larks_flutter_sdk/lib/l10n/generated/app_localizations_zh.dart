@@ -5561,4 +5561,62 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clipboardShare => '分享';
+
+  @override
+  String get homeMenuAppInfo => '应用信息';
+
+  @override
+  String get homeMenuAdd => '添加到主屏幕';
+
+  @override
+  String get homeMenuRemove => '移除';
+
+  @override
+  String get homeMenuUninstall => '卸载';
+
+  @override
+  String get homeMenuNewWindow => '新建窗口';
+
+  @override
+  String get homeMenuCustomize => '自定义';
+
+  @override
+  String get homeOptionWallpaper => '壁纸与样式';
+
+  @override
+  String get homeOptionWidgets => '微件';
+
+  @override
+  String get homeOptionApps => '应用列表';
+
+  @override
+  String get homeOptionSettings => '主屏幕设置';
+
+  @override
+  String get homeOptionSystemSettings => '系统设置';
+
+  @override
+  String get homeOptionLock => '锁定主屏幕';
+
+  @override
+  String get homeOptionUnlock => '解锁主屏幕';
+
+  @override
+  String get glanceBatteryLow => '电池电量低';
+
+  @override
+  String get glanceTorchOn => '手电筒已开启';
+
+  @override
+  String get glanceTorchOff => '点按即可关闭';
+
+  @override
+  String glanceChargingTime(int level, String time) {
+    return '$level% — $time后充满';
+  }
+
+  @override
+  String glanceDateTime(int day, String month, String time) {
+    return '$month$day日 $time';
+  }
 }

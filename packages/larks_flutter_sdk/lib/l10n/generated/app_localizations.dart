@@ -10347,6 +10347,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share'**
   String get clipboardShare;
+
+  /// Home icon menu: opens the app's settings.
+  ///
+  /// In en, this message translates to:
+  /// **'App info'**
+  String get homeMenuAppInfo;
+
+  /// Home icon menu: puts an app from the drawer on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to home'**
+  String get homeMenuAdd;
+
+  /// Home icon menu: takes the icon off home.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get homeMenuRemove;
+
+  /// Home icon menu: uninstalls the Android app.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall'**
+  String get homeMenuUninstall;
+
+  /// Home icon menu: opens another window of the app.
+  ///
+  /// In en, this message translates to:
+  /// **'New window'**
+  String get homeMenuNewWindow;
+
+  /// At a Glance menu: opens its settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize'**
+  String get homeMenuCustomize;
+
+  /// Home options: opens the wallpaper settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallpaper & style'**
+  String get homeOptionWallpaper;
+
+  /// Home options: adds widgets.
+  ///
+  /// In en, this message translates to:
+  /// **'Widgets'**
+  String get homeOptionWidgets;
+
+  /// Home options: opens the app drawer.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps list'**
+  String get homeOptionApps;
+
+  /// Home options: opens the home screen settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Home settings'**
+  String get homeOptionSettings;
+
+  /// Home options: opens the settings app.
+  ///
+  /// In en, this message translates to:
+  /// **'System settings'**
+  String get homeOptionSystemSettings;
+
+  /// Home options: keeps icons from being moved.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock home screen'**
+  String get homeOptionLock;
+
+  /// Home options: lets icons be moved again.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock home screen'**
+  String get homeOptionUnlock;
+
+  /// At a Glance title while the battery is low.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery low'**
+  String get glanceBatteryLow;
+
+  /// At a Glance title while the flashlight is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashlight on'**
+  String get glanceTorchOn;
+
+  /// At a Glance subtitle while the flashlight is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to turn off'**
+  String get glanceTorchOff;
+
+  /// At a Glance subtitle while charging.
+  ///
+  /// In en, this message translates to:
+  /// **'{level}% — Full in {time}'**
+  String glanceChargingTime(int level, String time);
+
+  /// At a Glance date with the time.
+  ///
+  /// In en, this message translates to:
+  /// **'{day} {month} at {time}'**
+  String glanceDateTime(int day, String month, String time);
 }
 
 class _AppLocalizationsDelegate

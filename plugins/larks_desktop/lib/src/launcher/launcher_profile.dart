@@ -21,6 +21,10 @@ class LauncherProfile {
     this.showDockLabels = false,
     this.showDock = true,
     this.glanceShowsTime = true,
+    this.glanceBattery = true,
+    this.glanceTorch = true,
+    this.glanceNowPlaying = true,
+    this.locked = false,
     this.wrapIcons = false,
   });
 
@@ -32,6 +36,10 @@ class LauncherProfile {
     showLabels: settings.showLabels,
     showDock: settings.showDock,
     glanceShowsTime: settings.glanceShowsTime,
+    glanceBattery: settings.glanceBattery,
+    glanceTorch: settings.glanceTorch,
+    glanceNowPlaying: settings.glanceNowPlaying,
+    locked: settings.locked,
     wrapIcons: settings.wrapIcons,
     iconSizeFactor: settings.iconSizeFactor,
     labelSizeFactor: settings.labelSizeFactor,
@@ -64,6 +72,15 @@ class LauncherProfile {
   /// Lawnchair `smartspace_show_time`.
   final bool glanceShowsTime;
 
+  /// Lawnchair `enable_smartspace_battery_status`, `_torch` and
+  /// `_now_playing`.
+  final bool glanceBattery;
+  final bool glanceTorch;
+  final bool glanceNowPlaying;
+
+  /// Lawnchair `lock_home_screen`.
+  final bool locked;
+
   /// Lawnchair `prefs_wrapAdaptive` ("Auto-adapt icons").
   final bool wrapIcons;
 
@@ -79,6 +96,10 @@ class LauncherProfile {
       other.showDockLabels == showDockLabels &&
       other.showDock == showDock &&
       other.glanceShowsTime == glanceShowsTime &&
+      other.glanceBattery == glanceBattery &&
+      other.glanceTorch == glanceTorch &&
+      other.glanceNowPlaying == glanceNowPlaying &&
+      other.locked == locked &&
       other.wrapIcons == wrapIcons;
 
   @override
@@ -92,6 +113,10 @@ class LauncherProfile {
     showDockLabels,
     showDock,
     glanceShowsTime,
+    glanceBattery,
+    glanceTorch,
+    glanceNowPlaying,
+    locked,
     wrapIcons,
   );
 

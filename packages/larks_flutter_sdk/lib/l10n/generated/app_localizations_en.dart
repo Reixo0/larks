@@ -5824,4 +5824,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clipboardShare => 'Share';
+
+  @override
+  String get homeMenuAppInfo => 'App info';
+
+  @override
+  String get homeMenuAdd => 'Add to home';
+
+  @override
+  String get homeMenuRemove => 'Remove';
+
+  @override
+  String get homeMenuUninstall => 'Uninstall';
+
+  @override
+  String get homeMenuNewWindow => 'New window';
+
+  @override
+  String get homeMenuCustomize => 'Customize';
+
+  @override
+  String get homeOptionWallpaper => 'Wallpaper & style';
+
+  @override
+  String get homeOptionWidgets => 'Widgets';
+
+  @override
+  String get homeOptionApps => 'Apps list';
+
+  @override
+  String get homeOptionSettings => 'Home settings';
+
+  @override
+  String get homeOptionSystemSettings => 'System settings';
+
+  @override
+  String get homeOptionLock => 'Lock home screen';
+
+  @override
+  String get homeOptionUnlock => 'Unlock home screen';
+
+  @override
+  String get glanceBatteryLow => 'Battery low';
+
+  @override
+  String get glanceTorchOn => 'Flashlight on';
+
+  @override
+  String get glanceTorchOff => 'Tap to turn off';
+
+  @override
+  String glanceChargingTime(int level, String time) {
+    return '$level% — Full in $time';
+  }
+
+  @override
+  String glanceDateTime(int day, String month, String time) {
+    return '$day $month at $time';
+  }
 }

@@ -1,11 +1,13 @@
-import 'dart:math' as math;
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
+import 'package:larks_flutter_sdk/system_services.dart'
+    show Haptic, mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
@@ -15,8 +17,11 @@ import 'package:larks_flutter_sdk/rendering.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
+import 'android_shortcuts.dart';
+import 'glance_cards.dart';
 import 'home_back.dart';
 import '../core/motion/android_motion.dart';
+import '../core/state/flashlight.dart';
 import '../core/state/reference_shell_controller.dart';
 import '../core/state/reference_shell_presentation.dart';
 import '../core/state/reference_shell_profile.dart';
@@ -30,6 +35,8 @@ import 'home_interactions.dart';
 import 'home_item_menu.dart';
 import 'home_launch.dart';
 import 'home_pager.dart';
+import 'home_popup.dart';
+import 'home_popup_layout.dart';
 import 'home_resize_controller.dart';
 import 'launcher_profile.dart';
 import 'widgets/home_app_drawer.dart';
@@ -38,6 +45,7 @@ import 'widgets/home_dock.dart';
 import 'widgets/home_drag_layer.dart';
 import 'widgets/home_folder_panel.dart';
 import 'widgets/home_spring_loaded.dart';
+import 'widgets/home_wallpaper_carousel.dart';
 import 'widgets/home_resize_frame.dart';
 
 /// The mobile home screen: paged apps, folders and widgets over the
@@ -99,6 +107,10 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// starting a drag never flashes it.
   static const Duration _menuDelay = Duration.zero;
 
+  /// How long the menu of an Android app not asked about before waits for
+  /// its shortcuts, so that it opens at its full height.
+  static const Duration _shortcutWait = Duration(milliseconds: 150);
+
   /// Launcher3 `AbstractStateChangeTouchController`: commits at
   /// `SUCCESS_TRANSITION_PROGRESS = 0.5`, or on a fling faster than
   /// `base_swift_detector_fling_release_velocity = 1000 dp/s`.
@@ -121,10 +133,19 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// The menu of the held icon, while it shows.
   final _menu = ValueNotifier<HomeItemMenuRequest?>(null);
 
-  /// Lawnchair's home options, opened by holding home's background: where
-  /// the finger held, while they show.
-  final _options = ValueNotifier<Offset?>(null);
+  late final _android = AndroidShortcutStore(
+    onChanged: () => _androidChanges.value++,
+  );
+  final _androidChanges = ValueNotifier(0);
+
+  /// Lawnchair's home options, opened by holding home's background, or At a
+  /// Glance's; null while neither shows.
+  final _options = ValueNotifier<_OptionsRequest?>(null);
   final _optionsKey = GlobalKey();
+
+  /// The rows as last drawn, which a closing popup keeps.
+  List<HomePopupEntry>? _shownOptions;
+  _MenuEntries? _shownMenu;
   Timer? _optionsTimer;
   Offset? _optionsStart;
 
@@ -174,6 +195,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _drawer.addStatusListener((_) => _syncBack());
     folders.open.addListener(_syncBack);
     _menu.addListener(_syncBack);
+    _options.addListener(_syncBack);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref
@@ -215,6 +237,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _menuTimer?.cancel();
     _cancelOptionsHold();
     _options.dispose();
+    _android.dispose();
+    _androidChanges.dispose();
     _editing.dispose();
     drag.dispose();
     resize.dispose();
@@ -229,7 +253,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _pointer = null;
     _heldWidget = null;
     _clearHold();
+    _cancelOptionsHold();
     _menu.value = null;
+    _options.value = null;
     _taps.reset();
     resize.exit();
     drag.abandon();
@@ -368,8 +394,50 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   }
 
   @override
-  void launchNewWindow(HomeGridItem app, Rect iconRect) =>
-      unawaited(launchHomeAppNewWindow(ref, app, iconRect));
+  void openSettings(String page) => ref
+      .read(larksBridgeProvider)
+      .launchApplication(<String>['larks-phone-settings', page]);
+
+  @override
+  void tapGlance(GlanceCardKind card, Rect rect) {
+    if (_swallowTap || drag.active) return;
+    switch (card) {
+      case GlanceCardKind.torch:
+        unawaited(ref.read(flashlightProvider.notifier).setOn(false));
+      case GlanceCardKind.media:
+        final media = ref.read(mediaPlaybackProvider).value;
+        if (media == null) return;
+        final app = _appWhere(
+          (app) => media.androidPackage.isNotEmpty
+              ? app.androidPackage == media.androidPackage
+              : media.desktopEntry.isNotEmpty &&
+                    app.id == '${media.desktopEntry}.desktop',
+        );
+        if (app != null) {
+          unawaited(launchHomeApp(context, ref, app, rect));
+        } else {
+          unawaited(ref.read(mediaPlayerServiceProvider).playPause());
+        }
+      case GlanceCardKind.date:
+        // BcSmartSpaceUtil.getOpenCalendarIntent.
+        final app =
+            _appWhere(
+              (app) => app.androidPackage == 'com.google.android.calendar',
+            ) ??
+            _appWhere(
+              (app) =>
+                  app.categories.contains('Calendar') ||
+                  (app.androidPackage?.endsWith('.calendar') ?? false),
+            );
+        if (app != null) unawaited(launchHomeApp(context, ref, app, rect));
+      case GlanceCardKind.batteryLow || GlanceCardKind.charging:
+        break;
+    }
+  }
+
+  HomeGridItem? _appWhere(bool Function(DesktopApp app) test) => grid?.catalog
+      .where((item) => item.app != null && test(item.app!))
+      .firstOrNull;
 
   @override
   void openFolder(HomeGridItem folder, Rect iconRect) {
@@ -392,8 +460,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       // and cannot be moved or resized like a widget.
       if (item.id == HomeGridItem.clockId &&
           PhoneHomeMetrics.applies(MediaQuery.sizeOf(context))) {
+        // SmartspaceViewContainer.openOptions.
+        _taps.reset();
+        Haptic.heavyClick.play();
+        _options.value = (at: pointer, glance: tileRect);
         return;
       }
+      if (LauncherProfile.current.locked) return;
       resize.enter(index);
       _heldWidget = (item: item, index: index, rect: tileRect, start: pointer);
       return;
@@ -410,7 +483,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     );
     // Launcher3: a folder has no menu and drags at once; an app opens its
     // menu and home stays as it is until the finger moves on.
-    final menu = !item.isFolder && _actionsFor(request).isNotEmpty;
+    final menu = !item.isFolder && _entriesFor(request).isNotEmpty;
+    if (LauncherProfile.current.locked) {
+      if (!menu) return;
+      Haptic.heavyClick.play();
+      _holdForMenu(request, pointer);
+      return;
+    }
     drag.start(
       item: item,
       source: index,
@@ -426,13 +505,110 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   // Menu and drawer ----------------------------------------------------------
 
-  List<HomeItemAction> _actionsFor(HomeItemMenuRequest request) {
+  /// The rows [request]'s menu has: the system options, then the app's
+  /// shortcuts.
+  _MenuEntries _entriesFor(HomeItemMenuRequest request) {
     final grid = this.grid;
-    if (grid == null) return const [];
-    return [
-      for (final action in homeItemActions)
-        if (action.appliesTo(request, grid)) action,
+    if (grid == null) return const _MenuEntries([], []);
+    final app = request.item.app;
+    final package = app?.androidPackage;
+    final android = package == null ? null : _android[package];
+    final home = (grid: grid, android: android);
+    void Function() run(VoidCallback action) => () {
+      if (_menu.value == null) return;
+      _menu.value = null;
+      action();
+    };
+    void Function() start(
+      Future<bool> Function(AppLauncher launcher, DesktopApp app, int? id)
+      start,
+    ) => run(
+      () => unawaited(
+        launchHomeAppShortcut(ref, request.item, request.iconRect, start),
+      ),
+    );
+    final shortcuts = <HomePopupEntry>[
+      if (app != null && package == null && request.item.isApp) ...[
+        HomePopupEntry(
+          label: context.l10n.homeMenuNewWindow,
+          icon: Icons.open_in_new_rounded,
+          onSelected: run(
+            () => unawaited(
+              launchHomeAppNewWindow(ref, request.item, request.iconRect),
+            ),
+          ),
+        ),
+        for (final action in app.actions)
+          HomePopupEntry(
+            label: action.name,
+            icon: Icons.arrow_outward_rounded,
+            image: switch (action.iconPath) {
+              final path? when !path.endsWith('.svg') => FileImage(File(path)),
+              _ => null,
+            },
+            onSelected: start(
+              (launcher, app, id) =>
+                  launcher.launchAction(app, action, launchRequestId: id),
+            ),
+          ),
+      ],
+      if (package != null)
+        for (final shortcut in android?.shortcuts ?? const <AndroidShortcut>[])
+          HomePopupEntry(
+            label: shortcut.label,
+            longLabel: shortcut.longLabel,
+            icon: Icons.arrow_outward_rounded,
+            image: switch (shortcut.icon) {
+              final icon? => MemoryImage(icon),
+              null => null,
+            },
+            onSelected: start(
+              (launcher, app, id) => launcher.launchCommand(app, [
+                'larksdroidctl',
+                'shortcut',
+                '--user',
+                '0',
+                '--',
+                package,
+                shortcut.id,
+              ], launchRequestId: id),
+            ),
+          ),
     ];
+    return _MenuEntries([
+      for (final action in homeItemActions)
+        if (action.appliesTo(request, home))
+          HomePopupEntry(
+            label: action.label(context),
+            icon: action.icon,
+            onSelected: run(() => action.invoke(request, this)),
+          ),
+    ], shortcuts.take(homePopupMaxShortcuts).toList(growable: false));
+  }
+
+  /// Asks for the shortcuts of the Android app under the finger, so its menu
+  /// has them if the press becomes a hold.
+  void _askShortcuts(Offset global) {
+    final grid = this.grid;
+    if (grid == null) return;
+    HomeGridItem? item;
+    final dock = this.dock;
+    final geometry = _geometry;
+    if (dock != null && dock.bounds.contains(global)) {
+      for (var index = 0; index < grid.dock.length; index++) {
+        if (dock.iconRect(index, grid.dock.length).contains(global)) {
+          item = grid.dock[index];
+        }
+      }
+    } else if (geometry != null) {
+      final cell = geometry.cellAt(globalToGrid(global), grid.page);
+      final anchor = cell == null
+          ? null
+          : HomeGridLayout.anchorForCell(cell, grid.slots);
+      if (anchor != null) item = grid.slots[anchor];
+    }
+    final package = item?.app?.androidPackage;
+    if (package != null) unawaited(_android.refresh(package));
   }
 
   /// The menu shows while the finger rests; moving it on drags instead.
@@ -440,11 +616,22 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _menuHold = pointer;
     _pendingMenu = request;
     _menuTimer?.cancel();
-    _menuTimer = Timer(_menuDelay, () {
+    final package = request.item.app?.androidPackage;
+    final known = package == null || _android[package] != null;
+    void open() {
+      _menuTimer?.cancel();
       _menuTimer = null;
-      final pending = _pendingMenu;
-      if (pending != null) _openMenu(pending);
-    });
+      // Only for the hold that asked: it may have moved on since.
+      if (mounted && identical(_pendingMenu, request) && _menu.value == null) {
+        _openMenu(request);
+      }
+    }
+
+    _menuTimer = Timer(known ? _menuDelay : _shortcutWait, open);
+    if (package != null) {
+      final asked = _android.refresh(package);
+      if (!known) unawaited(asked.whenComplete(open));
+    }
   }
 
   void _clearHold() {
@@ -457,15 +644,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 
   /// Opens the menu for [request] when any option applies to it.
   bool _openMenu(HomeItemMenuRequest request) {
-    if (_actionsFor(request).isEmpty) return false;
+    if (_entriesFor(request).isEmpty) return false;
     _menu.value = request;
     return true;
-  }
-
-  void _select(HomeItemAction action) {
-    final request = _menu.value;
-    _menu.value = null;
-    if (request != null) action.invoke(request, this);
   }
 
   bool _onOptions(Offset global) {
@@ -480,39 +661,96 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _optionsStart = null;
   }
 
-  List<HomeOption> _homeOptions() {
-    void close(VoidCallback action) {
-      _options.value = null;
-      action();
-    }
-
-    // Phone Settings, on one of its pages (`larks-phone-settings <page>`).
-    void settings(String page) => ref
-        .read(larksBridgeProvider)
-        .launchApplication(<String>['larks-phone-settings', page]);
-    return [
-      (
-        icon: Icons.palette_outlined,
-        label: 'Wallpaper & style',
-        onSelected: () => close(() => settings('style')),
-      ),
-      if (!gridController.hasClock)
-        (
-          icon: Icons.widgets_outlined,
-          label: 'Widgets',
-          onSelected: () => close(gridController.restoreClock),
+  /// LauncherOptionsPopup.DEFAULT_ORDER, with the rows Home settings has on.
+  List<HomePopupEntry> _homeOptions() {
+    final l10n = context.l10n;
+    final home = ref.read(shellSettingsProvider).home;
+    HomePopupEntry option(IconData icon, String label, VoidCallback action) =>
+        HomePopupEntry(
+          icon: icon,
+          label: label,
+          onSelected: () {
+            if (_options.value == null) return;
+            _options.value = null;
+            action();
+          },
+        );
+    if (_options.value?.glance != null) {
+      return [
+        option(
+          Icons.settings_outlined,
+          l10n.homeMenuCustomize,
+          () => openSettings('homescreen:homescreen.glancetime'),
         ),
-      (
-        icon: Icons.apps_rounded,
-        label: 'Apps list',
-        onSelected: () => close(() => _settleDrawer(1)),
+      ];
+    }
+    return [
+      if (home.optionLock)
+        option(
+          home.locked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+          home.locked ? l10n.homeOptionUnlock : l10n.homeOptionLock,
+          () => ref
+              .read(shellSettingsProvider.notifier)
+              .setHome(home.copyWith(locked: !home.locked)),
+        ),
+      option(
+        Icons.palette_outlined,
+        l10n.homeOptionWallpaper,
+        () => openSettings('style'),
       ),
-      (
-        icon: Icons.home_outlined,
-        label: 'Home settings',
-        onSelected: () => close(() => settings('homescreen')),
+      if (!home.locked && !gridController.hasClock)
+        option(
+          Icons.widgets_outlined,
+          l10n.homeOptionWidgets,
+          gridController.restoreClock,
+        ),
+      option(Icons.apps_rounded, l10n.homeOptionApps, () => _settleDrawer(1)),
+      option(
+        Icons.home_outlined,
+        l10n.homeOptionSettings,
+        () => openSettings('homescreen'),
       ),
+      if (home.optionSystemSettings)
+        option(
+          Icons.settings_outlined,
+          l10n.homeOptionSystemSettings,
+          () => ref.read(larksBridgeProvider).launchApplication(const <String>[
+            'larks-phone-settings',
+          ]),
+        ),
     ];
+  }
+
+  /// The home options, or At a Glance's own.
+  Widget _optionsPopup(
+    BuildContext context,
+    WidgetRef ref,
+    _OptionsRequest request,
+    HomePopupMotion motion,
+  ) {
+    final glance = request.glance;
+    final options = _shownOptions ?? const <HomePopupEntry>[];
+    if (glance != null) {
+      return HomeItemPopup(
+        anchor: _globalToSurface(glance),
+        system: options,
+        shortcuts: const [],
+        motion: motion,
+        popupKey: _optionsKey,
+      );
+    }
+    return HomeOptionsPopup(
+      at: _globalToSurface(request.at & Size.zero).topLeft,
+      options: options,
+      motion: motion,
+      popupKey: _optionsKey,
+      header:
+          ref.read(shellSettingsProvider).home.optionWallpapers &&
+              (ref.watch(homeCarouselWallpapersProvider).value?.isNotEmpty ??
+                  false)
+          ? const HomeWallpaperCarousel()
+          : null,
+    );
   }
 
   bool _onMenu(Offset global) {
@@ -520,6 +758,27 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     if (box is! RenderBox || !box.hasSize) return false;
     return (box.localToGlobal(Offset.zero) & box.size).contains(global);
   }
+
+  Widget _itemMenu(
+    BuildContext context,
+    HomeItemMenuRequest request,
+    HomePopupMotion motion,
+  ) => ListenableBuilder(
+    listenable: _androidChanges,
+    builder: (context, _) {
+      // Removing an app must not change its menu while that closes.
+      final entries = _menu.value == null
+          ? _shownMenu ?? _entriesFor(request)
+          : _shownMenu = _entriesFor(request);
+      return HomeItemPopup(
+        anchor: HomeItemPopup.iconAnchor(_globalToSurface(request.iconRect)),
+        system: entries.system,
+        shortcuts: entries.shortcuts,
+        motion: motion,
+        popupKey: _menuKey,
+      );
+    },
+  );
 
   bool get _drawerShown => _drawer.value > 0;
 
@@ -652,6 +911,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   void _syncBack() {
     final VoidCallback? back = _menu.value != null
         ? () => _menu.value = null
+        : _options.value != null
+        ? () => _options.value = null
         : _drawerShown
         ? _closeDrawer
         : folders.open.value != null
@@ -755,26 +1016,32 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     }
     final onBackground =
         !_swallowTap &&
+        _menu.value == null &&
+        _options.value == null &&
         !resize.active &&
         !_drawerShown &&
         folders.open.value == null &&
         !_onItem(event.position);
     _taps.down(event, onBackground: onBackground);
+    if (!_swallowTap && !_drawerShown && folders.open.value == null) {
+      _askShortcuts(event.position);
+    }
     _cancelOptionsHold();
     final size = _boxOf(_surfaceKey)?.size;
-    if (onBackground &&
-        _options.value == null &&
-        size != null &&
-        PhoneHomeMetrics.applies(size)) {
+    if (onBackground && size != null && PhoneHomeMetrics.applies(size)) {
       // ViewConfiguration.getLongPressTimeout.
       _optionsStart = event.position;
+      if (ref.read(shellSettingsProvider).home.optionWallpapers) {
+        ref.invalidate(homeCarouselWallpapersProvider);
+        unawaited(ref.read(homeCarouselWallpapersProvider.future));
+      }
       _optionsTimer = Timer(const Duration(milliseconds: 400), () {
         _optionsTimer = null;
         if (!mounted || _pointer != event.pointer || drag.active) return;
         _taps.reset();
         // WorkspaceTouchListener: LONG_PRESS.
         Haptic.heavyClick.play();
-        _options.value = _optionsStart;
+        _options.value = (at: _optionsStart!, glance: null);
       });
     }
   }
@@ -793,7 +1060,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       _clearHold();
       _menu.value = null;
       drag.endPreDrag();
-      if (drawerHold != null) {
+      if (drawerHold != null && !LauncherProfile.current.locked) {
         _dragFromDrawer(drawerHold.app, drawerHold.iconRect, menuHold);
       }
     }
@@ -1165,7 +1432,12 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
             AnimatedBuilder(
               key: const ValueKey('home_folder_scale'),
               animation: Listenable.merge([folders.progress, _drawer]),
-              child: RepaintBoundary(child: workspaceAndDock),
+              // Behind the drawer home only scales and blurs.
+              child: MotionSnapshot(
+                motion: _drawer,
+                moving: () => _drawer.value > 0,
+                child: workspaceAndDock,
+              ),
               builder: (context, child) {
                 final folderScale = 1.0 - 0.025 * folders.progress.value;
                 final drawerScale = 1.0 - 0.05 * _drawer.value;
@@ -1240,32 +1512,20 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
                   onLaunch: _launchFromDrawer,
                   onHold: _holdInDrawer,
                 ),
-                ValueListenableBuilder<Offset?>(
-                  valueListenable: _options,
-                  builder: (context, at, _) => at == null
-                      ? const SizedBox.shrink()
-                      : HomeOptionsMenu(
-                          at: _globalToSurface(at & Size.zero).topLeft,
-                          options: _homeOptions(),
-                          menuKey: _optionsKey,
-                        ),
+                HomePopupHost<_OptionsRequest>(
+                  request: _options,
+                  builder: (context, request, motion) => Consumer(
+                    builder: (context, ref, _) {
+                      if (_options.value != null) {
+                        _shownOptions = _homeOptions();
+                      }
+                      return _optionsPopup(context, ref, request, motion);
+                    },
+                  ),
                 ),
-                ValueListenableBuilder<HomeItemMenuRequest?>(
-                  valueListenable: _menu,
-                  builder: (context, request, _) {
-                    final actions = request == null
-                        ? const <HomeItemAction>[]
-                        : _actionsFor(request);
-                    if (request == null || actions.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return HomeItemMenu(
-                      anchor: _globalToSurface(request.iconRect),
-                      actions: actions,
-                      onSelected: _select,
-                      menuKey: _menuKey,
-                    );
-                  },
+                HomePopupHost<HomeItemMenuRequest>(
+                  request: _menu,
+                  builder: _itemMenu,
                 ),
               ],
             ),
@@ -1362,3 +1622,17 @@ class _BackgroundTaps {
 }
 
 enum _HomeVerticalDrag { shade, drawer }
+
+/// Where home's options open: at the finger, or beside At a Glance, in
+/// global coordinates.
+typedef _OptionsRequest = ({Offset at, Rect? glance});
+
+class _MenuEntries {
+  const _MenuEntries(this.system, this.shortcuts);
+
+  final List<HomePopupEntry> system;
+  final List<HomePopupEntry> shortcuts;
+
+  bool get isEmpty => system.isEmpty && shortcuts.isEmpty;
+  bool get isNotEmpty => !isEmpty;
+}

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/effects.dart';
+import 'package:larks_flutter_sdk/rendering.dart' show MotionSnapshot;
 import 'package:larks_flutter_sdk/state.dart';
 
 import '../../core/motion/android_motion.dart';
@@ -464,7 +465,12 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
           AnimatedBuilder(
             key: const ValueKey('drawer_sheet_motion'),
             animation: widget.progress,
-            child: sheet,
+            child: MotionSnapshot(
+              motion: widget.progress,
+              moving: () =>
+                  widget.progress.value > 0 && widget.progress.value < 1,
+              child: sheet,
+            ),
             builder: (context, child) {
               final progress = widget.progress.value;
               return IgnorePointer(

@@ -858,7 +858,8 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     final writeSerial = _mutationSerial;
     try {
       await flush();
-    } on Object {
+    } on Object catch (error) {
+      debugPrint('Larks settings were not saved: $error');
       if (writeSerial != _mutationSerial) {
         return;
       }

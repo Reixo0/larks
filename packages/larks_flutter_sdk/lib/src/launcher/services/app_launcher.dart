@@ -95,6 +95,34 @@ class AppLauncher {
     );
   }
 
+  /// Runs one of [app]'s own desktop actions.
+  Future<bool> launchAction(
+    DesktopApp app,
+    DesktopAppAction action, {
+    int? launchRequestId,
+  }) => launchCommand(
+    app,
+    _execParser.parse(action.exec, app),
+    launchRequestId: launchRequestId,
+  );
+
+  /// Runs [argv] as [app], such as LarksDroid opening an Android shortcut.
+  Future<bool> launchCommand(
+    DesktopApp app,
+    List<String> argv, {
+    int? launchRequestId,
+  }) async {
+    if (argv.isEmpty) {
+      return false;
+    }
+
+    return _bridge.launchDesktopApplication(
+      app.id,
+      argv,
+      launchRequestId: launchRequestId,
+    );
+  }
+
   String? _executableFrom(List<String> argv) {
     if (argv.isEmpty) {
       return null;

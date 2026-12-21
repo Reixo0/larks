@@ -142,8 +142,9 @@ class DesktopAppsRepository {
   ) async {
     final fields = <String, String>{};
     var inDesktopEntry = false;
-    var inNewWindow = false;
-    String? newWindowExec;
+    // Each `[Desktop Action <id>]` group's keys, by its id.
+    final actionGroups = <String, Map<String, String>>{};
+    Map<String, String>? inAction;
 
     for (final rawLine in await file.readAsLines()) {
       final line = rawLine.trim();
@@ -153,7 +154,12 @@ class DesktopAppsRepository {
 
       if (line.startsWith('[') && line.endsWith(']')) {
         inDesktopEntry = line == '[Desktop Entry]';
-        inNewWindow = _newWindowActions.contains(line);
+        inAction = line.startsWith(_actionGroup)
+            ? actionGroups.putIfAbsent(
+                line.substring(_actionGroup.length, line.length - 1).trim(),
+                () => <String, String>{},
+              )
+            : null;
         continue;
       }
 
@@ -162,10 +168,8 @@ class DesktopAppsRepository {
         continue;
       }
 
-      if (inNewWindow) {
-        if (line.substring(0, equals) == 'Exec') {
-          newWindowExec = line.substring(equals + 1);
-        }
+      if (inAction != null) {
+        inAction[line.substring(0, equals)] = line.substring(equals + 1);
         continue;
       }
 
@@ -214,6 +218,35 @@ class DesktopAppsRepository {
       _localizedDesktopValue(fields, 'Keywords'),
     );
 
+    // Only the groups `Actions` lists count, in its order.
+    final actions = <DesktopAppAction>[];
+    for (final actionId in _desktopStringList(fields['Actions'])) {
+      final group = actionGroups[actionId];
+      if (group == null || _newWindowActions.contains(actionId)) continue;
+      final actionName = _localizedDesktopValue(group, 'Name')?.trim() ?? '';
+      final actionExec = group['Exec']?.trim() ?? '';
+      if (actionName.isEmpty || actionExec.isEmpty) continue;
+      final actionIcon = group['Icon']?.trim() ?? '';
+      actions.add(
+        DesktopAppAction(
+          id: actionId,
+          name: _unescapeDesktopValue(actionName),
+          exec: actionExec,
+          iconPath: actionIcon.isEmpty
+              ? null
+              : iconCache.putIfAbsent(
+                  actionIcon,
+                  () => resolveIconPath(actionIcon),
+                ),
+        ),
+      );
+    }
+    final newWindowExec = _newWindowActions
+        .map((action) => actionGroups[action]?['Exec']?.trim())
+        .where((exec) => exec != null && exec.isNotEmpty)
+        .firstOrNull;
+    final androidPackage = fields['X-LarksDroid-Package']?.trim();
+
     return DesktopApp(
       id: id,
       name: _unescapeDesktopValue(name.trim()),
@@ -224,18 +257,19 @@ class DesktopAppsRepository {
       icon: icon,
       iconPath: iconPath,
       startupWmClass: fields['StartupWMClass']?.trim(),
-      newWindowExec: newWindowExec == null || newWindowExec.isEmpty
+      newWindowExec: newWindowExec,
+      actions: List<DesktopAppAction>.unmodifiable(actions),
+      androidPackage: androidPackage == null || androidPackage.isEmpty
           ? null
-          : newWindowExec,
+          : androidPackage,
       listed: !_desktopBool(fields['NoDisplay']),
     );
   }
 
   /// The desktop actions that open another window of the app.
-  static const Set<String> _newWindowActions = {
-    '[Desktop Action new-window]',
-    '[Desktop Action NewWindow]',
-  };
+  static const Set<String> _newWindowActions = {'new-window', 'NewWindow'};
+
+  static const String _actionGroup = '[Desktop Action ';
 
   String? _localizedDesktopValue(Map<String, String> fields, String key) {
     final locale = _paths.environment['LANG'] ?? '';

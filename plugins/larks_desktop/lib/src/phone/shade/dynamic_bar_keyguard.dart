@@ -142,7 +142,7 @@ List<String> keyguardChargingLines(
   final seconds = readings.timeToFullSeconds;
   final String line;
   if (seconds > 0) {
-    final time = _shortDuration(l10n, seconds);
+    final time = shortChargeDuration(l10n, seconds);
     line = readings.wireless
         ? l10n.lockIndicationChargingWirelesslyTime(percent, time)
         : power.fastCharge
@@ -174,7 +174,7 @@ List<String> keyguardChargingLines(
 }
 
 /// Formatter.formatShortElapsedTimeRoundingUpToMinutes.
-String _shortDuration(AppLocalizations l10n, int seconds) {
+String shortChargeDuration(AppLocalizations l10n, int seconds) {
   final minutes = (seconds / 60).ceil();
   final hours = minutes ~/ 60, rest = minutes % 60;
   if (hours == 0) return l10n.durationShortMinutes(minutes);

@@ -7531,5 +7531,96 @@
   "clipboardEditSource": "From {appName}",
   "@clipboardEditSource": {"description": "Which app the copied text came from, in the clipboard editor (clipboard_edit_source).", "placeholders": {"appName": {"type": "String"}}},
   "clipboardShare": "Share",
-  "@clipboardShare": {"description": "Share chip of the clipboard overlay, read aloud (com.android.internal.R.string.share)."}
+  "@clipboardShare": {"description": "Share chip of the clipboard overlay, read aloud (com.android.internal.R.string.share)."},
+  "homeMenuAppInfo": "App info",
+  "@homeMenuAppInfo": {
+    "description": "Home icon menu: opens the app's settings."
+  },
+  "homeMenuAdd": "Add to home",
+  "@homeMenuAdd": {
+    "description": "Home icon menu: puts an app from the drawer on home."
+  },
+  "homeMenuRemove": "Remove",
+  "@homeMenuRemove": {
+    "description": "Home icon menu: takes the icon off home."
+  },
+  "homeMenuUninstall": "Uninstall",
+  "@homeMenuUninstall": {
+    "description": "Home icon menu: uninstalls the Android app."
+  },
+  "homeMenuNewWindow": "New window",
+  "@homeMenuNewWindow": {
+    "description": "Home icon menu: opens another window of the app."
+  },
+  "homeMenuCustomize": "Customize",
+  "@homeMenuCustomize": {
+    "description": "At a Glance menu: opens its settings."
+  },
+  "homeOptionWallpaper": "Wallpaper & style",
+  "@homeOptionWallpaper": {
+    "description": "Home options: opens the wallpaper settings."
+  },
+  "homeOptionWidgets": "Widgets",
+  "@homeOptionWidgets": {
+    "description": "Home options: adds widgets."
+  },
+  "homeOptionApps": "Apps list",
+  "@homeOptionApps": {
+    "description": "Home options: opens the app drawer."
+  },
+  "homeOptionSettings": "Home settings",
+  "@homeOptionSettings": {
+    "description": "Home options: opens the home screen settings."
+  },
+  "homeOptionSystemSettings": "System settings",
+  "@homeOptionSystemSettings": {
+    "description": "Home options: opens the settings app."
+  },
+  "homeOptionLock": "Lock home screen",
+  "@homeOptionLock": {
+    "description": "Home options: keeps icons from being moved."
+  },
+  "homeOptionUnlock": "Unlock home screen",
+  "@homeOptionUnlock": {
+    "description": "Home options: lets icons be moved again."
+  },
+  "glanceBatteryLow": "Battery low",
+  "@glanceBatteryLow": {
+    "description": "At a Glance title while the battery is low."
+  },
+  "glanceTorchOn": "Flashlight on",
+  "@glanceTorchOn": {
+    "description": "At a Glance title while the flashlight is on."
+  },
+  "glanceTorchOff": "Tap to turn off",
+  "@glanceTorchOff": {
+    "description": "At a Glance subtitle while the flashlight is on."
+  },
+  "glanceChargingTime": "{level}% — Full in {time}",
+  "@glanceChargingTime": {
+    "description": "At a Glance subtitle while charging.",
+    "placeholders": {
+      "level": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "glanceDateTime": "{day} {month} at {time}",
+  "@glanceDateTime": {
+    "description": "At a Glance date with the time.",
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "month": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

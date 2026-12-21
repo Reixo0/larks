@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 
+import 'glance_cards.dart';
 import 'home_drag_controller.dart';
 import 'home_grid_geometry.dart';
 import 'home_resize_controller.dart';
@@ -20,6 +21,9 @@ abstract interface class HomeInteractions {
   void launch(HomeGridItem app, Rect iconRect);
 
   void openFolder(HomeGridItem folder, Rect iconRect);
+
+  /// A tap on At a Glance's [card], at [rect] in global coordinates.
+  void tapGlance(GlanceCardKind card, Rect rect);
 
   /// A long press on [item], anchored at [index] (or held in the folder
   /// at [index], or at [index] in the dock), whose tile is at [tileRect] in
@@ -80,8 +84,8 @@ abstract interface class HomeGridHost {
 
   HomeFolderController get folders;
 
-  /// Opens another window of [app], from its icon at [iconRect].
-  void launchNewWindow(HomeGridItem app, Rect iconRect);
+  /// Opens Phone Settings at [page].
+  void openSettings(String page);
 }
 
 /// The open folder.

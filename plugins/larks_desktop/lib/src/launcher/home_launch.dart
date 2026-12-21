@@ -105,6 +105,55 @@ Future<void> launchHomeAppNewWindow(
   if (!started) shell.failAppLaunch(requestId);
 }
 
+/// Runs one of [app]'s shortcuts through [start], from its icon at
+/// [iconRect]: an open app comes forward and takes it, a closed one opens as
+/// from its icon.
+Future<void> launchHomeAppShortcut(
+  WidgetRef ref,
+  HomeGridItem app,
+  Rect iconRect,
+  Future<bool> Function(AppLauncher launcher, DesktopApp app, int? requestId)
+  start,
+) async {
+  final desktop = app.app;
+  if (desktop == null) return;
+  final shell = ref.read(referenceShellProvider.notifier);
+  ref
+      .read(applicationRecentsProvider.notifier)
+      .record(desktopApplicationRecentId(desktop.id));
+  final launcher = ref.read(appLauncherProvider);
+  final running = launcher.findOpenWindow(
+    desktop,
+    ref.read(referenceShellProvider).openAppWindows,
+  );
+  if (running != null) {
+    shell.activateAppFromLauncher(
+      window: running,
+      appName: desktop.name,
+      iconPath: desktop.iconPath,
+      sourceRect: iconRect,
+      sourceItemId: app.id,
+    );
+    await start(launcher, desktop, null);
+    return;
+  }
+  final expectedAppIds = launcher.expectedWindowAppIds(desktop);
+  if (launcher.usesLegacyTextInput(desktop)) {
+    shell.registerLegacyTextInputAppIds(expectedAppIds);
+  }
+  final requestId = shell.beginAppLaunch(
+    appName: desktop.name,
+    iconPath: desktop.iconPath,
+    expectedAppIds: expectedAppIds,
+    sourceRect: iconRect,
+    sourceItemId: app.id,
+  );
+  if (requestId == null) return;
+  if (!await start(launcher, desktop, requestId)) {
+    shell.failAppLaunch(requestId);
+  }
+}
+
 void _launchLocal(
   BuildContext context,
   WidgetRef ref,

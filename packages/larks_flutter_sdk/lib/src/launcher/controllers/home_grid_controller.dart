@@ -1008,12 +1008,19 @@ bool _sameDesktopApp(DesktopApp a, DesktopApp b) {
       a.iconPath != b.iconPath ||
       a.startupWmClass != b.startupWmClass ||
       a.newWindowExec != b.newWindowExec ||
+      a.androidPackage != b.androidPackage ||
+      a.actions.length != b.actions.length ||
       a.listed != b.listed ||
       a.categories.length != b.categories.length ||
       a.keywords.length != b.keywords.length) {
     return false;
   }
 
+  for (var index = 0; index < a.actions.length; index += 1) {
+    if (a.actions[index] != b.actions[index]) {
+      return false;
+    }
+  }
   for (var index = 0; index < a.categories.length; index += 1) {
     if (a.categories[index] != b.categories[index]) {
       return false;

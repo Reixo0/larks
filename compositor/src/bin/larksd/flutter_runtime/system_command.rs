@@ -53,6 +53,8 @@ const APPLICATION_ENVIRONMENT_REMOVALS: &[&str] = &[
     "WLR_DRM_DEVICES",
     "WLR_RENDERER",
     "GBM_BACKEND",
+    // The shell's own Mesa, built for it alone.
+    "LD_LIBRARY_PATH",
     "LIBSEAT_BACKEND",
     "WAYLAND_SOCKET",
     "DISPLAY",
