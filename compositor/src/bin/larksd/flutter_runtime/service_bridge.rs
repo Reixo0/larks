@@ -683,6 +683,10 @@ impl FlutterRuntime {
         self.pending_software_dimming_requests.drain(..)
     }
 
+    pub fn take_display_tint(&mut self) -> Option<crate::gamma_control::Gains> {
+        self.pending_display_tint.take()
+    }
+
     pub fn send_software_dimming_state(
         &mut self,
         state: crate::gamma_control::SoftwareDimmingState,

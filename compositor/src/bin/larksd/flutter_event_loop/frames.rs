@@ -88,6 +88,14 @@ impl Session<'_, '_> {
         let requests = flutter
             .drain_software_dimming_requests()
             .collect::<Vec<_>>();
+        let tint = flutter.take_display_tint();
+        if let Some(tint) = tint {
+            events
+                .gamma_control
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .set_tint(tint);
+        }
         let topology_changed = gamma_topology_changed(
             known_topology.as_deref(),
             scanouts
@@ -97,7 +105,9 @@ impl Session<'_, '_> {
         let external_changes_pending = events.frontend().has_pending_gamma_changes();
         if !gamma_work_pending(
             topology_changed,
-            !requests.is_empty() || !events.control.software_dimming.is_empty(),
+            tint.is_some()
+                || !requests.is_empty()
+                || !events.control.software_dimming.is_empty(),
             external_changes_pending,
             events.gamma_reapply_requested || events.scanout_rebased,
         ) {

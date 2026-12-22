@@ -2248,6 +2248,40 @@
   "@quickSettingsBalanced": {
     "description": "English UI text for quickSettingsBalanced."
   },
+  "quickSettingsNightLight": "Night Light",
+  "@quickSettingsNightLight": {
+    "description": "English UI text for quickSettingsNightLight."
+  },
+  "quickSettingsDarkTheme": "Dark theme",
+  "@quickSettingsDarkTheme": {
+    "description": "English UI text for quickSettingsDarkTheme."
+  },
+  "quickSettingsUntil": "Until {time}",
+  "@quickSettingsUntil": {
+    "description": "English UI text for quickSettingsUntil.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quickSettingsOnAt": "On at {time}",
+  "@quickSettingsOnAt": {
+    "description": "English UI text for quickSettingsOnAt.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quickSettingsUntilSunrise": "Until sunrise",
+  "@quickSettingsUntilSunrise": {
+    "description": "English UI text for quickSettingsUntilSunrise."
+  },
+  "quickSettingsOnAtSunset": "On at sunset",
+  "@quickSettingsOnAtSunset": {
+    "description": "English UI text for quickSettingsOnAtSunset."
+  },
   "quickSettingsBatterySaver": "Battery saver",
   "@quickSettingsBatterySaver": {
     "description": "English UI text for quickSettingsBatterySaver."

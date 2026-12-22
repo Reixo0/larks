@@ -207,6 +207,11 @@ impl FlutterRuntime {
                     warn!(%error, "rejected Larks software-dimming request from Flutter")
                 }
             }
+        } else if message.channel.as_bytes() == DISPLAY_TINT_CHANNEL.to_bytes() {
+            match crate::gamma_control::decode_tint(&message.data) {
+                Some(tint) => self.pending_display_tint = Some(tint),
+                None => warn!("rejected Larks display tint from Flutter"),
+            }
         } else if message.channel.as_bytes() == crate::ui_development::CONTROL_CHANNEL.to_bytes() {
             match crate::ui_development::decode_control_packet(&message.data) {
                 Ok(command)

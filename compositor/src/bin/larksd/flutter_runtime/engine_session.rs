@@ -304,6 +304,7 @@ impl FlutterRuntime {
             pending_audio_requests: VecDeque::with_capacity(16),
             pending_brightness_requests: VecDeque::with_capacity(16),
             pending_software_dimming_requests: VecDeque::with_capacity(16),
+            pending_display_tint: None,
             pending_ui_development_commands: VecDeque::with_capacity(8),
             input_deck_commands: VecDeque::new(),
             input_deck_snapshot: None,

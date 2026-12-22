@@ -2772,6 +2772,42 @@ abstract class AppLocalizations {
   /// **'Balanced'**
   String get quickSettingsBalanced;
 
+  /// English UI text for quickSettingsNightLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Night Light'**
+  String get quickSettingsNightLight;
+
+  /// English UI text for quickSettingsDarkTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark theme'**
+  String get quickSettingsDarkTheme;
+
+  /// English UI text for quickSettingsUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {time}'**
+  String quickSettingsUntil(String time);
+
+  /// English UI text for quickSettingsOnAt.
+  ///
+  /// In en, this message translates to:
+  /// **'On at {time}'**
+  String quickSettingsOnAt(String time);
+
+  /// English UI text for quickSettingsUntilSunrise.
+  ///
+  /// In en, this message translates to:
+  /// **'Until sunrise'**
+  String get quickSettingsUntilSunrise;
+
+  /// English UI text for quickSettingsOnAtSunset.
+  ///
+  /// In en, this message translates to:
+  /// **'On at sunset'**
+  String get quickSettingsOnAtSunset;
+
   /// English UI text for quickSettingsBatterySaver.
   ///
   /// In en, this message translates to:

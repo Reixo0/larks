@@ -1,0 +1,270 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_flutter_sdk/state.dart' show larksBridgeProvider;
+import 'package:larks_flutter_sdk/settings.dart';
+
+/// Android's ColorDisplayService and UiModeManagerService: turns Night Light
+/// and the dark theme on and off by their schedules, and tints the screen
+/// while Night Light is on. What the user switches by hand holds until the
+/// schedule's next turn. Night Light turns at once; the dark theme waits
+/// until the screen is off, so nothing changes under the user's eyes.
+final daySchedulesProvider = NotifierProvider<DaySchedulesController, void>(
+  DaySchedulesController.new,
+);
+
+class DaySchedulesController extends Notifier<void> {
+  /// ColorDisplayService.TRANSITION_DURATION. Each step holds the
+  /// compositor for a frame, so they are few.
+  static const Duration _fade = Duration(seconds: 3);
+  static const Duration _fadeStep = Duration(milliseconds: 60);
+
+  /// A timer does not run while the phone sleeps and knows nothing of a
+  /// clock set anew, so the schedules are looked at at least this often.
+  static const Duration _look = Duration(minutes: 1);
+
+  static const List<double> _plain = <double>[1, 1, 1];
+
+  /// When each was last switched, by hand or by its schedule; null after
+  /// its schedule changed, which then decides.
+  DateTime? _nightChanged;
+  DateTime? _darkChanged;
+
+  /// When the dark schedule was last changed: it too waits for the screen.
+  DateTime? _darkConfigured;
+
+  ShellDisplaySettings? _display;
+  bool _dark = true;
+  bool _screenOn = true;
+  DateTime _screenOnSince = DateTime.now();
+  bool _syncing = false;
+
+  List<double> _shown = _plain;
+  List<double> _target = _plain;
+  Timer? _next;
+  Timer? _fading;
+
+  @override
+  void build() {
+    final (night, dark) = _load();
+    _nightChanged = night;
+    _darkChanged = dark;
+    ref.listen(
+      shellSettingsProvider.select((s) => s.display),
+      (_, _) => _soon(),
+    );
+    ref.listen(shellSettingsProvider.select(_isDark), (_, _) => _soon());
+    ref.listen(shellSettingsSyncStatusProvider, (_, _) => _soon());
+    final lifecycle = AppLifecycleListener(
+      onStateChange: (state) => _screenChanged(_lit(state)),
+    );
+    final state = WidgetsBinding.instance.lifecycleState;
+    _screenOn = state == null || _lit(state);
+    // The always-on display keeps the shell drawing.
+    final ambient = ref
+        .read(larksBridgeProvider)
+        .ambientDisplay
+        .listen((on) => _screenChanged(!on));
+    ref.onDispose(() {
+      _next?.cancel();
+      _fading?.cancel();
+      lifecycle.dispose();
+      unawaited(ambient.cancel());
+    });
+    _soon();
+  }
+
+  static bool _lit(AppLifecycleState state) =>
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+
+  static bool _isDark(ShellSettings settings) =>
+      settings.appearance.colorSchemePreference !=
+      DesktopColorSchemePreference.preferLight;
+
+  void _screenChanged(bool on) {
+    if (on && ref.read(larksBridgeProvider).ambientDisplayActive) return;
+    if (on == _screenOn) return;
+    // Coming back, a turn that passed while it was dark still counts as
+    // passed then.
+    if (on) _screenOnSince = DateTime.now();
+    _screenOn = on;
+    _soon();
+  }
+
+  /// A change of settings can come in parts: they are looked at together.
+  void _soon() {
+    if (_syncing) return;
+    _syncing = true;
+    scheduleMicrotask(() {
+      _syncing = false;
+      if (ref.mounted) _sync();
+    });
+  }
+
+  void _sync() {
+    if (ref.read(shellSettingsSyncStatusProvider).phase !=
+        ShellSettingsSyncPhase.ready) {
+      return;
+    }
+    final settings = ref.read(shellSettingsProvider);
+    final display = settings.display;
+    final dark = _isDark(settings);
+    final before = _display;
+    final now = DateTime.now();
+    if (before != null) {
+      var changed = false;
+      if (display.nightLightSchedule != before.nightLightSchedule) {
+        _nightChanged = null;
+        changed = true;
+      } else if (display.nightLight != before.nightLight) {
+        _nightChanged = now;
+        changed = true;
+      }
+      if (display.darkSchedule != before.darkSchedule) {
+        _darkChanged = null;
+        _darkConfigured = now;
+        changed = true;
+      } else if (dark != _dark) {
+        _darkChanged = now;
+        changed = true;
+      }
+      if (changed) _save();
+    }
+    _display = display;
+    _dark = dark;
+    _tint(display, first: before == null, was: before?.nightLight);
+    _turn(display, dark, now);
+  }
+
+  /// Switches what its schedule wants otherwise, then waits for the next
+  /// turn. A switch comes back through the settings.
+  void _turn(ShellDisplaySettings display, bool dark, DateTime now) {
+    _next?.cancel();
+    _next = null;
+    final sun =
+        display.nightLightSchedule.mode == DayScheduleMode.sun ||
+        display.darkSchedule.mode == DayScheduleMode.sun;
+    final place = sun ? _place() : null;
+    final controller = ref.read(shellSettingsProvider.notifier);
+    final night = display.nightLightSchedule.at(now, place: place);
+    if (night != null) {
+      final on = night.wanted(
+        current: display.nightLight,
+        changed: _nightChanged,
+      );
+      if (on != display.nightLight) controller.setNightLight(on);
+    }
+    final theme = display.darkSchedule.at(now, place: place);
+    if (theme != null) {
+      final on = theme.wanted(current: dark, changed: _darkChanged);
+      if (on != dark && _unseen(theme.since)) controller.setDarkTheme(on);
+    }
+    if (night == null && theme == null) return;
+    var wait = _look;
+    for (final until in [night?.until, theme?.until]) {
+      if (until == null) continue;
+      final left = until.difference(now) + const Duration(milliseconds: 50);
+      if (left < wait) wait = left;
+    }
+    _next = Timer(wait, _soon);
+  }
+
+  /// Whether the theme may change now: the screen is off, or was when the
+  /// change was due.
+  bool _unseen(DateTime due) {
+    if (!_screenOn) return true;
+    final configured = _darkConfigured;
+    return due.isBefore(_screenOnSince) &&
+        (configured == null || configured.isBefore(_screenOnSince));
+  }
+
+  void _tint(ShellDisplaySettings display, {required bool first, bool? was}) {
+    final target = display.nightLight ? display.nightLightGains : _plain;
+    if (listEquals(target, _target)) return;
+    _target = target;
+    _fading?.cancel();
+    _fading = null;
+    // It fades in and out; the intensity follows the slider, and a restart
+    // comes back as it was.
+    if (first || was == display.nightLight || !_screenOn) {
+      _show(target);
+      return;
+    }
+    final from = _shown;
+    final watch = Stopwatch()..start();
+    _fading = Timer.periodic(_fadeStep, (timer) {
+      final t = (watch.elapsedMicroseconds / _fade.inMicroseconds).clamp(
+        0.0,
+        1.0,
+      );
+      if (t == 1) timer.cancel();
+      _show(<double>[
+        for (var i = 0; i < 3; i++) from[i] + (target[i] - from[i]) * t,
+      ]);
+    });
+  }
+
+  void _show(List<double> gains) {
+    _shown = gains;
+    ref.read(larksBridgeProvider).setDisplayTint(gains);
+  }
+
+  /// The time zone's city: near enough for the sunset, and no app or
+  /// service learns where the phone is.
+  static GeoPlace? _place() {
+    try {
+      final zone = Link('/etc/localtime').targetSync().split('zoneinfo/').last;
+      if (zone == _zone) return _zonePlace;
+      _zonePlace = GeoPlace.ofZone(
+        zone,
+        File('/usr/share/zoneinfo/zone.tab').readAsStringSync(),
+      );
+      _zone = zone;
+      return _zonePlace;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static String? _zone;
+  static GeoPlace? _zonePlace;
+
+  static File? _file() {
+    final home = Platform.environment['HOME'];
+    return home == null ? null : File('$home/.config/larks/day-schedules.json');
+  }
+
+  static (DateTime?, DateTime?) _load() {
+    try {
+      final data = jsonDecode(_file()!.readAsStringSync());
+      DateTime? time(String key) {
+        final value = data is Map ? data[key] : null;
+        return value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
+      }
+
+      return (time('nightLight'), time('dark'));
+    } on Object {
+      return (null, null);
+    }
+  }
+
+  void _save() {
+    try {
+      final file = _file();
+      file?.parent.createSync(recursive: true);
+      file?.writeAsStringSync(
+        jsonEncode(<String, int>{
+          'nightLight': ?_nightChanged?.millisecondsSinceEpoch,
+          'dark': ?_darkChanged?.millisecondsSinceEpoch,
+        }),
+      );
+    } on FileSystemException catch (error) {
+      debugPrint('schedules not saved: $error');
+    }
+  }
+}

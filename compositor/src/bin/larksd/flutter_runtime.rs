@@ -131,6 +131,7 @@ const AUDIO_ROLES_STATE_CHANNEL: &CStr = c"larks/audio_roles_state";
 const BRIGHTNESS_CHANNEL: &CStr = c"larks/brightness";
 const BRIGHTNESS_STATE_CHANNEL: &CStr = c"larks/brightness_state";
 const SOFTWARE_DIMMING_CHANNEL: &CStr = c"larks/software_dimming";
+const DISPLAY_TINT_CHANNEL: &CStr = c"larks/display_tint";
 const SOFTWARE_DIMMING_STATE_CHANNEL: &CStr = c"larks/software_dimming_state";
 const WINDOW_CLOSE_COMPLETE_CHANNEL: &CStr = c"larks/window_close_complete";
 const CURSOR_PRESENTED_CHANNEL: &CStr = c"larks/cursor_presented";
@@ -543,6 +544,8 @@ pub struct FlutterRuntime {
     pending_audio_requests: VecDeque<super::system_controls::AudioRequest>,
     pending_brightness_requests: VecDeque<super::system_controls::BrightnessRequest>,
     pending_software_dimming_requests: VecDeque<super::gamma_control::SoftwareDimmingRequest>,
+    /// The newest tint asked for: an older one no longer matters.
+    pending_display_tint: Option<super::gamma_control::Gains>,
     pending_ui_development_commands: VecDeque<super::ui_development::UiDevelopmentCommand>,
     pub(super) input_deck_commands: VecDeque<super::input_deck::Command>,
     pub(super) input_deck_snapshot: Option<super::input_deck::Snapshot>,

@@ -776,7 +776,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
       compassProvider.select((s) => s.available),
     );
     final cooling = ref.watch(coolingProvider);
-    final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
+    final use24h = localizedClockIs24Hour(context);
     return <QsTileSpec>[
       QsTileSpec(
         id: 'wifi',
@@ -975,6 +975,68 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
             ),
           ),
         ),
+      QsTileSpec(
+        id: 'night_light',
+        category: QsTileCategory.display,
+        icon: Icons.nightlight_round,
+        label: l10n.quickSettingsNightLight,
+        build: (wide) => Consumer(
+          builder: (context, ref, _) {
+            final on = ref.watch(
+              shellSettingsProvider.select((s) => s.display.nightLight),
+            );
+            final schedule = ref.watch(
+              shellSettingsProvider.select((s) => s.display.nightLightSchedule),
+            );
+            return QuickTile(
+              icon: Icons.nightlight_round,
+              avd: on ? 'qs_nightlight_icon_on' : 'qs_nightlight_icon_off',
+              onSettings: () => _openSettingsPage('display.nightlight'),
+              title: l10n.quickSettingsNightLight,
+              subtitle: _scheduleLabel(schedule, on, l10n, use24h),
+              active: on,
+              enabled: settingsReady,
+              wide: wide,
+              onTap: () =>
+                  ref.read(shellSettingsProvider.notifier).setNightLight(!on),
+            );
+          },
+        ),
+      ),
+      QsTileSpec(
+        id: 'dark_theme',
+        category: QsTileCategory.display,
+        icon: Icons.contrast_rounded,
+        label: l10n.quickSettingsDarkTheme,
+        build: (wide) => Consumer(
+          builder: (context, ref, _) {
+            final on = ref.watch(
+              shellSettingsProvider.select(
+                (s) =>
+                    s.appearance.colorSchemePreference !=
+                    DesktopColorSchemePreference.preferLight,
+              ),
+            );
+            final schedule = ref.watch(
+              shellSettingsProvider.select((s) => s.display.darkSchedule),
+            );
+            return QuickTile(
+              icon: Icons.contrast_rounded,
+              avd: on
+                  ? 'qs_light_dark_theme_icon_on'
+                  : 'qs_light_dark_theme_icon_off',
+              onSettings: () => _openSettingsPage('display.dark'),
+              title: l10n.quickSettingsDarkTheme,
+              subtitle: _scheduleLabel(schedule, on, l10n, use24h),
+              active: on,
+              enabled: settingsReady,
+              wide: wide,
+              onTap: () =>
+                  ref.read(shellSettingsProvider.notifier).setDarkTheme(!on),
+            );
+          },
+        ),
+      ),
       QsTileSpec(
         id: 'power_profile',
         category: QsTileCategory.utilities,
@@ -2134,6 +2196,28 @@ class _QsHeaderImage extends StatelessWidget {
             ),
     );
   }
+}
+
+/// NightDisplayTile's and UiModeNightTile's second line: when the schedule
+/// turns it next.
+String? _scheduleLabel(
+  DaySchedule schedule,
+  bool on,
+  AppLocalizations l10n,
+  bool use24h,
+) {
+  String clock(int minutes) => DateFormat(use24h ? 'HH:mm' : 'h:mm a').format(
+    DateTime(2000, 1, 1, 0, minutes),
+  );
+  return switch (schedule.mode) {
+    DayScheduleMode.none => null,
+    DayScheduleMode.custom =>
+      on
+          ? l10n.quickSettingsUntil(clock(schedule.end))
+          : l10n.quickSettingsOnAt(clock(schedule.start)),
+    DayScheduleMode.sun =>
+      on ? l10n.quickSettingsUntilSunrise : l10n.quickSettingsOnAtSunset,
+  };
 }
 
 class _BrightnessSlider extends ConsumerWidget {

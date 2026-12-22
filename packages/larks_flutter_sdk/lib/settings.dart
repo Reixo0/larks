@@ -59,6 +59,9 @@ export 'src/settings/settings_store.dart'
         SettingsDocumentTransport,
         SettingsDocumentUpdateSource,
         SettingsStore;
+export 'src/settings/day_schedule.dart'
+    show DaySchedule, DayScheduleMode, DayWindow, GeoPlace;
+export 'src/settings/display_settings.dart' show ShellDisplaySettings;
 export 'src/settings/shell_settings.dart'
     show
         ClipboardTrayEdge,

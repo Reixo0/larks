@@ -1525,6 +1525,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quickSettingsBalanced => '均衡';
 
   @override
+  String get quickSettingsNightLight => '夜间模式';
+
+  @override
+  String get quickSettingsDarkTheme => '深色主题';
+
+  @override
+  String quickSettingsUntil(String time) {
+    return '直到 $time';
+  }
+
+  @override
+  String quickSettingsOnAt(String time) {
+    return '$time 开启';
+  }
+
+  @override
+  String get quickSettingsUntilSunrise => '直到日出';
+
+  @override
+  String get quickSettingsOnAtSunset => '日落时开启';
+
+  @override
   String get quickSettingsBatterySaver => '省电';
 
   @override

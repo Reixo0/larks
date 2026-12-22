@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +18,9 @@ import 'adaptive_brightness_curve.dart';
 /// down (half of config_autoBrightness*LightDebounce, by the owner's choice), averaged over 1 s and 4 s
 /// (ambientLightHorizonShort/Long). Moving the slider meanwhile sets the
 /// user's adjustment, kept like Android's screen_auto_brightness_adj.
-/// Saved in `~/.config/larks/adaptive-brightness.json`.
+/// The switch is `display.adaptiveBrightness` in the settings, where Phone
+/// Settings has it too; the adjustment is kept in
+/// `~/.config/larks/adaptive-brightness.json`, which once held both.
 class AdaptiveBrightnessState {
   const AdaptiveBrightnessState({
     this.enabled = false,
@@ -69,6 +72,10 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
   static const double _rampUp = 0.80;
   static const double _rampDown = 0.40;
 
+  /// A level this far from the last one set here was set elsewhere; less is
+  /// the backlight's own rounding.
+  static const double _outsideStep = 0.015;
+
   /// After the screen comes back, larksd restores the backlight first.
   static const Duration _wakeSettle = Duration(milliseconds: 1200);
 
@@ -118,8 +125,28 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
       _settle?.cancel();
       unawaited(_sensor.stop());
     });
+    ref.listen(
+      shellSettingsProvider.select((s) => s.display.adaptiveBrightness),
+      (_, on) {
+        if (on != null) _setEnabled(on);
+      },
+    );
+    // Moved from the outside (Phone Settings' slider, a keyboard's keys):
+    // the user's choice as much as the shade's slider.
+    ref.listen(displayBrightnessProvider.select(_mainLevel), (_, level) {
+      final ours = _current;
+      if (level == null || ours == null || !_screenOn || _dragging) return;
+      if (_settle?.isActive ?? false) return;
+      if ((level - ours).abs() < _outsideStep) return;
+      _ramp?.cancel();
+      userSet(level);
+    });
     unawaited(_probe());
-    return AdaptiveBrightnessState(enabled: saved.$1);
+    return AdaptiveBrightnessState(
+      enabled:
+          ref.read(shellSettingsProvider).display.adaptiveBrightness ??
+          saved.$1,
+    );
   }
 
   Future<void> _probe() async {
@@ -134,9 +161,11 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
     _poll();
   }
 
-  Future<void> toggle() => setEnabled(!state.enabled);
+  void toggle() => ref
+      .read(shellSettingsProvider.notifier)
+      .setAdaptiveBrightness(!state.enabled);
 
-  Future<void> setEnabled(bool enabled) async {
+  void _setEnabled(bool enabled) {
     if (state.enabled == enabled) return;
     state = AdaptiveBrightnessState(
       enabled: enabled,
@@ -146,6 +175,7 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
     _save();
     if (enabled) {
       _ambient = null;
+      _current = null;
       _jump = false;
       _poll();
     } else {
@@ -176,6 +206,13 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
   }
 
   void _poll() {
+    // Turned on before the settings had it: Phone Settings shows it too now.
+    if (state.enabled &&
+        ref.read(shellSettingsSyncStatusProvider).phase ==
+            ShellSettingsSyncPhase.ready &&
+        ref.read(shellSettingsProvider).display.adaptiveBrightness == null) {
+      ref.read(shellSettingsProvider.notifier).setAdaptiveBrightness(true);
+    }
     final on = _readScreenOn();
     if (on != _screenOn) {
       _screenOn = on;
@@ -329,7 +366,9 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
         _current = current;
         _startRamp();
       }
-    } else if (state.enabled && !allow && current > AdaptiveBrightnessCurve.hbmTransition) {
+    } else if (state.enabled &&
+        !allow &&
+        current > AdaptiveBrightnessCurve.hbmTransition) {
       _target = AdaptiveBrightnessCurve.hbmTransition;
       _current = current;
       _startRamp();
@@ -352,6 +391,7 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
       _jump = true;
       return;
     }
+    if (ref.read(shellSettingsProvider).display.adaptiveOneShot) return;
     final fast = _average(now, _shortHorizon);
     final slow = _average(now, _longHorizon);
     final up = ambient * (1 + _brightening);
@@ -410,10 +450,11 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
     if (!_dragging) _startRamp(instant: instant);
   }
 
-  double? _readLevel() {
+  double? _readLevel() => _mainLevel(ref.read(displayBrightnessProvider));
+
+  double? _mainLevel(DisplayBrightnessState brightness) {
     final output = ref.read(displayLayoutProvider)?.mainOutput;
-    if (output == null) return null;
-    return ref.read(displayBrightnessProvider).levels[output.monitorId];
+    return output == null ? null : brightness.levels[output.monitorId];
   }
 
   void _startRamp({bool instant = false}) {

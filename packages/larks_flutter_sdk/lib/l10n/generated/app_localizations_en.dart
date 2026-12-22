@@ -1573,6 +1573,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickSettingsBalanced => 'Balanced';
 
   @override
+  String get quickSettingsNightLight => 'Night Light';
+
+  @override
+  String get quickSettingsDarkTheme => 'Dark theme';
+
+  @override
+  String quickSettingsUntil(String time) {
+    return 'Until $time';
+  }
+
+  @override
+  String quickSettingsOnAt(String time) {
+    return 'On at $time';
+  }
+
+  @override
+  String get quickSettingsUntilSunrise => 'Until sunrise';
+
+  @override
+  String get quickSettingsOnAtSunset => 'On at sunset';
+
+  @override
   String get quickSettingsBatterySaver => 'Battery saver';
 
   @override

@@ -245,6 +245,25 @@ final class BridgeBrightnessClient {
     return true;
   }
 
+  /// How much red, green and blue every screen shows, from 0 to 1 (Night
+  /// Light), applied as the picture leaves for the panel: nothing is drawn
+  /// again for it and screenshots keep their colors. The compositor's own
+  /// shell only.
+  void setDisplayTint(List<double> gains) {
+    if (_context.useControlSocket) return;
+    final data = ByteData(6);
+    for (var i = 0; i < 3; i++) {
+      data.setUint16(
+        i * 2,
+        (gains[i].clamp(0.0, 1.0) * 0xffff).round(),
+        Endian.little,
+      );
+    }
+    _context.platform
+        .send('larks/display_tint', data)
+        ?.catchError((Object _) => null);
+  }
+
   void _sendSoftwareDimmingPlatformRequest({
     required int command,
     required int monitorId,

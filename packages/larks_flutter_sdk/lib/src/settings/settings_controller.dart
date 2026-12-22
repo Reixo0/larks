@@ -195,6 +195,33 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     );
   }
 
+  /// Android's dark theme: the preference apps follow, and the shell's own
+  /// glass with it.
+  void setDarkTheme(bool dark) {
+    final appearance = state.appearance;
+    _update(
+      state.copyWith(
+        appearance: appearance.copyWith(
+          colorSchemePreference: dark
+              ? DesktopColorSchemePreference.preferDark
+              : DesktopColorSchemePreference.preferLight,
+          glass: appearance.glass.copyWith(
+            appearance: dark
+                ? ShellGlassAppearance.dark
+                : ShellGlassAppearance.light,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void setNightLight(bool on) =>
+      _update(state.copyWith(display: state.display.copyWith(nightLight: on)));
+
+  void setAdaptiveBrightness(bool on) => _update(
+    state.copyWith(display: state.display.copyWith(adaptiveBrightness: on)),
+  );
+
   void setCustomAccentColor(Color color) {
     _update(
       state.copyWith(

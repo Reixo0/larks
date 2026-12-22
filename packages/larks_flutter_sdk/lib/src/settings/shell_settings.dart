@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'display_settings.dart';
 import 'input_deck_settings.dart';
 export 'input_deck_settings.dart';
 import 'status_bar_settings.dart';
@@ -1990,6 +1991,7 @@ class ShellSettings {
     this.gestures = const ShellGesturesSettings(),
     this.notifications = const ShellNotificationSettings(),
     this.sound = const ShellSoundSettings(),
+    this.display = const ShellDisplaySettings(),
     this.osk = const ShellOskSettings(),
     this.applicationEnvironment = const ShellApplicationEnvironmentSettings(),
   });
@@ -2012,6 +2014,7 @@ class ShellSettings {
   final ShellGesturesSettings gestures;
   final ShellNotificationSettings notifications;
   final ShellSoundSettings sound;
+  final ShellDisplaySettings display;
   final ShellOskSettings osk;
   final ShellApplicationEnvironmentSettings applicationEnvironment;
 
@@ -2030,6 +2033,7 @@ class ShellSettings {
     ShellGesturesSettings? gestures,
     ShellNotificationSettings? notifications,
     ShellSoundSettings? sound,
+    ShellDisplaySettings? display,
     ShellOskSettings? osk,
     ShellApplicationEnvironmentSettings? applicationEnvironment,
   }) {
@@ -2048,6 +2052,7 @@ class ShellSettings {
       gestures: gestures ?? this.gestures,
       notifications: notifications ?? this.notifications,
       sound: sound ?? this.sound,
+      display: display ?? this.display,
       osk: osk ?? this.osk,
       applicationEnvironment:
           applicationEnvironment ?? this.applicationEnvironment,
@@ -2481,6 +2486,10 @@ class ShellSettings {
       patch['sound'] = sound.toJson();
     }
 
+    if (display != previous.display) {
+      patch['display'] = display.toJson();
+    }
+
     if (osk != previous.osk) {
       patch['osk'] = osk.toJson();
     }
@@ -2628,6 +2637,7 @@ class ShellSettings {
       },
       'notifications': notifications.toJson(),
       'sound': sound.toJson(),
+      'display': display.toJson(),
       'osk': osk.toJson(),
       'gestures': gestures.toJson(),
       'inputDeck': inputDeck.toJson(),
@@ -3289,6 +3299,7 @@ class ShellSettings {
       gestures: ShellGesturesSettings.fromJson(json['gestures']),
       notifications: ShellNotificationSettings.fromJson(json['notifications']),
       sound: ShellSoundSettings.fromJson(json['sound']),
+      display: ShellDisplaySettings.fromJson(json['display']),
       osk: ShellOskSettings.fromJson(json['osk']),
       inputDeck: InputDeckSettings.fromJson(json['inputDeck']),
       applicationEnvironment: ShellApplicationEnvironmentSettings.fromJson(
@@ -3314,6 +3325,7 @@ class ShellSettings {
         other.gestures == gestures &&
         other.notifications == notifications &&
         other.sound == sound &&
+        other.display == display &&
         other.osk == osk &&
         other.applicationEnvironment == applicationEnvironment;
   }
@@ -3334,6 +3346,7 @@ class ShellSettings {
     gestures,
     notifications,
     sound,
+    display,
     osk,
     applicationEnvironment,
   );

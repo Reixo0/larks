@@ -7,6 +7,23 @@ use std::os::fd::AsFd;
 
 const MAX_GAMMA_LUT_ENTRIES: u32 = 65_536;
 const SOFTWARE_DIMMING_PACKET_BYTES: usize = 10;
+/// Red, green and blue, each a u16 of its full strength.
+const TINT_PACKET_BYTES: usize = 6;
+
+/// How much of red, green and blue an output shows.
+pub(super) type Gains = [f64; 3];
+const UNTINTED: Gains = [1.0; 3];
+
+/// The shell's Night Light, for every output; None when it is not one.
+pub(super) fn decode_tint(packet: &[u8]) -> Option<Gains> {
+    if packet.len() != TINT_PACKET_BYTES {
+        return None;
+    }
+    let gain = |at: usize| {
+        f64::from(u16::from_le_bytes([packet[at], packet[at + 1]])) / f64::from(u16::MAX)
+    };
+    Some([gain(0), gain(2), gain(4)])
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum SoftwareDimmingRequest {
@@ -93,11 +110,23 @@ impl OutputGamma {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct GammaController {
     outputs: BTreeMap<OutputId, OutputGamma>,
     unsupported: BTreeMap<OutputId, crtc::Handle>,
     internal_levels: BTreeMap<OutputId, f64>,
+    tint: Gains,
+}
+
+impl Default for GammaController {
+    fn default() -> Self {
+        Self {
+            outputs: BTreeMap::new(),
+            unsupported: BTreeMap::new(),
+            internal_levels: BTreeMap::new(),
+            tint: UNTINTED,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -107,6 +136,18 @@ pub(super) struct GammaApplyOutcome {
 }
 
 impl GammaController {
+    /// Tints every output from the next [`Self::apply`] on, and those that
+    /// come later as they come.
+    pub(super) fn set_tint(&mut self, tint: Gains) {
+        if self.tint == tint {
+            return;
+        }
+        self.tint = tint;
+        for state in self.outputs.values_mut() {
+            state.dirty = true;
+        }
+    }
+
     fn topology_matches<I>(&self, scanouts: I) -> bool
     where
         I: ExactSizeIterator<Item = (OutputId, crtc::Handle)>,
@@ -181,7 +222,8 @@ impl GammaController {
                 warn!(?output, %error, "could not restore gamma before changing its CRTC");
             }
             match probe_output(drm, scanout) {
-                Ok(state) => {
+                Ok(mut state) => {
+                    state.dirty = self.tint != UNTINTED;
                     self.unsupported.remove(&output);
                     info!(
                         output = scanout.output.name,
@@ -224,7 +266,7 @@ impl GammaController {
         &mut self,
         external_changes: impl IntoIterator<Item = (OutputId, Option<Vec<u16>>)>,
         internal_requests: &[SoftwareDimmingRequest],
-        mut apply: impl FnMut(&mut OutputGamma, f64) -> Result<(), String>,
+        mut apply: impl FnMut(&mut OutputGamma, Gains) -> Result<(), String>,
     ) -> GammaApplyOutcome {
         for (output, ramp) in external_changes {
             if let Some(state) = self.outputs.get_mut(&output) {
@@ -242,13 +284,15 @@ impl GammaController {
         }
 
         let mut outcome = GammaApplyOutcome::default();
-        let (outputs, internal_levels) = (&mut self.outputs, &self.internal_levels);
+        let (outputs, internal_levels, tint) =
+            (&mut self.outputs, &self.internal_levels, self.tint);
         for (&output, state) in outputs.iter_mut().filter(|(_, state)| state.dirty) {
             let level = internal_levels
                 .get(&output)
                 .copied()
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
+            let level = tint.map(|gain| gain * level);
             let had_external = state.external_ramp.is_some();
             if let Err(error) = apply(state, level) {
                 warn!(?output, %error, "could not apply DRM gamma LUT");
@@ -458,7 +502,7 @@ fn decode_drm_lut(bytes: &[u8], size: u32) -> Option<Vec<u16>> {
     Some(ramp)
 }
 
-fn apply_output(drm: &DrmDevice, state: &mut OutputGamma, level: f64) -> Result<(), String> {
+fn apply_output(drm: &DrmDevice, state: &mut OutputGamma, level: Gains) -> Result<(), String> {
     state.dirty = false;
     let Some(mut bytes) = output_lut(state, level)? else {
         return install_blob(drm, state, 0, None);
@@ -472,7 +516,7 @@ fn apply_output(drm: &DrmDevice, state: &mut OutputGamma, level: f64) -> Result<
 /// The LUT bytes for `level`, or `None` for no LUT. The inherited LUT is rebuilt from its
 /// copy: its blob lives only while the CRTC references it, so its ID dies with the first
 /// LUT we install.
-fn output_lut(state: &OutputGamma, level: f64) -> Result<Option<Vec<u8>>, String> {
+fn output_lut(state: &OutputGamma, level: Gains) -> Result<Option<Vec<u8>>, String> {
     let size = usize::try_from(state.size).map_err(|error| error.to_string())?;
     let expected = size
         .checked_mul(3)
@@ -487,18 +531,18 @@ fn output_lut(state: &OutputGamma, level: f64) -> Result<Option<Vec<u8>>, String
         }
         None => match state.original_ramp.as_deref() {
             Some(ramp) => compose_drm_lut(ramp, size, level),
-            None if level >= 1.0 => return Ok(None),
+            None if level.iter().all(|gain| *gain >= 1.0) => return Ok(None),
             None => compose_drm_lut(&linear_ramp(state.size), size, level),
         },
     }))
 }
 
-fn compose_drm_lut(base: &[u16], size: usize, level: f64) -> Vec<u8> {
-    let level = level.clamp(0.0, 1.0);
+fn compose_drm_lut(base: &[u16], size: usize, level: Gains) -> Vec<u8> {
+    let level = level.map(|gain| gain.clamp(0.0, 1.0));
     let mut bytes = Vec::with_capacity(size.saturating_mul(8));
     for index in 0..size {
-        for channel in 0..3 {
-            let value = (f64::from(base[channel * size + index]) * level).round() as u16;
+        for (channel, gain) in level.iter().enumerate() {
+            let value = (f64::from(base[channel * size + index]) * gain).round() as u16;
             bytes.extend_from_slice(&value.to_ne_bytes());
         }
         bytes.extend_from_slice(&0u16.to_ne_bytes());
@@ -547,7 +591,7 @@ fn install_blob(
 
 fn restore_output(drm: &DrmDevice, state: &mut OutputGamma) -> Result<(), String> {
     state.external_ramp = None;
-    let result = apply_output(drm, state, 1.0);
+    let result = apply_output(drm, state, UNTINTED);
     // The CRTC holds its own reference to whatever LUT it shows; ours would only leak.
     if let Some(blob) = state.installed_blob.take()
         && let Err(error) = drm.destroy_property_blob(blob)
@@ -724,23 +768,37 @@ mod tests {
             dirty: false,
         };
         assert_eq!(
-            output_lut(&state, 1.0),
+            output_lut(&state, UNTINTED),
             Ok(None),
             "no inherited LUT clears GAMMA_LUT"
         );
-        assert!(output_lut(&state, 0.5).expect("dimmed LUT").is_some());
+        assert!(output_lut(&state, [0.5; 3]).expect("dimmed LUT").is_some());
 
         let original = vec![100, 200, 300, 400, 500, 600];
         state.original_ramp = Some(original.clone());
-        let bytes = output_lut(&state, 1.0)
+        let bytes = output_lut(&state, UNTINTED)
             .expect("restored LUT")
             .expect("inherited LUT is rebuilt");
         assert_eq!(decode_drm_lut(&bytes, 2), Some(original));
     }
 
     #[test]
+    fn a_tint_scales_each_color_of_its_own() {
+        assert_eq!(decode_tint(&[0xff, 0xff, 0, 0, 0xff]), None);
+        assert_eq!(
+            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff]),
+            Some([1.0, 0.0, 1.0])
+        );
+        let bytes = compose_drm_lut(&[100, 200, 100, 200, 100, 200], 2, [1.0, 0.5, 0.25]);
+        assert_eq!(
+            decode_drm_lut(&bytes, 2),
+            Some(vec![100, 200, 50, 100, 25, 50]),
+        );
+    }
+
+    #[test]
     fn internal_dimming_multiplies_every_external_gamma_channel() {
-        let bytes = compose_drm_lut(&[100, 200, 300, 400, 500, 600], 2, 0.5);
+        let bytes = compose_drm_lut(&[100, 200, 300, 400, 500, 600], 2, [0.5; 3]);
         assert_eq!(
             decode_drm_lut(&bytes, 2),
             Some(vec![50, 100, 150, 200, 250, 300]),
