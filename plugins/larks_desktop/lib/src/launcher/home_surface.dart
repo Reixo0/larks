@@ -735,7 +735,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         option(
           Icons.settings_outlined,
           l10n.homeMenuCustomize,
-          () => openSettings('homescreen:homescreen.glancetime'),
+          () => openSettings('glance:glance.time'),
         ),
       ];
     }
@@ -771,7 +771,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       option(
         Icons.home_outlined,
         l10n.homeOptionSettings,
-        () => openSettings('homescreen'),
+        () => openSettings('launcher'),
       ),
       if (home.optionSystemSettings)
         option(

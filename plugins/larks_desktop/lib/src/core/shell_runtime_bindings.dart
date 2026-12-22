@@ -1,3 +1,4 @@
+import 'package:larks_desktop/src/core/state/airplane.dart';
 import 'package:larks_desktop/src/core/state/cooling.dart';
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
@@ -115,6 +116,9 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     // Sets the saved fan and pump choice from the start, not at the first
     // pull of the shade.
     ref.watch(coolingProvider.select((_) => null));
+    // Turns Wi-Fi and Bluetooth with airplane mode, also when Phone
+    // Settings flipped it while no tile shows.
+    ref.watch(airplaneModeProvider.select((_) => null));
     ref.listen<bool>(
       referenceShellProvider.select((state) => state.lockLayerVisible),
       (_, lockLayerVisible) {
