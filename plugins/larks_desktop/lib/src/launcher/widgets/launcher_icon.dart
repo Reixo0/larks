@@ -44,19 +44,20 @@ class LauncherIcon extends StatelessWidget {
   /// the circle takes of the icon.
   static const double legacyFraction = 0.7 * 0.85 / 0.92;
 
-  /// LarksDroid's Android icons, already masked by AdaptiveIconDrawable.
+  /// Icons that already are a circle filling their image: LarksDroid's
+  /// Android icons, masked by AdaptiveIconDrawable, and Larks's own apps'.
   bool get _adaptive {
     final path = iconPath;
     if (path == null) return false;
-    return path.split('/').last.startsWith('larksdroid-');
+    final name = path.split('/').last;
+    return name.startsWith('larksdroid-') || name.startsWith('org.larks.');
   }
 
   @override
   Widget build(BuildContext context) {
     final glyph = icon;
     if (glyph == null) {
-      // Android icons come from LarksDroid already masked, filling their
-      // bitmap: Lawnchair's system shape on a Pixel is a circle.
+      // Lawnchair's system shape on a Pixel is a circle.
       final path = iconPath;
       if (_adaptive) return ClipOval(child: AppIconImage(iconPath: path));
       // Lawnchair's "Auto-adapt icons" (prefs_wrapAdaptive).
