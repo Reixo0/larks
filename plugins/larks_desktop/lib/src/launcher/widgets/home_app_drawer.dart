@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -16,9 +15,11 @@ import '../../core/state/reference_shell_metrics.dart';
 import '../home_grid_geometry.dart';
 import '../../phone/theme/phone_scheme.dart' show phoneSchemeOf;
 import '../launcher_tones.dart';
+import '../widget_picker_model.dart' show foldForSearch;
 import 'home_app_tile.dart';
 import 'home_item_icon.dart';
 import 'home_notification_dots.dart';
+import 'sheet_pull.dart';
 
 /// Every installed app, by name, over home: the ones taken off home too.
 /// A swipe up on home pulls it up. Pulling down on its search field, or on
@@ -50,7 +51,8 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
   ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();
 }
 
-class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
+class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
+    with SheetPull {
   /// Lawnchair's all apps sheet, sampled on the emulator: rgb(36, 41, 54)
   /// ([LauncherTones.drawerSheet]) at 69 % over home, from under the status
   /// bar, with 28 dp corners. Its labels and divider are
@@ -65,9 +67,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
   String _query = '';
   bool _active = false;
 
-  /// The finger pulls the drawer instead of scrolling the list.
-  bool _pulling = false;
-  VelocityTracker? _velocity;
+  @override
+  void pull(double dy) => widget.onPull(dy);
+  @override
+  void letGo(double velocity) => widget.onRelease(velocity);
 
   @override
   void initState() {
@@ -125,38 +128,6 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
     ref.read(larksBridgeProvider).launchApplication(<String>['xdg-open', url]);
   }
 
-  /// Pulled down past the top of the list, the drawer follows the finger
-  /// from then on.
-  bool _scrolled(ScrollNotification notification) {
-    if (notification is OverscrollNotification &&
-        notification.overscroll < 0 &&
-        notification.dragDetails != null &&
-        !_pulling) {
-      _pulling = true;
-      widget.onPull(-notification.overscroll);
-    }
-    return false;
-  }
-
-  void _pointerDown(PointerDownEvent event) {
-    _velocity = VelocityTracker.withKind(event.kind)
-      ..addPosition(event.timeStamp, event.position);
-  }
-
-  void _pointerMove(PointerMoveEvent event) {
-    _velocity?.addPosition(event.timeStamp, event.position);
-    if (_pulling) widget.onPull(event.delta.dy);
-  }
-
-  void _pointerUp(PointerEvent event) {
-    final velocity = _velocity?.getVelocity().pixelsPerSecond.dy ?? 0;
-    _velocity = null;
-    if (!_pulling) return;
-    widget.onRelease(event is PointerCancelEvent ? 0 : velocity);
-    // The list settles after this event: it must not fling with the pull.
-    scheduleMicrotask(() => _pulling = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(
@@ -166,9 +137,9 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
     );
     final named = [
       for (final app in catalog)
-        (app: app, key: _foldForSort(HomeAppTile.nameOf(context, app))),
+        (app: app, key: foldForSearch(HomeAppTile.nameOf(context, app))),
     ]..sort((a, b) => a.key.compareTo(b.key));
-    final foldedQuery = _foldForSort(_query);
+    final foldedQuery = foldForSearch(_query);
     final List<({HomeGridItem app, String key})> shown;
     if (foldedQuery.isEmpty) {
       shown = named;
@@ -273,10 +244,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
                     Positioned.fill(
                       child: RepaintBoundary(
                         child: Listener(
-                          onPointerDown: _pointerDown,
-                          onPointerMove: _pointerMove,
-                          onPointerUp: _pointerUp,
-                          onPointerCancel: _pointerUp,
+                          onPointerDown: pullDown,
+                          onPointerMove: pullMove,
+                          onPointerUp: pullUp,
+                          onPointerCancel: pullUp,
                           // Notify only the fast scroller when metrics change,
                           // avoiding full-drawer rebuilds during scroll.
                           child: NotificationListener<ScrollMetricsNotification>(
@@ -285,7 +256,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
                               return false;
                             },
                             child: NotificationListener<ScrollNotification>(
-                              onNotification: _scrolled,
+                              onNotification: pullScrolled,
                               child: ScrollConfiguration(
                                 behavior: const ScrollBehavior().copyWith(
                                   overscroll: false,
@@ -296,8 +267,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
                                     // Dragging down at top pulls the drawer
                                     // closed instead of stretching; flinging
                                     // up to top still stretches cleanly.
-                                    if (notification.leading &&
-                                        _velocity != null) {
+                                    if (notification.leading && touched) {
                                       notification.disallowIndicator();
                                     }
                                     return false;
@@ -309,8 +279,8 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
                                     axisDirection: AxisDirection.up,
                                     child: CustomScrollView(
                                     controller: _scroll,
-                                    physics: _PullLockPhysics(
-                                      locked: () => _pulling,
+                                    physics: PullLockPhysics(
+                                      locked: () => pulling,
                                       parent:
                                           const AlwaysScrollableScrollPhysics(
                                             parent: ClampingScrollPhysics(),
@@ -486,26 +456,6 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
       ),
     );
   }
-}
-
-/// Folds common Latin diacritics and lowercases for locale-friendly sorting
-/// and search (e.g. "Ábaco" sorts under A, "Música" matches "musica").
-String _foldForSort(String input) {
-  const map = <String, String>{
-    'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a', 'ã': 'a', 'å': 'a',
-    'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e',
-    'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i',
-    'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o', 'õ': 'o',
-    'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u',
-    'ñ': 'n', 'ç': 'c', 'ý': 'y', 'ÿ': 'y',
-  };
-  final lower = input.toLowerCase();
-  final buffer = StringBuffer();
-  for (var i = 0; i < lower.length; i++) {
-    final ch = lower[i];
-    buffer.write(map[ch] ?? ch);
-  }
-  return buffer.toString();
 }
 
 /// Scores [target] against [query] (both already folded): lower is better,
@@ -729,27 +679,6 @@ class _DrawerTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The list holds still while the finger pulls the drawer.
-class _PullLockPhysics extends ScrollPhysics {
-  const _PullLockPhysics({required this.locked, super.parent});
-
-  final bool Function() locked;
-
-  @override
-  _PullLockPhysics applyTo(ScrollPhysics? ancestor) =>
-      _PullLockPhysics(locked: locked, parent: buildParent(ancestor));
-
-  @override
-  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
-      locked() ? 0 : super.applyPhysicsToUserOffset(position, offset);
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) => locked() ? null : super.createBallisticSimulation(position, velocity);
 }
 
 /// Launcher3's fast scroller (RecyclerViewFastScroller, all_apps_fast_scroller

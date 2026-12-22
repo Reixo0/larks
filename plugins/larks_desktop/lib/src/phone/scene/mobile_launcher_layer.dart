@@ -34,6 +34,9 @@ class _MobileLauncherLayerState extends ConsumerState<MobileLauncherLayer>
     with SingleTickerProviderStateMixin {
   static const Curve _decelerateEase = Cubic(0, 0, 0.2, 1);
 
+  /// Home's pages are on their way to one of them.
+  final _turning = ValueNotifier(false);
+
   late final AnimationController _reveal = AnimationController(
     vsync: this,
     value: 1,
@@ -93,6 +96,7 @@ class _MobileLauncherLayerState extends ConsumerState<MobileLauncherLayer>
 
   @override
   void dispose() {
+    _turning.dispose();
     _reveal.dispose();
     super.dispose();
   }
@@ -128,8 +132,13 @@ class _MobileLauncherLayerState extends ConsumerState<MobileLauncherLayer>
         // An app sliding in over home is in front already; home stays
         // until it is covered.
         valueListenable: showsHome,
-        builder: (context, showsHome, _) => TickerMode(
-          enabled: !overviewActive || flags.interactive,
+        builder: (context, showsHome, _) => ValueListenableBuilder<bool>(
+          valueListenable: _turning,
+          // A page turn under way ends behind recents.
+          builder: (context, turning, child) => TickerMode(
+            enabled: !overviewActive || flags.interactive || turning,
+            child: child!,
+          ),
           child: AnimatedBuilder(
             animation: _reveal,
             builder: (context, home) {
@@ -141,6 +150,7 @@ class _MobileLauncherLayerState extends ConsumerState<MobileLauncherLayer>
               active: flags.active || showsHome,
               interactive: flags.interactive,
               contentOpacity: _opacity,
+              turning: _turning,
             ),
           ),
         ),

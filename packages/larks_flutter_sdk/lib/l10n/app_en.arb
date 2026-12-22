@@ -7564,6 +7564,39 @@
   "@homeOptionWidgets": {
     "description": "Home options: adds widgets."
   },
+  "homeOptionGlance": "At a Glance",
+  "@homeOptionGlance": {
+    "description": "Home options: puts At a Glance back on home."
+  },
+  "homeWidgetsSearch": "Search",
+  "@homeWidgetsSearch": {
+    "description": "Widget picker: hint of the search field."
+  },
+  "homeWidgetsNone": "Widgets aren''t available",
+  "@homeWidgetsNone": {
+    "description": "Widget picker: no app offers a widget."
+  },
+  "homeWidgetsNoMatch": "No widgets found",
+  "@homeWidgetsNoMatch": {
+    "description": "Widget picker: the search found nothing."
+  },
+  "homeWidgetsCount": "{count, plural, =1{1 widget} other{{count} widgets}}",
+  "@homeWidgetsCount": {
+    "description": "Widget picker: how many widgets an app offers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeWidgetAdd": "Add",
+  "@homeWidgetAdd": {
+    "description": "Widget picker: puts the widget on home."
+  },
+  "homeWidgetAdjust": "Widget settings",
+  "@homeWidgetAdjust": {
+    "description": "Resize frame: opens the widget's own setup screen."
+  },
   "homeOptionApps": "Apps list",
   "@homeOptionApps": {
     "description": "Home options: opens the app drawer."

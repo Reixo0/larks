@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -803,6 +804,104 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
       rowSpan: 1,
     );
     final slots = HomeGridLayout.placeItemInFirstFreeSlot(current.slots, clock);
+    state = AsyncData(current.copyWith(slots: slots));
+    _save(slots, current.dock, current.hidden);
+  }
+
+  /// Puts [widget] on the first cells it fits from the shown page on, and
+  /// returns the page it landed on; null while home is not loaded.
+  int? addWidget(
+    HomeWidget widget,
+    int colSpan,
+    int rowSpan, {
+    required int columns,
+    required int rows,
+  }) {
+    final current = state.asData?.value;
+    if (current == null) return null;
+    final pageSize = columns * rows;
+    final placed = HomeGridLayout.placeItemOnPage(
+      current.slots,
+      HomeGridItem.widget(
+        widget,
+        colSpan: math.min(colSpan, columns),
+        rowSpan: math.min(rowSpan, rows),
+      ),
+      current.page,
+      pageSize,
+    );
+    state = AsyncData(current.copyWith(slots: placed.slots));
+    _save(placed.slots, current.dock, current.hidden);
+    return placed.index ~/ pageSize;
+  }
+
+  /// Puts [item], a widget new to home, on the cells at [index], pushing
+  /// what is there aside; false when it does not fit.
+  bool addWidgetAt(
+    HomeGridItem item,
+    int index, {
+    required int pageSize,
+    required int columns,
+    List<(int, int)>? preferredDirections,
+  }) {
+    final current = state.asData?.value;
+    if (current == null) return false;
+    final solution = HomeGridLayout.pushReorderSolution(
+      current.slots,
+      item,
+      index,
+      pageSize,
+      columns: columns,
+      preferredDirections: preferredDirections,
+    );
+    if (solution == null) return false;
+    final slots = HomeGridLayout.applyPushReorder(
+      current.slots,
+      item,
+      index,
+      pageSize,
+      solution,
+      columns: columns,
+    );
+    state = AsyncData(current.copyWith(slots: slots));
+    _save(slots, current.dock, current.hidden);
+    return true;
+  }
+
+  /// [widget] takes the place of the one called [id]; false when that has
+  /// left home.
+  bool replaceWidget(int id, HomeWidget widget) {
+    final current = state.asData?.value;
+    if (current == null) return false;
+    final slots = HomeGridLayout.replaceWidget(current.slots, id, widget);
+    if (slots == null) return false;
+    state = AsyncData(current.copyWith(slots: slots));
+    _save(slots, current.dock, current.hidden);
+    return true;
+  }
+
+  /// Every orientation's widgets, the shown one's as it is now.
+  Set<int> get widgetIds => {
+    for (final item in state.asData?.value.slots ?? const <HomeGridItem?>[])
+      ?item?.widget?.id,
+    for (final MapEntry(key: orientation, value: layout) in _layouts.entries)
+      if (orientation != _orientation)
+        for (final slot in layout) ?slot?.widget?.id,
+  };
+
+  /// Android no longer has the widget [id]: it leaves every layout.
+  void forgetWidget(int id) {
+    for (final orientation in _layouts.keys.toList()) {
+      _layouts[orientation] = [
+        for (final slot in _layouts[orientation]!)
+          slot?.widget?.id == id ? null : slot,
+      ];
+    }
+    final current = state.asData?.value;
+    if (current == null) return;
+    final slots = [
+      for (final item in current.slots) item?.widget?.id == id ? null : item,
+    ];
     state = AsyncData(current.copyWith(slots: slots));
     _save(slots, current.dock, current.hidden);
   }

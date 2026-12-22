@@ -18,6 +18,8 @@ import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
 import 'android_shortcuts.dart';
+import 'android_widget_link.dart';
+import 'android_widgets.dart';
 import 'glance_cards.dart';
 import 'home_back.dart';
 import '../core/motion/android_motion.dart';
@@ -39,6 +41,8 @@ import 'home_popup.dart';
 import 'home_popup_layout.dart';
 import 'home_resize_controller.dart';
 import 'launcher_profile.dart';
+import 'widget_picker_model.dart';
+import 'widgets/home_android_widget.dart';
 import 'widgets/home_app_drawer.dart';
 import 'widgets/home_backdrop.dart';
 import 'widgets/home_dock.dart';
@@ -46,6 +50,7 @@ import 'widgets/home_drag_layer.dart';
 import 'widgets/home_folder_panel.dart';
 import 'widgets/home_spring_loaded.dart';
 import 'widgets/home_wallpaper_carousel.dart';
+import 'widgets/home_widget_picker.dart';
 import 'widgets/home_resize_frame.dart';
 
 /// The mobile home screen: paged apps, folders and widgets over the
@@ -56,6 +61,7 @@ class HomeSurface extends ConsumerStatefulWidget {
     this.active = true,
     this.interactive = true,
     this.contentOpacity,
+    required this.turning,
   });
 
   /// Whether home is part of the visible shell scene. Its laid-out subtree
@@ -70,6 +76,11 @@ class HomeSurface extends ConsumerStatefulWidget {
   /// Fades icons, widgets and page indicators independently of the backdrop.
   /// The animation updates composited opacity without rebuilding the grid.
   final Animation<double>? contentOpacity;
+
+  /// Set while the pages are between two of them. A pull of the drawer, the
+  /// shade or recents does not stop them, as Launcher3's PagedView settles
+  /// when a touch is taken from it.
+  final ValueNotifier<bool> turning;
 
   @override
   ConsumerState<HomeSurface> createState() => _HomeSurfaceState();
@@ -130,6 +141,21 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     duration: const Duration(milliseconds: 280),
   );
 
+  late final _drawerOrPages = Listenable.merge([_drawer, widget.turning]);
+
+  void _pagesMoved() {
+    final page = _pages.hasClients && _pages.position.haveDimensions
+        ? _pages.page ?? 0
+        : 0.0;
+    widget.turning.value = (page - page.round()).abs() > 0.002;
+  }
+
+  /// The widget picker: 0 put away, 1 open.
+  late final _picker = AnimationController(vsync: this);
+
+  /// What the picker offers; null until Android has first answered.
+  final _offered = ValueNotifier<List<PickerApp>?>(null);
+
   /// The menu of the held icon, while it shows.
   final _menu = ValueNotifier<HomeItemMenuRequest?>(null);
 
@@ -137,6 +163,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     onChanged: () => _androidChanges.value++,
   );
   final _androidChanges = ValueNotifier(0);
+  late final AndroidWidgets _widgets = ref.read(androidWidgetsProvider);
 
   /// Lawnchair's home options, opened by holding home's background, or At a
   /// Glance's; null while neither shows.
@@ -191,8 +218,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   void initState() {
     super.initState();
     _locator.attach(_iconFor);
+    _widgets
+      ..visible = widget.active
+      ..onGone = _widgetGone;
     FocusManager.instance.addListener(_focusChanged);
+    _pages.addListener(_pagesMoved);
     _drawer.addStatusListener((_) => _syncBack());
+    _picker.addStatusListener((_) => _syncBack());
     folders.open.addListener(_syncBack);
     _menu.addListener(_syncBack);
     _options.addListener(_syncBack);
@@ -217,10 +249,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       // As on Android, the shade covers the drawer instead of closing it.
       if (!ref.read(referenceShellProvider).quickSettingsEngaged) {
         _drawer.value = 0;
+        _picker.value = 0;
       }
     }
+    _widgets.visible = widget.active;
     if (oldWidget.active && !widget.active) {
       _drawer.value = 0;
+      _picker.value = 0;
       // Launcher3 AbstractFloatingView.closeAllOpenViews on launch end:
       // once the app covers home (offstage), close any open folder silently
       // after the current build frame so listeners never setState mid-build.
@@ -233,6 +268,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   @override
   void dispose() {
     _locator.detach(_iconFor);
+    _widgets
+      ..visible = false
+      ..onGone = null;
     FocusManager.instance.removeListener(_focusChanged);
     _menuTimer?.cancel();
     _cancelOptionsHold();
@@ -245,6 +283,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     folders.dispose();
     _pages.dispose();
     _drawer.dispose();
+    _picker.dispose();
+    _offered.dispose();
     _menu.dispose();
     super.dispose();
   }
@@ -698,10 +738,12 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         l10n.homeOptionWallpaper,
         () => openSettings('style'),
       ),
+      if (!home.locked)
+        option(Icons.widgets_outlined, l10n.homeOptionWidgets, _openPicker),
       if (!home.locked && !gridController.hasClock)
         option(
-          Icons.widgets_outlined,
-          l10n.homeOptionWidgets,
+          Icons.schedule_rounded,
+          l10n.homeOptionGlance,
           gridController.restoreClock,
         ),
       option(Icons.apps_rounded, l10n.homeOptionApps, () => _settleDrawer(1)),
@@ -913,6 +955,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         ? () => _menu.value = null
         : _options.value != null
         ? () => _options.value = null
+        : _pickerShown
+        ? () => unawaited(_closePicker())
         : _drawerShown
         ? _closeDrawer
         : folders.open.value != null
@@ -1020,10 +1064,14 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         _options.value == null &&
         !resize.active &&
         !_drawerShown &&
+        !_pickerShown &&
         folders.open.value == null &&
         !_onItem(event.position);
     _taps.down(event, onBackground: onBackground);
-    if (!_swallowTap && !_drawerShown && folders.open.value == null) {
+    if (!_swallowTap &&
+        !_drawerShown &&
+        !_pickerShown &&
+        folders.open.value == null) {
       _askShortcuts(event.position);
     }
     _cancelOptionsHold();
@@ -1306,8 +1354,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         final scroll = _pages.hasClients && _pages.position.hasPixels
             ? _pages.position.pixels
             : grid.page * geometry.width;
+        final item = drag.drag.value?.item;
         final cell = geometry
-            .rectAt(target.index)
+            .rectAt(
+              target.index,
+              colSpan: item?.colSpan ?? 1,
+              rowSpan: item?.rowSpan ?? 1,
+            )
             .shift(Offset(page * geometry.width - scroll, phone.workspaceTop));
         return (rect: inset(cell), onPages: true);
       case HomeDropKind.dock:
@@ -1434,8 +1487,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
               animation: Listenable.merge([folders.progress, _drawer]),
               // Behind the drawer home only scales and blurs.
               child: MotionSnapshot(
-                motion: _drawer,
-                moving: () => _drawer.value > 0,
+                motion: _drawerOrPages,
+                moving: () => _drawer.value > 0 && !widget.turning.value,
                 child: workspaceAndDock,
               ),
               builder: (context, child) {
@@ -1457,8 +1510,194 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     return _content!;
   }
 
+  void _widgetGone(int id) {
+    if (mounted) gridController.forgetWidget(id);
+  }
+
+  /// A widget that left every layout is deleted in Android too.
+  void _slotsChanged(List<HomeGridItem?>? before, List<HomeGridItem?>? now) {
+    if (before == null || now == null || identical(before, now)) return;
+    Set<int>? kept;
+    for (final item in before) {
+      final id = item?.widget?.id;
+      if (id == null || id < 0) continue;
+      kept ??= gridController.widgetIds;
+      if (!kept.contains(id)) _widgets.remove(id);
+    }
+  }
+
+  /// Home's cells in the pixels Android measures widgets in.
+  WidgetCells? _widgetCells() {
+    final geometry = _geometry;
+    if (geometry == null) return null;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final padding = HomeAndroidWidget.paddingFor(MediaQuery.sizeOf(context));
+    return (
+      width: geometry.tileSize.width * ratio,
+      height: geometry.tileSize.height * ratio,
+      gap: geometry.gap * ratio,
+      padding: padding * ratio,
+      columns: geometry.columns,
+      rows: geometry.rows,
+    );
+  }
+
+  bool get _pickerShown => _picker.value > 0;
+
+  void _openPicker() {
+    final cells = _widgetCells();
+    if (cells == null) return;
+    unawaited(
+      _widgets.providers().then((offered) {
+        if (mounted) _offered.value = pickerApps(offered, cells);
+      }),
+    );
+    unawaited(
+      _picker.animateTo(
+        1,
+        duration: androidDuration(267),
+        curve: AndroidInterpolators.linearOutSlowIn,
+      ),
+    );
+  }
+
+  /// Completes once the picker is away; never when home itself went first.
+  TickerFuture _closePicker() => _picker.animateBack(
+    0,
+    duration: androidDuration(267),
+    curve: AndroidInterpolators.accelerate,
+  );
+
+  void _pullPicker(double dy) => _picker.value -= dy / _height;
+
+  /// AbstractSlideInView.onDragEnd: closes on a fling, or past half way.
+  void _releasePicker(double velocity) {
+    final size = _boxOf(_surfaceKey)?.size;
+    final dp = size == null ? 1.0 : PhoneHomeMetrics(size).dp;
+    final fling = velocity.abs() > _drawerFlingDp * dp;
+    final close = fling ? velocity > 0 : _picker.value < 0.5;
+    // What is left at the finger's speed, 200 ms when it only goes back.
+    final left = (close ? _picker.value : 1 - _picker.value) * _height;
+    final duration = androidDuration(
+      fling ? (2000 * left / velocity.abs()).clamp(100.0, 267.0) : 200,
+    );
+    unawaited(
+      close
+          ? _picker.animateBack(
+              0,
+              duration: duration,
+              curve: AndroidInterpolators.decelerate,
+            )
+          : _picker.animateTo(
+              1,
+              duration: duration,
+              curve: AndroidInterpolators.decelerate,
+            ),
+    );
+  }
+
+  HomeWidget _pendingWidget(PickerWidget picked) => HomeWidget(
+    id: _widgets.pendingId(),
+    provider: picked.info.provider,
+    label: picked.info.label,
+    minColSpan: picked.spans.minColumns,
+    minRowSpan: picked.spans.minRows,
+    maxColSpan: picked.spans.maxColumns,
+    maxRowSpan: picked.spans.maxRows,
+    adjustable: picked.info.adjustable,
+  );
+
+  /// BaseWidgetSheet.addWidget: the picker closes, then the widget goes where
+  /// there is room.
+  void _addFromPicker(PickerWidget picked) {
+    _closePicker().orCancel.then((_) {
+      final geometry = _geometry;
+      if (!mounted || geometry == null) return;
+      final widget = _pendingWidget(picked);
+      final page = gridController.addWidget(
+        widget,
+        picked.spans.columns,
+        picked.spans.rows,
+        columns: geometry.columns,
+        rows: geometry.rows,
+      );
+      if (page == null) return;
+      if (page != grid?.page) {
+        // Once the pager knows the page.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) turnPage(page - (grid?.page ?? 0));
+        });
+      }
+      widgetPlaced(widget);
+    }, onError: (Object _) {});
+  }
+
+  /// The picker gives way to home, and the widget held in it goes with the
+  /// finger, at the size it will have there.
+  void _dragFromPicker(PickerWidget picked, Rect preview, Offset at) {
+    final geometry = _geometry;
+    if (geometry == null || drag.active || !_pickerShown) return;
+    unawaited(_closePicker());
+    if (_pointer == null) return;
+    final item = HomeGridItem.widget(
+      _pendingWidget(picked),
+      colSpan: picked.spans.columns,
+      rowSpan: picked.spans.rows,
+    );
+    final size = geometry.itemRect(0, item).size;
+    final grip = Offset(
+      size.width * ((at.dx - preview.left) / preview.width).clamp(0.0, 1.0),
+      size.height * ((at.dy - preview.top) / preview.height).clamp(0.0, 1.0),
+    );
+    drag.start(
+      item: item,
+      source: -1,
+      inFolder: false,
+      fromDrawer: true,
+      tileRect: at - grip & size,
+      global: at,
+    );
+  }
+
+  @override
+  void widgetPlaced(HomeWidget widget) => unawaited(_makeWidget(widget));
+
+  /// Has Android make [pending], and its app set it up when it wants to. Not
+  /// made, it leaves home again.
+  Future<void> _makeWidget(HomeWidget pending) async {
+    final added = await _widgets.add(pending.provider);
+    if (added == null) {
+      if (mounted) gridController.forgetWidget(pending.id);
+      return;
+    }
+    final (id, info) = added;
+    final ready = !info.needsSetup || await _widgets.setup(id);
+    if (!mounted) {
+      _widgets.remove(id);
+      return;
+    }
+    _widgets.adopt(id, pending.provider);
+    // It may have been taken off home meanwhile.
+    if (ready && gridController.replaceWidget(pending.id, pending.withId(id))) {
+      return;
+    }
+    gridController.forgetWidget(pending.id);
+    _widgets.remove(id);
+  }
+
+  @override
+  void adjustWidget(HomeWidget widget) {
+    resize.exit();
+    unawaited(_widgets.setup(widget.id));
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      homeGridControllerProvider,
+      (before, now) =>
+          _slotsChanged(before?.asData?.value.slots, now.asData?.value.slots),
+    );
     final contents = ref.watch(
       homeGridControllerProvider.select(
         (value) => (slots: value.asData?.value.slots, hasError: value.hasError),
@@ -1502,7 +1741,11 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
                   onCancel: _drawerDragCancel,
                   child: opacity == null
                       ? content
-                      : FadeSnapshot(opacity: opacity, child: content),
+                      : FadeSnapshot(
+                          opacity: opacity,
+                          moving: widget.turning,
+                          child: content,
+                        ),
                 ),
                 HomeAppDrawer(
                   progress: _drawer,
@@ -1511,6 +1754,16 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
                       _releaseDrawer(velocity, opening: false),
                   onLaunch: _launchFromDrawer,
                   onHold: _holdInDrawer,
+                ),
+                HomeWidgetPicker(
+                  progress: _picker,
+                  apps: _offered,
+                  cells: _widgetCells,
+                  onPull: _pullPicker,
+                  onRelease: _releasePicker,
+                  onClose: _closePicker,
+                  onAdd: _addFromPicker,
+                  onDrag: _dragFromPicker,
                 ),
                 HomePopupHost<_OptionsRequest>(
                   request: _options,

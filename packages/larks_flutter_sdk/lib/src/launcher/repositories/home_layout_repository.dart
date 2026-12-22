@@ -118,6 +118,7 @@ class HomeLayoutRepository {
         children: apps is List
             ? List<String>.unmodifiable(apps.whereType<String>())
             : null,
+        widget: HomeWidget.fromJson(item['widget']),
       );
     }
 
@@ -125,7 +126,8 @@ class HomeLayoutRepository {
   }
 
   Object? _encodeSlot(HomeLayoutSlot? slot) {
-    if (slot == null) {
+    // A widget Android has not made yet would mean nothing after a restart.
+    if (slot == null || (slot.widget?.id ?? 0) < 0) {
       return null;
     }
 
@@ -133,7 +135,12 @@ class HomeLayoutRepository {
       return {'id': slot.id, 'name': slot.name, 'apps': apps};
     }
     if (slot.colSpan != null || slot.rowSpan != null) {
-      return {'id': slot.id, 'colSpan': slot.colSpan, 'rowSpan': slot.rowSpan};
+      return {
+        'id': slot.id,
+        'colSpan': slot.colSpan,
+        'rowSpan': slot.rowSpan,
+        'widget': ?slot.widget?.toJson(),
+      };
     }
     return slot.id;
   }

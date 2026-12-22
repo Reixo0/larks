@@ -258,6 +258,18 @@ void main() {
               HomeLayoutSlot.of(HomeGridItem.clock(rowSpan: 2)),
               null,
               HomeLayoutSlot.of(folder),
+              HomeLayoutSlot.of(
+                HomeGridItem.widget(
+                  const HomeWidget(
+                    id: 7,
+                    provider: 'com.example/.Clock',
+                    label: 'Clock',
+                    maxColSpan: 5,
+                  ),
+                  colSpan: 3,
+                  rowSpan: 2,
+                ),
+              ),
             ],
             HomeOrientation.landscape: [HomeLayoutSlot.of(_item('c'))],
           },
@@ -270,6 +282,9 @@ void main() {
       expect([portrait[0]!.id, portrait[0]!.rowSpan], ['widget:clock', 2]);
       expect(portrait[1], isNull);
       expect(portrait[2]!.children, ['app:a', 'app:b']);
+      expect((portrait[3]!.colSpan, portrait[3]!.rowSpan), (3, 2));
+      expect(portrait[3]!.widget!.id, 7);
+      expect(portrait[3]!.widget!.maxColSpan, 5);
       expect(saved.layouts[HomeOrientation.landscape]!.single!.id, 'app:c');
     });
 
@@ -454,6 +469,99 @@ void main() {
         HomeGridLayout.canResizeSlot(slots, 1, 1, 3, 4, pageSize),
         isFalse,
       );
+    });
+  });
+
+  group('widgets', () {
+    const clock = HomeWidget(
+      id: 7,
+      provider: 'com.example/.Clock',
+      label: 'Clock',
+      minColSpan: 2,
+      maxColSpan: 5,
+      maxRowSpan: 6,
+    );
+
+    test('survive saving, loading and an app refresh', () async {
+      final item = HomeGridItem.widget(clock, colSpan: 3, rowSpan: 2);
+      final slots = HomeGridLayout.initialSlotsForApps(const [], const [], [
+        HomeLayoutSlot(id: HomeGridItem.clockId, colSpan: 5, rowSpan: 1),
+        for (var i = 1; i < 5; i++) null,
+        HomeLayoutSlot(
+          id: item.id,
+          colSpan: 3,
+          rowSpan: 2,
+          widget: HomeWidget.fromJson(clock.toJson()),
+        ),
+      ]);
+      final loaded = HomeGridLayout.refreshSlotsForApps(
+        slots,
+        const [],
+        const [],
+      )[5]!;
+      expect((loaded.colSpan, loaded.rowSpan), (3, 2));
+      expect((loaded.minColSpan, loaded.maxRowSpan), (2, 6));
+      expect(loaded.widget!.package, 'com.example');
+    });
+
+    test('shrink to a grid smaller than they ask for', () {
+      final placed = HomeGridLayout.placeItemOnPage(
+        const [],
+        HomeGridItem.widget(clock, colSpan: 9, rowSpan: 9),
+        0,
+        pageSize,
+      );
+      expect(placed.index, 0);
+      final item = placed.slots[0]!;
+      expect((item.colSpan, item.rowSpan), (4, 4));
+    });
+
+    test('land on the first free cells and leave by Remove', () {
+      HomeGridLayout.columns = 5;
+      final slots = [HomeGridItem.clock(colSpan: 5)];
+      final placed = HomeGridLayout.placeItemOnPage(
+        slots,
+        HomeGridItem.widget(clock, colSpan: 5, rowSpan: 6),
+        0,
+        30,
+      );
+      // Six rows do not fit under the clock's: a new page.
+      expect(placed.index, 30);
+      expect(HomeGridLayout.anchorForCell(59, placed.slots), 30);
+      final gone = HomeGridLayout.removeFromHome(
+        placed.slots,
+        const [],
+        'androidwidget:7',
+      )!;
+      expect(gone.slots[30], isNull);
+      expect(gone.removed, isEmpty);
+      expect(
+        HomeGridLayout.removeFromHome(slots, const [], HomeGridItem.clockId),
+        isNull,
+      );
+    });
+
+    test('take the place of the one Android had yet to make', () {
+      HomeGridLayout.columns = 5;
+      final slots = <HomeGridItem?>[
+        null,
+        HomeGridItem.widget(clock.withId(-3), colSpan: 3, rowSpan: 2),
+      ];
+      final made = HomeGridLayout.replaceWidget(slots, -3, clock)!;
+      expect(made[1]!.id, 'androidwidget:7');
+      expect((made[1]!.colSpan, made[1]!.rowSpan), (3, 2));
+      expect(HomeGridLayout.replaceWidget(made, -3, clock), isNull);
+    });
+
+    test('resize within their own limits', () {
+      HomeGridLayout.columns = 5;
+      final slots = <HomeGridItem?>[
+        HomeGridItem.widget(clock, colSpan: 3, rowSpan: 1),
+      ];
+      expect(HomeGridLayout.canResizeSlot(slots, 0, 0, 1, 1, 30), isFalse);
+      final tall = HomeGridLayout.resizeSlot(slots, 0, 0, 5, 6, 30)!;
+      expect((tall[0]!.colSpan, tall[0]!.rowSpan), (5, 6));
+      expect(tall[0]!.widget, same(clock));
     });
   });
 }

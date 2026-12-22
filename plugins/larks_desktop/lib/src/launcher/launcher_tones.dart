@@ -82,6 +82,13 @@ class LauncherTones {
       // Accent1_100 dark, Accent1_600 light (RecyclerViewFastScroller).
       // Sampled #D9E2FF.
       accent = _tone(scheme.primaryPalette, dark ? 90 : 40),
+      // The widget picker: its sheet surfaceContainer, its rows and search
+      // box Lawnchair's Surface (Neutral1 at L* 6 dark, 98 light).
+      pickerSheet = _tone(scheme.neutralPalette, dark ? 12 : 94),
+      pickerRow = _tone(scheme.neutralPalette, dark ? 6 : 98),
+      // Its Add button: PrimaryButton, Accent1_200 dark, 600 light.
+      pickerButton = _tone(scheme.primaryPalette, dark ? 80 : 40),
+      pickerButtonText = _tone(scheme.primaryPalette, dark ? 20 : 100),
       // Folder name: folder_text_color_dark/light, system_neutral1_100
       // (tone 90) dark, system_neutral1_900 (tone 10) light.
       folderTitle = _tone(scheme.neutralPalette, dark ? 90 : 10),
@@ -105,6 +112,10 @@ class LauncherTones {
   final Color searchIcon;
   final Color searchText;
   final Color accent;
+  final Color pickerSheet;
+  final Color pickerRow;
+  final Color pickerButton;
+  final Color pickerButtonText;
   final Color folderTitle;
   final Color folderScrim;
 

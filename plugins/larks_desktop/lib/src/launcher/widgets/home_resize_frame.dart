@@ -9,6 +9,7 @@ import 'package:larks_flutter_sdk/tokens.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
 import '../home_resize_controller.dart';
+import '../launcher_tones.dart';
 
 /// The frame around a widget being resized, with a handle on each edge it
 /// can move.
@@ -146,6 +147,39 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
     );
   }
 
+  /// app_widget_resize_frame's widget_reconfigure_button: 36 dp, 14 dp
+  /// corners, a pencil; nearer the corner than its 32 dp, for small widgets.
+  Widget _adjust(HomeWidget widget, Rect frame) {
+    final tones = LauncherTones.of(context);
+    final dp = HomeTileMetrics.icon / 60;
+    final size = 36 * dp;
+    return Positioned(
+      left: frame.right - size - 12 * dp,
+      top: frame.bottom - size - 12 * dp,
+      width: size,
+      height: size,
+      child: Semantics(
+        button: true,
+        label: context.l10n.homeWidgetAdjust,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => HomeInteractionScope.of(context).adjustWidget(widget),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tones.pickerButton,
+              borderRadius: BorderRadius.circular(14 * dp),
+            ),
+            child: Icon(
+              Icons.edit_outlined,
+              color: tones.pickerButtonText,
+              size: size - 12 * dp,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _letGo() {
     _released = _resize!.frame.value;
     _resize!.endHandle();
@@ -226,6 +260,8 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
                     ),
                   ),
                 ),
+                if (item.widget case final widget? when widget.adjustable)
+                  _adjust(widget, frame),
                 if (item.minColSpan < item.maxColSpan) ...[
                   _handle(HomeResizeEdge.left, frame),
                   _handle(HomeResizeEdge.right, frame),

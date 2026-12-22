@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 
 import '../launcher_profile.dart';
+import 'home_android_widget.dart';
 import 'home_app_tile.dart';
 import 'home_at_a_glance.dart';
 
@@ -38,6 +39,7 @@ class HomeGridItemCard extends ConsumerWidget {
       HomeGridItemType.clock => HomeClockWidget(
         clock: ref.watch(homeClockProvider),
       ),
+      HomeGridItemType.widget => HomeAndroidWidget(widget: item.widget!),
       HomeGridItemType.app || HomeGridItemType.folder => HomeAppTile(
         item: item,
         merging: merging,

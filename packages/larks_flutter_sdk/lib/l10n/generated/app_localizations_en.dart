@@ -5850,6 +5850,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeOptionWidgets => 'Widgets';
 
   @override
+  String get homeOptionGlance => 'At a Glance';
+
+  @override
+  String get homeWidgetsSearch => 'Search';
+
+  @override
+  String get homeWidgetsNone => 'Widgets aren\'t available';
+
+  @override
+  String get homeWidgetsNoMatch => 'No widgets found';
+
+  @override
+  String homeWidgetsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count widgets',
+      one: '1 widget',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeWidgetAdd => 'Add';
+
+  @override
+  String get homeWidgetAdjust => 'Widget settings';
+
+  @override
   String get homeOptionApps => 'Apps list';
 
   @override

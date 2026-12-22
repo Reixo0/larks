@@ -22,6 +22,9 @@ abstract interface class HomeInteractions {
 
   void openFolder(HomeGridItem folder, Rect iconRect);
 
+  /// Opens the setup screen of [widget], on home already.
+  void adjustWidget(HomeWidget widget);
+
   /// A tap on At a Glance's [card], at [rect] in global coordinates.
   void tapGlance(GlanceCardKind card, Rect rect);
 
@@ -83,6 +86,10 @@ abstract interface class HomeGridHost {
   String folderNameFor(List<HomeGridItem> apps);
 
   HomeFolderController get folders;
+
+  /// [widget], dragged out of the picker, is on home: Android has yet to
+  /// make it.
+  void widgetPlaced(HomeWidget widget);
 
   /// Opens Phone Settings at [page].
   void openSettings(String page);

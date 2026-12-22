@@ -5587,6 +5587,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeOptionWidgets => '微件';
 
   @override
+  String get homeOptionGlance => '概览';
+
+  @override
+  String get homeWidgetsSearch => '搜索';
+
+  @override
+  String get homeWidgetsNone => '没有可用的微件';
+
+  @override
+  String get homeWidgetsNoMatch => '未找到微件';
+
+  @override
+  String homeWidgetsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个微件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeWidgetAdd => '添加';
+
+  @override
+  String get homeWidgetAdjust => '微件设置';
+
+  @override
   String get homeOptionApps => '应用列表';
 
   @override

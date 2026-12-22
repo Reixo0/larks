@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,9 +17,17 @@ import 'package:flutter/widgets.dart';
 /// use this for content that holds still while it fades, such as a home grid
 /// behind a transition. A change made mid-fade shows when the fade ends.
 class FadeSnapshot extends StatefulWidget {
-  const FadeSnapshot({super.key, required this.opacity, required this.child});
+  const FadeSnapshot({
+    super.key,
+    required this.opacity,
+    this.moving,
+    required this.child,
+  });
 
   final Animation<double> opacity;
+
+  /// While true [child] is not still: it fades live, and the snapshot waits.
+  final ValueListenable<bool>? moving;
   final Widget child;
 
   @override
@@ -33,6 +42,7 @@ class _FadeSnapshotState extends State<FadeSnapshot> {
   void initState() {
     super.initState();
     widget.opacity.addListener(_update);
+    widget.moving?.addListener(_update);
     _update();
   }
 
@@ -45,11 +55,17 @@ class _FadeSnapshotState extends State<FadeSnapshot> {
       _painter.opacity = widget.opacity;
       _update();
     }
+    if (oldWidget.moving != widget.moving) {
+      oldWidget.moving?.removeListener(_update);
+      widget.moving?.addListener(_update);
+      _update();
+    }
   }
 
   @override
   void dispose() {
     widget.opacity.removeListener(_update);
+    widget.moving?.removeListener(_update);
     _controller.dispose();
     _painter.dispose();
     super.dispose();
@@ -57,7 +73,8 @@ class _FadeSnapshotState extends State<FadeSnapshot> {
 
   void _update() {
     final opacity = widget.opacity.value;
-    _controller.allowSnapshotting = opacity > 0 && opacity < 1;
+    _controller.allowSnapshotting =
+        opacity > 0 && opacity < 1 && !(widget.moving?.value ?? false);
     _painter.changed();
   }
 

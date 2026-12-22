@@ -10396,6 +10396,48 @@ abstract class AppLocalizations {
   /// **'Widgets'**
   String get homeOptionWidgets;
 
+  /// Home options: puts At a Glance back on home.
+  ///
+  /// In en, this message translates to:
+  /// **'At a Glance'**
+  String get homeOptionGlance;
+
+  /// Widget picker: hint of the search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get homeWidgetsSearch;
+
+  /// Widget picker: no app offers a widget.
+  ///
+  /// In en, this message translates to:
+  /// **'Widgets aren\'\'t available'**
+  String get homeWidgetsNone;
+
+  /// Widget picker: the search found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No widgets found'**
+  String get homeWidgetsNoMatch;
+
+  /// Widget picker: how many widgets an app offers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 widget} other{{count} widgets}}'**
+  String homeWidgetsCount(int count);
+
+  /// Widget picker: puts the widget on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get homeWidgetAdd;
+
+  /// Resize frame: opens the widget's own setup screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Widget settings'**
+  String get homeWidgetAdjust;
+
   /// Home options: opens the app drawer.
   ///
   /// In en, this message translates to:

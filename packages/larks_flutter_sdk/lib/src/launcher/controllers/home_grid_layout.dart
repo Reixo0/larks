@@ -90,6 +90,15 @@ class HomeGridLayout {
           colSpan: slot.colSpan ?? clock.colSpan,
           rowSpan: slot.rowSpan ?? clock.rowSpan,
         );
+      } else if (slot.id.startsWith(HomeGridItem.widgetIdPrefix)) {
+        item = switch (slot.widget) {
+          final widget? => HomeGridItem.widget(
+            widget,
+            colSpan: math.min(slot.colSpan ?? widget.minColSpan, columns),
+            rowSpan: slot.rowSpan ?? widget.minRowSpan,
+          ),
+          null => null,
+        };
       } else if (slot.id.startsWith(HomeGridItem.folderIdPrefix)) {
         item = _folderOrSingleApp(slot.id, slot.name ?? '', [
           for (final id in {...?slot.children})
@@ -141,7 +150,7 @@ class HomeGridLayout {
       }
 
       final item = switch (current.type) {
-        HomeGridItemType.clock => current,
+        HomeGridItemType.clock || HomeGridItemType.widget => current,
         HomeGridItemType.app => appsById[current.id],
         HomeGridItemType.folder => _folderOrSingleApp(
           current.id,
@@ -383,6 +392,48 @@ class HomeGridLayout {
       next[index] = item;
       return next;
     }
+  }
+
+  /// [item] on the first cells it fits on [page] or a later one, which may be
+  /// a new page. It shrinks to the grid, or it would never fit.
+  static ({List<HomeGridItem?> slots, int index}) placeItemOnPage(
+    List<HomeGridItem?> slots,
+    HomeGridItem item,
+    int page,
+    int pageSize,
+  ) {
+    final fitted = item.resize(
+      colSpan: math.min(item.colSpan, columns),
+      rowSpan: math.min(item.rowSpan, math.max(1, pageSize ~/ columns)),
+    );
+    for (var index = page * pageSize; ; index += 1) {
+      if (!canPlaceAt(
+        slots,
+        index,
+        fitted,
+        pageSize,
+        ignoreAnchors: const {},
+      )) {
+        continue;
+      }
+      return (slots: placeItemAt(slots, index, fitted), index: index);
+    }
+  }
+
+  /// [slots] with [widget] in the place and size of the one called [id].
+  static List<HomeGridItem?>? replaceWidget(
+    List<HomeGridItem?> slots,
+    int id,
+    HomeWidget widget,
+  ) {
+    final index = slots.indexWhere((item) => item?.widget?.id == id);
+    if (index < 0) return null;
+    final old = slots[index]!;
+    return [...slots]..[index] = HomeGridItem.widget(
+      widget,
+      colSpan: old.colSpan,
+      rowSpan: old.rowSpan,
+    );
   }
 
   /// The first free cell for a single-cell item at or after [index] on its
@@ -1228,7 +1279,7 @@ class HomeGridLayout {
     }
     for (var index = 0; index < slots.length; index += 1) {
       final item = slots[index];
-      if (item == null || item.resizable) {
+      if (item == null || item.type == HomeGridItemType.clock) {
         continue;
       }
       if (item.id == id) {

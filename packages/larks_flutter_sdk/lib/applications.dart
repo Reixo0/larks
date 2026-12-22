@@ -26,7 +26,12 @@ export 'src/launcher/launcher_providers.dart'
 export 'src/launcher/models/home_clock_info.dart'
     show HomeClockInfo, HomePowerStatus, HomeThermalReading;
 export 'src/launcher/models/home_grid_item.dart'
-    show HomeGridItem, HomeGridItemType, HomeLayoutSlot, HomeOrientation;
+    show
+        HomeGridItem,
+        HomeGridItemType,
+        HomeLayoutSlot,
+        HomeOrientation,
+        HomeWidget;
 export 'src/launcher/repositories/application_recents_repository.dart'
     show
         ApplicationRecentsRepository,

@@ -316,9 +316,7 @@ class HomeDragController {
     final activeDrag = drag.value!;
 
     final remove = _host.removeTarget;
-    if (remove != null &&
-        !activeDrag.offHome &&
-        remove.inflate(24).contains(pointer.value)) {
+    if (remove != null && remove.inflate(24).contains(pointer.value)) {
       _cancelDwells();
       _setTarget((kind: HomeDropKind.remove, index: 0));
       return;
@@ -719,7 +717,8 @@ class HomeDragController {
 
     switch (target) {
       case (kind: HomeDropKind.remove, index: _):
-        controller.removeFromHome(appId);
+        // One not on home yet only stays off it.
+        if (!drag.offHome) controller.removeFromHome(appId);
         // Launcher3 shrinks it away into the target.
         return (
           rect: Rect.fromCenter(
@@ -783,7 +782,18 @@ class HomeDragController {
       case (kind: HomeDropKind.cell, :final index):
         final dirs =
             drag.pushDirections ?? _pushDirectionsFor(drag, grid, geometry, index);
-        if (drag.offHome) {
+        if (drag.item.widget case final widget? when drag.offHome) {
+          if (!controller.addWidgetAt(
+            drag.item,
+            index,
+            pageSize: pageSize,
+            columns: geometry.columns,
+            preferredDirections: dirs,
+          )) {
+            return null;
+          }
+          _host.widgetPlaced(widget);
+        } else if (drag.offHome) {
           controller.addToHomeAt(
             appId,
             index,
