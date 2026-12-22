@@ -20,6 +20,8 @@ pub(crate) enum Kind {
     Prewarm,
     /// EFFECT_CLICK: touch feedback (VIRTUAL_KEY, KEYBOARD_TAP).
     Tap,
+    /// The on-screen keyboard's click, which its own setting allows.
+    KeyTap,
     /// EFFECT_TICK (CONTEXT_CLICK).
     Tick,
     /// EFFECT_TEXTURE_TICK (CLOCK_TICK, SEGMENT_TICK).
@@ -63,6 +65,15 @@ impl Kind {
         match self {
             Kind::FingerprintRejected => 50,
             _ => 18,
+        }
+    }
+
+    /// Whether Settings lets it vibrate.
+    fn allowed(self, policy: crate::system_sound::Policy) -> bool {
+        match self {
+            Kind::Prewarm => true,
+            Kind::KeyTap | Kind::FingerprintRejected => policy.vibration,
+            _ => policy.vibration && policy.touch,
         }
     }
 
@@ -119,6 +130,9 @@ impl HapticsClient {
     }
 
     fn submit_scaled(&self, kind: Kind, scale: f64) {
+        if !kind.allowed(crate::system_sound::policy()) {
+            return;
+        }
         if let Some(sender) = &self.sender {
             // Dropping feedback under overload is preferable to delayed taps.
             let _ = sender.try_send(Request {
@@ -170,7 +184,8 @@ fn decode(packet: &[u8]) -> Result<(Kind, f64), &'static str> {
         [8] => Ok(Kind::Success),
         [9] => Ok(Kind::Failure),
         [10] => Ok(Kind::DragTexture),
-        _ => Err("haptics expects one byte 0-10 (see Haptic in the SDK)"),
+        [11] => Ok(Kind::KeyTap),
+        _ => Err("haptics expects one byte 0-11 (see Haptic in the SDK)"),
     }?;
     Ok((kind, scale))
 }
@@ -180,7 +195,7 @@ fn pattern(kind: Kind) -> &'static [(u32, f64)] {
         Kind::Prewarm => &[],
         // 20 ms: the click Android's touch feedback picks on this phone
         // (the stock haptic driver's wave 2, at full gain).
-        Kind::Tap => &[(20, 1.0)],
+        Kind::Tap | Kind::KeyTap => &[(20, 1.0)],
         // The stock driver's length bands: under 20 ms its light click,
         // under 60 its strong one.
         Kind::Tick => &[(10, 1.0)],
@@ -264,7 +279,7 @@ mod tests {
     #[test]
     fn only_valid_shell_packets_request_taps() {
         let (client, receiver) = HapticsClient::recording();
-        for invalid in [&[][..], &[2][..], &[1, 0][..]] {
+        for invalid in [&[][..], &[12][..], &[1, 0, 0][..]] {
             assert!(client.handle_packet(invalid).is_err());
         }
         assert!(receiver.try_recv().is_err());

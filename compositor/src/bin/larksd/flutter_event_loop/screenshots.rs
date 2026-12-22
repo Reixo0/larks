@@ -167,6 +167,7 @@ impl Session<'_, '_> {
             {
                 // The pixels are copied: feedback the shell shows now is not in them.
                 Ok(()) => {
+                    crate::system_sound::play(crate::system_sound::SystemSound::Screenshot);
                     runtime.send_shell_action(wire::ShellAction::ScreenshotCaptured, None, None)?
                 }
                 Err(error) => warn!(%error, "screenshot capture failed"),

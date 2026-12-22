@@ -151,6 +151,8 @@ mod startup;
 mod surface_feedback;
 #[path = "larksd/system_controls.rs"]
 mod system_controls;
+#[path = "larksd/system_sound.rs"]
+mod system_sound;
 #[cfg(feature = "flutter")]
 #[path = "larksd/text_prediction.rs"]
 mod text_prediction;

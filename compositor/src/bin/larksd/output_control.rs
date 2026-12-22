@@ -34,7 +34,7 @@ use super::{
     gamma_control::SoftwareDimmingRequest,
     native_shortcut::ShortcutBinding,
     settings::{ColorChange, ColorSettings, KeyboardSettings, MouseSettings, TouchpadSettings},
-    system_controls::{AudioRequest, BrightnessRequest},
+    system_controls::{AudioRequest, AudioRole, BrightnessRequest},
 };
 
 pub(super) const PROTOCOL_VERSION: u32 = 1;
@@ -688,6 +688,7 @@ pub(super) enum SystemControlWaitKind {
     AudioLevel,
     AudioStreams,
     AudioDevices,
+    AudioRoles,
     Brightness(i64),
 }
 
@@ -1125,6 +1126,15 @@ struct AudioLevelParams {
 #[serde(deny_unknown_fields)]
 struct AudioStreamLevelParams {
     stream_id: u32,
+    percent: u8,
+}
+
+/// A kind of sound's own level: "media", "notification", "ringtone",
+/// "alarm" or "call".
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AudioRoleLevelParams {
+    role: String,
     percent: u8,
 }
 
@@ -1935,6 +1945,39 @@ fn handle_connection(
                 request.id,
                 SystemControlCommand::Audio(AudioRequest::SetStreamLevel {
                     stream_id: parameters.stream_id,
+                    level: f64::from(parameters.percent) / 100.0,
+                }),
+                events,
+            )
+        }
+        "audio.roles.get" => queue_system_control(
+            request.id,
+            SystemControlCommand::Audio(AudioRequest::RequestRoles),
+            events,
+        ),
+        "audio.role.set" => {
+            let parameters =
+                match parse_settings_params::<AudioRoleLevelParams>(request.id, request.params) {
+                    Ok(parameters) => parameters,
+                    Err(response) => return write_response(&mut stream, &response),
+                };
+            let role = AudioRole::ALL
+                .into_iter()
+                .find(|role| role.sink_suffix() == parameters.role);
+            let (Some(role), true) = (role, parameters.percent <= 100) else {
+                return write_response(
+                    &mut stream,
+                    &error_response(
+                        Some(request.id),
+                        "invalid_params",
+                        "audio role must be known and its percent between 0 and 100",
+                    ),
+                );
+            };
+            queue_system_control(
+                request.id,
+                SystemControlCommand::Audio(AudioRequest::SetRoleLevel {
+                    role,
                     level: f64::from(parameters.percent) / 100.0,
                 }),
                 events,

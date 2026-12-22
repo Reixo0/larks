@@ -54,7 +54,11 @@ enum Haptic {
   /// A drag texture (DRAG_INDICATOR_CONTINUOUS): as Android plays it on
   /// this motor, 60 ms of the stock driver's sine at f0; textures delivered
   /// while the finger moves replace each other and run into a hum.
-  dragTexture(10);
+  dragTexture(10),
+
+  /// KEYBOARD_TAP from the on-screen keyboard: [click], but allowed by
+  /// "Keyboard vibration" rather than "Touch feedback".
+  keyTap(11);
 
   const Haptic(this.code);
 

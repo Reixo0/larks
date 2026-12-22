@@ -320,6 +320,13 @@ capture buffers. A read returns `supported: false` when the active CRTC has no
 usable `GAMMA_LUT`; a set then returns `unavailable`. The setting is runtime
 state and Larks restores the inherited CRTC gamma blob during shutdown.
 
+`audio.roles.get` answers `{"roles":[{"role","level","muted","active"}]}`, the
+level of each kind of sound that has a volume of its own: `media`,
+`notification`, `ringtone`, `alarm` and `call`. `active` marks the one the main
+level sets now. The list is empty when the session manager has no sink per
+role. `audio.role.set` with `{"role":"ringtone","percent":50}` sets one, and
+answers `{"accepted":true}`.
+
 ## Flutter UI lifecycle and recovery
 
 UI-development methods are executed by the compositor event loop. They do not

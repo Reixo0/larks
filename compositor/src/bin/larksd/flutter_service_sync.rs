@@ -67,6 +67,13 @@ pub(super) fn synchronize_authentication_boundary(events: &mut RuntimeState) {
     // the previously focused application.
     wayland_frontend::reset_all_input_devices(events);
     events.session_lock_applied = locked;
+    if events.ongoing_calls.is_empty() {
+        crate::system_sound::play(if locked {
+            crate::system_sound::SystemSound::Lock
+        } else {
+            crate::system_sound::SystemSound::Unlock
+        });
+    }
     if events
         .wayland
         .as_mut()
@@ -165,10 +172,12 @@ pub(super) fn synchronize_system_control_events(
                         system_controls::AudioRequest::RequestDevices => {
                             Some(SystemControlWaitKind::AudioDevices)
                         }
+                        system_controls::AudioRequest::RequestRoles => {
+                            Some(SystemControlWaitKind::AudioRoles)
+                        }
                         system_controls::AudioRequest::SetLevel { .. }
                         | system_controls::AudioRequest::SetStreamLevel { .. }
                         | system_controls::AudioRequest::SetDevice { .. }
-                        | system_controls::AudioRequest::RequestRoles
                         | system_controls::AudioRequest::SetRoleLevel { .. } => None,
                     };
                     (controls.handle_audio_request(request), wait)
@@ -301,8 +310,17 @@ fn resolve_system_control_waits(
                 })).collect::<Vec<_>>(),
             }),
         ),
-        // Nothing waits on role levels yet.
-        system_controls::SystemControlEvent::AudioRoles(_) => return,
+        system_controls::SystemControlEvent::AudioRoles(roles) => (
+            SystemControlWaitKind::AudioRoles,
+            json!({
+                "roles": roles.iter().map(|role| json!({
+                    "role": role.role.sink_suffix(),
+                    "level": f64::from(role.level_percent.min(100)) / 100.0,
+                    "muted": role.muted,
+                    "active": role.active,
+                })).collect::<Vec<_>>(),
+            }),
+        ),
         system_controls::SystemControlEvent::BrightnessLevel { monitor_id, level } => (
             SystemControlWaitKind::Brightness(*monitor_id),
             json!({

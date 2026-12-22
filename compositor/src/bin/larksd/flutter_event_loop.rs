@@ -973,6 +973,7 @@ pub(super) fn run_flutter_event_loop(
     if let Err(error) = settings_watch::install(&event_loop.handle(), &settings_path) {
         warn!(%error, path = %settings_path.display(), "could not watch Larks settings for external edits");
     }
+    crate::system_sound::start();
     let orientation_sensor = services::start_orientation_sensor(event_loop)?;
     events.text_prediction = services::start_text_prediction(event_loop)?;
     let (volition_wake, volition_wake_source) = make_ping()?;

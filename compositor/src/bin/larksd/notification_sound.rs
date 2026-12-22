@@ -1,6 +1,7 @@
 //! The sound a notification makes. Larks plays it, as the Notification role,
 //! so it follows the notifications volume: the sender's `sound-file`, else its
-//! `sound-name` from the freedesktop theme, else the theme's message sound.
+//! `sound-name` from the freedesktop theme, else the one picked in Settings
+//! (`sound.notification`), else the theme's message sound.
 //! Nothing plays for an update that doesn't alert, a low-urgency or a call
 //! notification (the calls app rings itself), one that asks for silence
 //! (Android's, which keeps its own sound policy), or, unless it is
@@ -41,6 +42,20 @@ pub(crate) enum RingerMode {
     Silent,
 }
 
+impl RingerMode {
+    pub(crate) fn of(document: &serde_json::Map<String, serde_json::Value>) -> Self {
+        match document
+            .get("sound")
+            .and_then(|sound| sound.get("ringerMode"))
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("vibrate") => Self::Vibrate,
+            Some("silent") => Self::Silent,
+            _ => Self::Normal,
+        }
+    }
+}
+
 /// config_defaultNotificationVibePattern, in AOSP and on EvolutionX:
 /// 0, 350, 250, 350 ms, as hapticd steps.
 const DEFAULT_VIBRATION: &str = "350:1,250:0,350:1";
@@ -62,8 +77,12 @@ pub(super) fn play<'a>(
     ringer: RingerMode,
     vibrate_setting: bool,
     in_call: bool,
+    picked: Option<&str>,
 ) {
-    let alert = decide(events, quiet, ringer, vibrate_setting, in_call);
+    let mut alert = decide(events, quiet, ringer, vibrate_setting, in_call, picked);
+    if !crate::system_sound::policy().vibration {
+        alert.vibration = None;
+    }
     if alert.sound.is_none() && alert.vibration.is_none() {
         return;
     }
@@ -106,6 +125,7 @@ fn decide<'a>(
     ringer: RingerMode,
     vibrate_setting: bool,
     in_call: bool,
+    picked: Option<&str>,
 ) -> Alert {
     let alerting: Vec<&Notification> = events
         .into_iter()
@@ -118,7 +138,7 @@ fn decide<'a>(
     let sound = if ringer == RingerMode::Normal && !in_call {
         alerting
             .iter()
-            .find_map(|notification| sound_path(notification))
+            .find_map(|notification| sound_path(notification, picked))
     } else {
         None
     };
@@ -147,18 +167,30 @@ fn sounds(notification: &Notification, quiet: bool) -> bool {
         }
 }
 
-fn sound_path(notification: &Notification) -> Option<PathBuf> {
+fn sound_path(notification: &Notification, picked: Option<&str>) -> Option<PathBuf> {
     let file = notification.sound_file.trim_start_matches("file://");
     if !file.is_empty() && Path::new(file).is_file() {
         return Some(file.into());
     }
-    [notification.sound_name.as_str(), DEFAULT_SOUND]
+    if let Some(path) = themed(&notification.sound_name) {
+        return Some(path);
+    }
+    match picked {
+        Some("none") => None,
+        // A picked file that is gone falls back to Larks's own.
+        Some(file) if Path::new(file).is_file() => Some(file.into()),
+        _ => themed(DEFAULT_SOUND),
+    }
+}
+
+/// The theme's sound called `name`.
+fn themed(name: &str) -> Option<PathBuf> {
+    if name.is_empty() || name.contains('/') {
+        return None;
+    }
+    ["oga", "ogg", "wav"]
+        .map(|extension| Path::new(THEME).join(format!("{name}.{extension}")))
         .into_iter()
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-        .flat_map(|name| {
-            ["oga", "ogg", "wav"]
-                .map(|extension| Path::new(THEME).join(format!("{name}.{extension}")))
-        })
         .find(|path| path.is_file())
 }
 
@@ -191,7 +223,7 @@ mod tests {
     }
 
     fn vibration(ringer: RingerMode, setting: bool, in_call: bool) -> Option<&'static str> {
-        decide([&posted()], false, ringer, setting, in_call).vibration
+        decide([&posted()], false, ringer, setting, in_call, None).vibration
     }
 
     #[test]
@@ -207,10 +239,24 @@ mod tests {
     }
 
     #[test]
+    fn the_picked_sound_stands_in_for_larks_own() {
+        let file = std::env::temp_dir().join(format!("larks-sound-{}.ogg", std::process::id()));
+        std::fs::write(&file, b"").unwrap();
+        let picked = file.to_str().unwrap();
+        let sound = |picked| {
+            decide([&posted()], false, RingerMode::Normal, true, false, picked).sound
+        };
+        assert_eq!(sound(Some(picked)), Some(file.clone()));
+        assert_eq!(sound(Some("none")), None);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(sound(Some(picked)), sound(None));
+    }
+
+    #[test]
     fn quiet_notifications_neither_sound_nor_vibrate() {
         let mut event = posted();
         event.notification.as_mut().unwrap().alert = false;
-        let alert = decide([&event], false, RingerMode::Vibrate, true, false);
+        let alert = decide([&event], false, RingerMode::Vibrate, true, false, None);
         assert_eq!(
             alert,
             Alert {
@@ -224,11 +270,11 @@ mod tests {
             event
         };
         assert_eq!(
-            decide([&low], false, RingerMode::Normal, true, false).vibration,
+            decide([&low], false, RingerMode::Normal, true, false, None).vibration,
             None
         );
         assert_eq!(
-            decide([&posted()], true, RingerMode::Normal, true, false).vibration,
+            decide([&posted()], true, RingerMode::Normal, true, false, None).vibration,
             None
         );
     }

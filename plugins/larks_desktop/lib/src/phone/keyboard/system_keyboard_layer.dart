@@ -591,7 +591,7 @@ class _EdgePanelContent extends ConsumerWidget {
           // editor before its command is delivered.
           child: TextFieldTapRegion(
             child: ShellOskPanel(
-              onKeyDown: vibrate ? haptics.pulse : null,
+              onKeyDown: vibrate ? () => haptics.play(Haptic.keyTap) : null,
               onKey: (intent) => _sendOskIntent(bridge, intent),
               textInputStates: bridge.textInputStates,
               predictions: bridge.textPredictions,

@@ -757,6 +757,7 @@ impl SettingsManager {
         let mut manager = Self::load_path(settings_path()?)?;
         manager.application_theming =
             super::application_theming::ApplicationTheming::start(&manager.document);
+        crate::system_sound::follow(&manager.document);
         Ok(manager)
     }
 
@@ -935,18 +936,16 @@ impl SettingsManager {
     /// Android's ringer mode (`sound.ringerMode`): notifications make a
     /// sound in `normal`, only vibrate in `vibrate`, neither in `silent`.
     pub(super) fn ringer_mode(&self) -> crate::notification_sound::RingerMode {
-        use crate::notification_sound::RingerMode;
-        match self
-            .document
+        crate::notification_sound::RingerMode::of(&self.document)
+    }
+
+    /// The sound picked for notifications (`sound.notification`): a file, or
+    /// "none"; without one Larks's own.
+    pub(super) fn notification_sound(&self) -> Option<&str> {
+        self.document
             .get("sound")
-            .and_then(Value::as_object)
-            .and_then(|sound| sound.get("ringerMode"))
+            .and_then(|sound| sound.get("notification"))
             .and_then(Value::as_str)
-        {
-            Some("vibrate") => RingerMode::Vibrate,
-            Some("silent") => RingerMode::Silent,
-            _ => RingerMode::Normal,
-        }
     }
 
     /// Android's "Vibrate for notifications" (`sound.notificationVibrate`,
@@ -1248,6 +1247,7 @@ impl SettingsManager {
         if let Some(theming) = &self.application_theming {
             theming.apply(&self.document);
         }
+        crate::system_sound::follow(&self.document);
         Ok(())
     }
 

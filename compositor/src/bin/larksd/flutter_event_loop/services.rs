@@ -49,12 +49,17 @@ pub(super) fn start_notification_server(
                             },
                         );
                         let in_call = !state.ongoing_calls.is_empty();
+                        let picked = state
+                            .wayland
+                            .as_ref()
+                            .and_then(|frontend| frontend.settings.notification_sound());
                         crate::notification_sound::play(
                             queue.iter(),
                             quiet,
                             ringer,
                             vibrate,
                             in_call,
+                            picked,
                         );
                         state.pending_notification_events.extend(queue.drain(..));
                     }
