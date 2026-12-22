@@ -200,28 +200,30 @@ impl WaylandFrontend {
             })
     }
 
+    /// The newest of an app's windows: an alarm's screen opens in a window
+    /// of its own beside the app's main one.
+    pub(super) fn newest_window_of(&self, app_id: &str) -> Option<Window> {
+        self.space
+            .elements()
+            .filter(|window| {
+                ManagedWindow::new(window)
+                    .and_then(|managed| managed.identity())
+                    .is_some_and(|identity| identity.app_id() == app_id)
+            })
+            .max_by_key(|window| {
+                self.window_root_surface(window)
+                    .and_then(|root| self.surface_id(&root))
+            })
+            .cloned()
+    }
+
     /// Shows the window of `app_id` over the lock screen and lets it run, or
     /// none with `None`. Returns the window when it newly shows there.
     #[cfg(feature = "flutter")]
     pub(crate) fn set_over_lock_app(&mut self, app_id: Option<&str>) -> Option<Window> {
         let window = app_id
             .filter(|_| self.mobile_shell && self.minimized_windows.covered)
-            .and_then(|app_id| {
-                // The newest of the app's windows: an alarm's screen opens in
-                // a window of its own beside the app's main one.
-                self.space
-                    .elements()
-                    .filter(|window| {
-                        ManagedWindow::new(window)
-                            .and_then(|managed| managed.identity())
-                            .is_some_and(|identity| identity.app_id() == app_id)
-                    })
-                    .max_by_key(|window| {
-                        self.window_root_surface(window)
-                            .and_then(|root| self.surface_id(&root))
-                    })
-                    .cloned()
-            });
+            .and_then(|app_id| self.newest_window_of(app_id));
         let root = window
             .as_ref()
             .and_then(|window| self.window_root_surface(window))

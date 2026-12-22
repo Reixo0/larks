@@ -264,6 +264,35 @@ pub(super) fn activate_window(
     true
 }
 
+/// Brings `app_id`'s window forward for the client with process `asker`,
+/// which must hold the keyboard focus itself: an app the person is using may
+/// pass them on to another, and one behind may not take the screen.
+#[cfg(feature = "flutter")]
+pub(crate) fn hand_over_focus(state: &mut RuntimeState, app_id: &str, asker: i32) -> bool {
+    if !state.client_activation_permitted() {
+        return false;
+    }
+    let window = {
+        let Some(frontend) = state.wayland.as_ref() else {
+            return false;
+        };
+        let focused = frontend
+            .seat
+            .get_keyboard()
+            .and_then(|keyboard| keyboard.current_focus())
+            .and_then(|focus| focus.wl_surface().map(|surface| surface.into_owned()))
+            .and_then(|surface| surface.client())
+            .and_then(|client| client.get_credentials(&frontend.display_handle).ok())
+            .map(|credentials| credentials.pid);
+        if focused != Some(asker) {
+            tracing::debug!(app_id, asker, "refused a focus hand-over from an app not in front");
+            return false;
+        }
+        frontend.newest_window_of(app_id)
+    };
+    window.is_some_and(|window| activate_window(state, &window, SERIAL_COUNTER.next_serial()))
+}
+
 /// Gives focus to the topmost remaining managed client window.
 ///
 /// Window destruction removes the current keyboard target independently from

@@ -504,6 +504,14 @@ action now.
 Every color change is saved in the `color` section of the settings document
 and applies again at the next start.
 
+### Handing the focus over
+
+`window.activate` with `{"app_id":"..."}` brings the newest window of that app
+forward, also when it is minimized. It is taken only from the process whose
+window has the keyboard focus, and not while the session is locked; from any
+other it does nothing. It answers `{"queued":true}` before the window is looked
+up.
+
 ### Plugin action shortcut targets
 
 `settings.shortcuts.get` also returns `plugin_actions` (an array of

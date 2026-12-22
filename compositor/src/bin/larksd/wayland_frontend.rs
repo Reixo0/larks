@@ -296,7 +296,8 @@ use window_management::SHELL_FRAME_BORDER;
 #[cfg(feature = "flutter")]
 pub(super) use window_management::{
     apply_window_commands, finalize_topology_window_reconciliation, finish_desk_window_drag,
-    queue_local_flutter_window_placement, queue_transient_window_placement, queue_window_placement,
+    hand_over_focus, queue_local_flutter_window_placement, queue_transient_window_placement,
+    queue_window_placement,
     synchronize_over_lock_window,
 };
 #[cfg(feature = "flutter")]
@@ -1327,7 +1328,9 @@ smithay::delegate_dispatch2!(RuntimeState);
 
 // Cache peer identity before inserting the socket. Global visibility callbacks
 // run under the Wayland backend lock and must never re-enter it for credentials.
-fn socket_peer_credentials(stream: &std::os::unix::net::UnixStream) -> Option<libc::ucred> {
+pub(super) fn socket_peer_credentials(
+    stream: &std::os::unix::net::UnixStream,
+) -> Option<libc::ucred> {
     use std::os::fd::AsRawFd;
     let mut credentials = std::mem::MaybeUninit::<libc::ucred>::uninit();
     let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;

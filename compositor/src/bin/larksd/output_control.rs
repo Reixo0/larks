@@ -733,6 +733,8 @@ pub(super) enum ControlEvent {
     RepaintApp(String),
     /// A display color change to keep for the next start.
     SaveColor(ColorChange),
+    /// The client with process `asker` hands its focus to `app_id`'s window.
+    ActivateWindow { app_id: String, asker: i32 },
     /// Show the color tuning editor.
     OpenColorTuning,
     /// Show it again once the shell restarted for the desktop look.
@@ -746,6 +748,12 @@ struct RequestEnvelope {
     method: String,
     #[serde(default)]
     params: Value,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WindowActivateParams {
+    app_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1480,6 +1488,34 @@ fn handle_connection(
                 let _ = events.try_send(ControlEvent::ReopenColorTuning);
             }
             success_response(request.id, json!({"ready": ready}))
+        }
+        "window.activate" => {
+            let asker = crate::wayland_frontend::socket_peer_credentials(&stream)
+                .map(|credentials| credentials.pid);
+            match (
+                serde_json::from_value::<WindowActivateParams>(request.params),
+                asker,
+            ) {
+                (Ok(params), Some(asker)) => match events.try_send(ControlEvent::ActivateWindow {
+                    app_id: params.app_id,
+                    asker,
+                }) {
+                    Ok(()) => success_response(request.id, serde_json::json!({"queued": true})),
+                    Err(_) => error_response(
+                        Some(request.id),
+                        "busy",
+                        "the compositor control queue is full",
+                    ),
+                },
+                (Err(error), _) => {
+                    error_response(Some(request.id), "invalid_params", error.to_string())
+                }
+                (_, None) => error_response(
+                    Some(request.id),
+                    "unavailable",
+                    "the asking process is unknown",
+                ),
+            }
         }
         "color.tune.open" => match events.try_send(ControlEvent::OpenColorTuning) {
             Ok(()) => success_response(request.id, json!({})),

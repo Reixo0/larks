@@ -221,6 +221,9 @@ impl RuntimeState {
                 self.kms_reconfigure_requested = true;
                 self.topology_dirty = true;
             }
+            ControlEvent::ActivateWindow { app_id, asker } => {
+                crate::wayland_frontend::hand_over_focus(self, &app_id, asker);
+            }
             ControlEvent::OpenColorTuning => {
                 if !self
                     .plugin_actions
