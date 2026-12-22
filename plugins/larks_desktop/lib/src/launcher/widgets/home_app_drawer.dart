@@ -14,6 +14,8 @@ import '../../core/motion/android_motion.dart';
 import '../../core/state/reference_shell_metrics.dart';
 import '../home_grid_geometry.dart';
 import '../../phone/theme/phone_scheme.dart' show phoneSchemeOf;
+import '../launcher_layout_rules.dart';
+import '../launcher_profile.dart';
 import '../launcher_tones.dart';
 import '../widget_picker_model.dart' show foldForSearch;
 import 'home_app_tile.dart';
@@ -54,10 +56,9 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
 class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     with SheetPull {
   /// Lawnchair's all apps sheet, sampled on the emulator: rgb(36, 41, 54)
-  /// ([LauncherTones.drawerSheet]) at 69 % over home, from under the status
-  /// bar, with 28 dp corners. Its labels and divider are
+  /// ([LauncherTones.drawerSheet]) at [drawerSheetAlpha] over home, from
+  /// under the status bar, with 28 dp corners. Its labels and divider are
   /// [LauncherTones.drawerSecondary].
-  static const double _sheetAlpha = 0xb0 / 0xff;
   static const double _corner = 41;
 
   final _search = TextEditingController();
@@ -66,6 +67,9 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   final _metricsTick = ValueNotifier<int>(0);
   String _query = '';
   bool _active = false;
+
+  /// It has been all the way up since it was last put away.
+  bool _up = false;
 
   @override
   void pull(double dy) => widget.onPull(dy);
@@ -80,7 +84,6 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
       final query = _search.text.trim();
       if (query != _query) setState(() => _query = query);
     });
-    widget.progress.addStatusListener(_progressChanged);
     widget.progress.addListener(_progressValueChanged);
   }
 
@@ -88,9 +91,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   void didUpdateWidget(covariant HomeAppDrawer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.progress != widget.progress) {
-      oldWidget.progress.removeStatusListener(_progressChanged);
       oldWidget.progress.removeListener(_progressValueChanged);
-      widget.progress.addStatusListener(_progressChanged);
       widget.progress.addListener(_progressValueChanged);
       _progressValueChanged();
     }
@@ -98,7 +99,6 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
 
   @override
   void dispose() {
-    widget.progress.removeStatusListener(_progressChanged);
     widget.progress.removeListener(_progressValueChanged);
     _metricsTick.dispose();
     _search.dispose();
@@ -107,17 +107,43 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
     super.dispose();
   }
 
+  /// Goes by the place, not the animation's status: a spring says it
+  /// completed at either end.
   void _progressValueChanged() {
-    final next = widget.progress.value > 0;
-    if (next != _active) setState(() => _active = next);
+    final value = widget.progress.value;
+    final next = value > 0;
+    if (next != _active) {
+      setState(() => _active = next);
+      if (!next) {
+        _up = false;
+        _putAway();
+      }
+    }
+    if (!_up && value >= 0.99) {
+      _up = true;
+      _opened();
+    } else if (value < 0.9 && _searchFocus.hasFocus) {
+      _searchFocus.unfocus();
+    }
   }
 
-  /// Put away, it opens fresh next time: at the top, without a search.
-  void _progressChanged(AnimationStatus status) {
-    if (status != AnimationStatus.dismissed) return;
+  /// All the way up, once each time it opens.
+  void _opened() {
+    final drawer = LauncherProfile.current.drawer;
+    if (drawer.searchBar && drawer.showKeyboard) _searchFocus.requestFocus();
+  }
+
+  /// Put away, it opens fresh next time: without a search, and at the top
+  /// unless it remembers its place.
+  void _putAway() {
     _searchFocus.unfocus();
+    // A search leaves the list at its own results' place.
+    final searched = _query.isNotEmpty;
     _search.clear();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (_scroll.hasClients &&
+        (searched || !LauncherProfile.current.drawer.rememberPosition)) {
+      _scroll.jumpTo(0);
+    }
   }
 
   void _searchWeb(String query) {
@@ -130,10 +156,28 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
 
   @override
   Widget build(BuildContext context) {
-    final catalog = ref.watch(
-      homeGridControllerProvider.select(
-        (value) => value.asData?.value.catalog ?? const <HomeGridItem>[],
-      ),
+    final drawer = LauncherProfile.current.drawer;
+    final catalog = [
+      for (final item in ref.watch(
+        homeGridControllerProvider.select(
+          (value) => value.asData?.value.catalog ?? const <HomeGridItem>[],
+        ),
+      ))
+        if (!drawer.hiddenApps.contains(item.app?.id)) item,
+    ];
+    // Lawnchair's side factor counts in steps of 100 px.
+    final side = 50 * drawer.sideFactor;
+    // The drawer's icons have a size of their own; narrow columns hold them
+    // smaller rather than overlapping.
+    final icon = math.min(
+      87.5 * drawer.iconSizeFactor,
+      (MediaQuery.sizeOf(context).width - 2 * side - 10) / drawer.columns - 6,
+    );
+    final rows = DrawerRows(
+      heightFactor: drawer.rowHeightFactor,
+      icon: icon,
+      labelFactor: drawer.showLabels ? drawer.labelSizeFactor : 0,
+      twoLines: drawer.showLabels && drawer.twoLines,
     );
     final named = [
       for (final app in catalog)
@@ -156,9 +200,9 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
       shown = [for (final item in scored) item.entry];
     }
     final apps = [for (final entry in shown) entry.app];
-    // Lawnchair's prediction row: the four apps used last.
+    // Lawnchair's prediction row: the apps used last.
     final recents = ref.watch(applicationRecentsProvider);
-    final suggested = foldedQuery.isNotEmpty
+    final suggested = foldedQuery.isNotEmpty || !drawer.suggestions
         ? const <HomeGridItem>[]
         : [
             for (final id in recents)
@@ -169,7 +213,7 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                         desktopApplicationRecentId(app.app!.id) == id,
                   )
                   .firstOrNull,
-          ].take(4).toList(growable: false);
+          ].take(drawer.columns).toList(growable: false);
     final statusInset = ReferenceShellMetrics.appStatusInset(
       MediaQuery.sizeOf(context),
     );
@@ -179,15 +223,17 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
       // Measured in Lawnchair 16 on the emulator (1 emulator px is half a
       // logical px here): the sheet from under the status bar; its handle
       // 32 x 4 dp, 16 dp down; the search pill 52 dp tall, 24.6 dp in from
-      // each side, 40 dp down; the list from 50 dp down; four columns of
-      // 120 dp rows, 5 logical px in from the sides.
+      // each side, 40 dp down; the list from 50 dp down; rows of 120 dp,
+      // 5 logical px in from the sides.
       padding: EdgeInsets.only(top: statusInset),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(_corner),
         ),
         child: ColoredBox(
-          color: tones.drawerSheet.withValues(alpha: _sheetAlpha),
+          color: tones.drawerSheet.withValues(
+            alpha: drawerSheetAlpha(drawer.opacity),
+          ),
           child: Column(
             children: [
               GestureDetector(
@@ -208,8 +254,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
-                      const SizedBox(height: 29),
-                      _SearchField(
+                      if (drawer.searchBar) const SizedBox(height: 29),
+                      if (drawer.searchBar)
+                        _SearchField(
+                        background: drawer.searchBackground,
                         controller: _search,
                         focus: _searchFocus,
                         hasQuery: _query.isNotEmpty,
@@ -223,8 +271,8 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                     center: box.localToGlobal(
                                       box.size.center(Offset.zero),
                                     ),
-                                    width: HomeTileMetrics.icon,
-                                    height: HomeTileMetrics.icon,
+                                    width: icon,
+                                    height: icon,
                                   )
                                 : Rect.zero;
                             widget.onLaunch(apps.first, rect);
@@ -287,19 +335,30 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                           ),
                                     ),
                                     slivers: [
+                                      SliverToBoxAdapter(
+                                        // DeviceProfile adds the icon's size
+                                        // times what is over 1.
+                                        child: SizedBox(
+                                          height:
+                                              HomeTileMetrics.iconBox *
+                                              (drawer.topFactor - 1),
+                                        ),
+                                      ),
                                       if (suggested.isNotEmpty) ...[
                                         SliverPadding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            10,
+                                          padding: EdgeInsets.fromLTRB(
+                                            side + 5,
                                             6,
-                                            10,
+                                            side + 5,
                                             0,
                                           ),
                                           sliver: SliverGrid(
                                             gridDelegate:
-                                                const SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount: 4,
-                                                  mainAxisExtent: 161,
+                                                SliverGridDelegateWithFixedCrossAxisCount(
+                                                  crossAxisCount:
+                                                      drawer.columns,
+                                                  mainAxisExtent:
+                                                      rows.suggestedHeight,
                                                 ),
                                             delegate:
                                                 SliverChildBuilderDelegate(
@@ -309,7 +368,9 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                                           'suggested ${suggested[index].id}',
                                                         ),
                                                         app: suggested[index],
-                                                        iconTop: 16.25,
+                                                        icon: icon,
+                                                        iconTop: rows
+                                                            .suggestedIconTop,
                                                         onLaunch:
                                                             widget.onLaunch,
                                                         onHold: widget.onHold,
@@ -336,16 +397,17 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                       if (apps.isNotEmpty)
                                         SliverPadding(
                                           padding: EdgeInsets.fromLTRB(
-                                            5,
+                                            side,
                                             0,
-                                            5,
+                                            side,
                                             _query.isNotEmpty ? 16 : 72,
                                           ),
                                           sliver: SliverGrid(
                                             gridDelegate:
-                                                const SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount: 4,
-                                                  mainAxisExtent: 175.5,
+                                                SliverGridDelegateWithFixedCrossAxisCount(
+                                                  crossAxisCount:
+                                                      drawer.columns,
+                                                  mainAxisExtent: rows.height,
                                                 ),
                                             delegate:
                                                 SliverChildBuilderDelegate(
@@ -355,7 +417,8 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                                           apps[index].id,
                                                         ),
                                                         app: apps[index],
-                                                        iconTop: 24.25,
+                                                        icon: icon,
+                                                        iconTop: rows.iconTop,
                                                         onLaunch:
                                                             widget.onLaunch,
                                                         onHold: widget.onHold,
@@ -392,7 +455,8 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                     // Launcher3's RecyclerViewFastScroller: thumb (6 dp idle ->
                     // 8 dp dragged), full-height track while dragging, and
                     // tear-drop letter bubble.
-                    _FastScroller(
+                    if (drawer.scrollbar)
+                      _FastScroller(
                       controller: _scroll,
                       metricsTick: _metricsTick,
                       color: tones.accent,
@@ -485,6 +549,7 @@ int? _fuzzyScore(String target, String query) {
 
 class _SearchField extends StatelessWidget {
   const _SearchField({
+    required this.background,
     required this.controller,
     required this.focus,
     required this.hasQuery,
@@ -492,6 +557,8 @@ class _SearchField extends StatelessWidget {
     required this.onSubmitted,
   });
 
+  /// Whether the pill shows behind it.
+  final bool background;
   final TextEditingController controller;
   final FocusNode focus;
   final bool hasQuery;
@@ -518,7 +585,7 @@ class _SearchField extends StatelessWidget {
         maxLines: null,
         decoration: InputDecoration(
           isDense: true,
-          filled: true,
+          filled: background,
           fillColor: tones.searchPill,
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 23.5, right: 18),
@@ -597,6 +664,7 @@ class _DrawerTile extends StatelessWidget {
   const _DrawerTile({
     super.key,
     required this.app,
+    required this.icon,
     required this.iconTop,
     required this.onLaunch,
     required this.onHold,
@@ -604,15 +672,13 @@ class _DrawerTile extends StatelessWidget {
 
   final HomeGridItem app;
 
+  /// The icon's side.
+  final double icon;
+
   /// From the cell's top to its icon's.
   final double iconTop;
   final void Function(HomeGridItem app, Rect iconRect) onLaunch;
   final void Function(HomeGridItem app, Rect iconRect, Offset pointer) onHold;
-
-  static double get _icon => HomeTileMetrics.icon;
-
-  /// Lawnchair's icon to label in the drawer: 19 logical px.
-  static const double _labelGap = 19;
 
   Rect? _iconRect(BuildContext context) {
     final box = context.findRenderObject();
@@ -622,15 +688,18 @@ class _DrawerTile extends StatelessWidget {
       Offset.zero & box.size,
     );
     return Rect.fromLTWH(
-      tile.center.dx - _icon / 2,
+      tile.center.dx - icon / 2,
       tile.top + iconTop,
-      _icon,
-      _icon,
+      icon,
+      icon,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final drawer = LauncherProfile.current.drawer;
+    final name = HomeAppTile.nameOf(context, app);
+    final broken = drawer.twoLines ? twoLineLabel(name) : null;
     return Semantics(
       button: true,
       label: HomeAppTile.nameOf(context, app),
@@ -649,27 +718,29 @@ class _DrawerTile extends StatelessWidget {
           children: [
             SizedBox(height: iconTop),
             SizedBox.square(
-              dimension: _icon,
+              dimension: icon,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
                     child: RepaintBoundary(child: HomeItemIcon(item: app)),
                   ),
-                  HomeNotificationDot(item: app, stack: _icon),
+                  HomeNotificationDot(item: app, stack: icon, icon: icon),
                 ],
               ),
             ),
-            const SizedBox(height: _labelGap),
-            Padding(
+            if (drawer.showLabels) const SizedBox(height: DrawerRows.labelGap),
+            if (drawer.showLabels)
+              Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                HomeAppTile.nameOf(context, app),
-                maxLines: 1,
+                broken ?? name,
+                maxLines: broken == null ? 1 : 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: HomeAppTile.labelStyle.copyWith(
                   color: LauncherTones.of(context).drawerSecondary,
+                  fontSize: 19 * drawer.labelSizeFactor,
                   shadows: const [],
                 ),
               ),

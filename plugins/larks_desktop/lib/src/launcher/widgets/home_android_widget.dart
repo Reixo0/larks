@@ -21,7 +21,9 @@ class HomeAndroidWidget extends ConsumerStatefulWidget {
   static const double paddingDp = 6;
 
   static double paddingFor(Size screen) => PhoneHomeMetrics.applies(screen)
-      ? paddingDp * PhoneHomeMetrics(screen).dp
+      ? paddingDp *
+            PhoneHomeMetrics(screen).dp *
+            LauncherProfile.current.layout.widgetPaddingFactor
       : 0;
 
   @override

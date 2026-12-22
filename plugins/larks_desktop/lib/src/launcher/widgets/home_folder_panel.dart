@@ -12,6 +12,7 @@ import 'package:larks_flutter_sdk/tokens.dart';
 import '../../core/motion/android_motion.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
+import '../launcher_layout_rules.dart';
 import '../launcher_profile.dart';
 import '../launcher_tones.dart';
 import 'home_app_tile.dart';
@@ -34,9 +35,9 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     with SingleTickerProviderStateMixin
     implements HomeFolderLayout {
   /// Lawnchair 16's open folder (FolderPagedView + FolderSpringAnimatorSet):
-  /// up to 4 columns x 4 rows per horizontal page with page dots when > 16
-  /// items; 28 dp (41 px) corners; name centred in an 82 px footer under them;
-  /// scrim black @ 0.32 dark / 0.20 light; spring 380 / 0.98.
+  /// pages of [folderGrid] with dots under them when there are several;
+  /// 28 dp (41 px) corners; name centred in an 82 px footer under them; scrim
+  /// black @ 0.32 dark / 0.20 light; spring 380 / 0.98.
   static const double _margin = 16;
   static const double _padX = 11.5;
   static const double _padTop = 35;
@@ -45,9 +46,6 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
   static const double _dotsHeight = 22;
   static const double _footer = 82;
   static const double _radius = 41;
-  static const int _maxColumns = 4;
-  static const int _maxRows = 4;
-  static const int _maxPerPage = _maxColumns * _maxRows;
 
   /// Lawnchair 16 `FolderSpringAnimatorSet`: stiffness 380, damping 0.98.
   static SpringDescription _springDescription() {
@@ -292,22 +290,15 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
   // Building -----------------------------------------------------------------
 
   void _layOut(Size size, int count, Rect origin) {
-    // Launcher3 FolderGridOrganizer (max 4x4 = 16 per page): keep 3 columns
-    // for <= 9 items, expand to 4x3 (10-12) and 4x4 (13+) with horizontal
-    // paging beyond 16.
-    if (count <= 9) {
-      _columns = 3;
-      _rows = math.max(1, (count / 3).ceil());
-      _pageCount = 1;
-    } else if (count <= 12) {
-      _columns = _maxColumns;
-      _rows = 3;
-      _pageCount = 1;
-    } else {
-      _columns = _maxColumns;
-      _rows = _maxRows;
-      _pageCount = (count / _maxPerPage).ceil();
-    }
+    // Launcher3's FolderGridOrganizer.
+    final grid = folderGrid(
+      count,
+      maxColumns: LauncherProfile.current.folder.columns,
+      maxRows: LauncherProfile.current.folder.rows,
+    );
+    _columns = grid.columns;
+    _rows = grid.rows;
+    _pageCount = grid.pages;
     if (_currentPage >= _pageCount) {
       _currentPage = math.max(0, _pageCount - 1);
     }
@@ -320,7 +311,7 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     final width = _padX * 2 + _columns * _tile.width;
     final dots = _pageCount > 1 ? _dotsHeight : 0.0;
     final height = _padTop + _rows * _tile.height + dots + _footer;
-    final metrics = PhoneHomeMetrics(size);
+    final metrics = PhoneHomeMetrics(size, profile: LauncherProfile.current);
     final bounds = Rect.fromLTRB(
       _margin,
       metrics.workspaceTop,
@@ -543,8 +534,10 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
               rect: reveal.outerRect,
               child: ColoredBox(
                 color: Color.lerp(
-                  tones.folderPreview,
-                  tones.folderBackground,
+                  folderPreviewColor(tones),
+                  tones.folderBackground.withValues(
+                    alpha: LauncherProfile.current.folder.opacity,
+                  ),
                   t,
                 )!,
               ),

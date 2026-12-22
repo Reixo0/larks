@@ -107,52 +107,59 @@ class HomeAppTile extends StatelessWidget {
           ),
         ),
         SizedBox(height: HomeTileMetrics.labelGap),
-        if (LauncherProfile.current.showLabels)
-          Builder(
-            builder: (context) {
-              final fadeListenable = HomeLabelFade.of(context);
-              if (fadeListenable == null) {
+        Builder(
+          builder: (context) {
+            // Only an open folder fades its labels in.
+            final fadeListenable = HomeLabelFade.of(context);
+            final profile = LauncherProfile.current;
+            final folder = fadeListenable != null;
+            if (!(folder ? profile.folder.showLabels : profile.showLabels)) {
+              return const SizedBox.shrink();
+            }
+            if (fadeListenable == null) {
+              return Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: labelStyle,
+              );
+            }
+            return ValueListenableBuilder<double>(
+              valueListenable: fadeListenable,
+              builder: (context, fade, _) {
+                final alpha = fade.clamp(0.0, 1.0);
+                final base = labelStyle.copyWith(
+                  fontSize: 19 * profile.folder.labelSizeFactor,
+                );
+                final style = alpha >= 1
+                    ? base
+                    : base.copyWith(
+                        color: base.color?.withValues(
+                          alpha: (base.color?.a ?? 1.0) * alpha,
+                        ),
+                        shadows: [
+                          for (final s in labelShadows)
+                            Shadow(
+                              color: s.color.withValues(
+                                alpha: s.color.a * alpha,
+                              ),
+                              blurRadius: s.blurRadius,
+                              offset: s.offset,
+                            ),
+                        ],
+                      );
                 return Text(
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: labelStyle,
+                  style: style,
                 );
-              }
-              return ValueListenableBuilder<double>(
-                valueListenable: fadeListenable,
-                builder: (context, fade, _) {
-                  final alpha = fade.clamp(0.0, 1.0);
-                  final base = labelStyle;
-                  final style = alpha >= 1
-                      ? base
-                      : base.copyWith(
-                          color: base.color?.withValues(
-                            alpha: (base.color?.a ?? 1.0) * alpha,
-                          ),
-                          shadows: [
-                            for (final s in labelShadows)
-                              Shadow(
-                                color: s.color.withValues(
-                                  alpha: s.color.a * alpha,
-                                ),
-                                blurRadius: s.blurRadius,
-                                offset: s.offset,
-                              ),
-                          ],
-                        );
-                  return Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: style,
-                  );
-                },
-              );
-            },
-          ),
+              },
+            );
+          },
+        ),
       ],
     );
   }

@@ -4,6 +4,8 @@ import 'input_deck_settings.dart';
 export 'input_deck_settings.dart';
 import 'status_bar_settings.dart';
 export 'status_bar_settings.dart';
+import 'launcher_settings.dart';
+export 'launcher_settings.dart';
 import 'quick_settings_settings.dart';
 export 'quick_settings_settings.dart';
 
@@ -598,6 +600,9 @@ class ShellHomeSettings {
     this.wrapIcons = false,
     this.iconSizeFactor = 1,
     this.labelSizeFactor = 1,
+    this.drawer = const ShellDrawerSettings(),
+    this.folder = const ShellFolderSettings(),
+    this.layout = const ShellHomeLayoutSettings(),
   });
 
   /// EvolutionX's "Allow window-level blurs" (Settings.Global
@@ -658,6 +663,12 @@ class ShellHomeSettings {
   /// Lawnchair's `home_icon_label_size_factor`, 0.5 to 1.5.
   final double labelSizeFactor;
 
+  /// Lawnchair's App drawer and Folders pages, and the rest of its Home
+  /// screen and Dock ones.
+  final ShellDrawerSettings drawer;
+  final ShellFolderSettings folder;
+  final ShellHomeLayoutSettings layout;
+
   ShellHomeSettings copyWith({
     bool? windowBlurs,
     double? blurStrength,
@@ -677,6 +688,9 @@ class ShellHomeSettings {
     bool? wrapIcons,
     double? iconSizeFactor,
     double? labelSizeFactor,
+    ShellDrawerSettings? drawer,
+    ShellFolderSettings? folder,
+    ShellHomeLayoutSettings? layout,
   }) => ShellHomeSettings(
     windowBlurs: windowBlurs ?? this.windowBlurs,
     blurStrength: blurStrength ?? this.blurStrength,
@@ -696,6 +710,9 @@ class ShellHomeSettings {
     wrapIcons: wrapIcons ?? this.wrapIcons,
     iconSizeFactor: iconSizeFactor ?? this.iconSizeFactor,
     labelSizeFactor: labelSizeFactor ?? this.labelSizeFactor,
+    drawer: drawer ?? this.drawer,
+    folder: folder ?? this.folder,
+    layout: layout ?? this.layout,
   );
 
   Map<String, Object> toJson() => <String, Object>{
@@ -717,6 +734,9 @@ class ShellHomeSettings {
     'wrapIcons': wrapIcons,
     'iconSizeFactor': iconSizeFactor,
     'labelSizeFactor': labelSizeFactor,
+    'drawer': drawer.toJson(),
+    'folder': folder.toJson(),
+    'layout': layout.toJson(),
   };
 
   @override
@@ -739,10 +759,13 @@ class ShellHomeSettings {
       other.optionSystemSettings == optionSystemSettings &&
       other.wrapIcons == wrapIcons &&
       other.iconSizeFactor == iconSizeFactor &&
-      other.labelSizeFactor == labelSizeFactor;
+      other.labelSizeFactor == labelSizeFactor &&
+      other.drawer == drawer &&
+      other.folder == folder &&
+      other.layout == layout;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     windowBlurs,
     blurStrength,
     columns,
@@ -761,7 +784,10 @@ class ShellHomeSettings {
     wrapIcons,
     iconSizeFactor,
     labelSizeFactor,
-  );
+    drawer,
+    folder,
+    layout,
+  ]);
 }
 
 @immutable
@@ -3080,6 +3106,9 @@ class ShellSettings {
           0.5,
           1.5,
         ),
+        drawer: ShellDrawerSettings.fromJson(homeJson['drawer']),
+        folder: ShellFolderSettings.fromJson(homeJson['folder']),
+        layout: ShellHomeLayoutSettings.fromJson(homeJson['layout']),
       ),
       lockScreen: ShellLockScreenSettings(
         useSystemWallpaper: lockJson['useSystemWallpaper'] is bool

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../local_apps/local_flutter_application.dart';
 import '../../platform/larks_bridge_provider.dart';
+import '../../settings/settings_controller.dart';
 import '../../state/system_status.dart';
 import '../launcher_providers.dart';
 import '../models/desktop_app.dart';
@@ -207,6 +208,7 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
         localApps,
         fresh ? HomeGridLayout.freshLayout() : savedLayout,
         exclude: {..._idsOf(dock), ...hidden},
+        showClock: ref.read(shellSettingsProvider).home.layout.glance,
       );
       HomeGridState loaded() => HomeGridState(
         slots: slots,
@@ -313,7 +315,14 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
         localApps,
         current.dock.map((app) => app.id),
       );
-      final hidden = _installed(current.hidden, catalog);
+      // Lawnchair's "Add new apps to Home screen", which a locked home does
+      // not do either: a new app is in the drawer only.
+      final home = ref.read(shellSettingsProvider).home;
+      final hidden = {
+        ..._installed(current.hidden, catalog),
+        if (!home.layout.addNewApps || home.locked)
+          ...addedIds.where((id) => !_idsOf(dock).contains(id)),
+      };
       final slots = HomeGridLayout.refreshSlotsForApps(
         current.slots,
         apps,
@@ -469,6 +478,7 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
             ref.read(localFlutterApplicationRegistryProvider).applications,
             saved,
             exclude: {..._idsOf(current.dock), ...current.hidden},
+            showClock: ref.read(shellSettingsProvider).home.layout.glance,
           );
     state = AsyncData(current.copyWith(slots: slots));
     _save(slots, current.dock, current.hidden);
@@ -804,6 +814,18 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
       rowSpan: 1,
     );
     final slots = HomeGridLayout.placeItemInFirstFreeSlot(current.slots, clock);
+    state = AsyncData(current.copyWith(slots: slots));
+    _save(slots, current.dock, current.hidden);
+  }
+
+  /// Shows At a Glance across the first row or takes it off home, as the
+  /// setting says.
+  void showClock(bool shown, {required int pageSize}) {
+    final current = state.asData?.value;
+    if (current == null || shown == hasClock) return;
+    final slots = shown
+        ? HomeGridLayout.withClockOnTop(current.slots, pageSize)
+        : HomeGridLayout.withoutClock(current.slots);
     state = AsyncData(current.copyWith(slots: slots));
     _save(slots, current.dock, current.hidden);
   }

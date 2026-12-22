@@ -62,6 +62,7 @@ class _HomePagerState extends State<HomePager> {
   final _pages = <int, Widget>{};
   List<HomeGridItem?>? _pagesSlots;
   HomeGridGeometry? _pagesGeometry;
+  LauncherProfile? _pagesProfile;
 
   @override
   void didChangeDependencies() {
@@ -88,10 +89,14 @@ class _HomePagerState extends State<HomePager> {
   }
 
   Widget _page(int page, List<HomeGridItem?> slots, HomeGridGeometry geometry) {
-    if (!identical(slots, _pagesSlots) || geometry != _pagesGeometry) {
+    final profile = LauncherProfile.current;
+    if (!identical(slots, _pagesSlots) ||
+        geometry != _pagesGeometry ||
+        profile != _pagesProfile) {
       _pages.clear();
       _pagesSlots = slots;
       _pagesGeometry = geometry;
+      _pagesProfile = profile;
     }
     return _pages[page] ??= _KeptAlivePage(
       child: HomeGridPage(slots: slots, page: page, geometry: geometry),

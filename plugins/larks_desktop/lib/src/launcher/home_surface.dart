@@ -41,6 +41,7 @@ import 'home_popup.dart';
 import 'home_popup_layout.dart';
 import 'home_resize_controller.dart';
 import 'launcher_profile.dart';
+import 'launcher_tones.dart';
 import 'widget_picker_model.dart';
 import 'widgets/home_android_widget.dart';
 import 'widgets/home_app_drawer.dart';
@@ -142,6 +143,18 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   );
 
   late final _drawerOrPages = Listenable.merge([_drawer, widget.turning]);
+  late final _homeMotion = Listenable.merge([_drawerOrPages, _picker]);
+  bool _moving = false;
+
+  /// Before the frame that takes home's picture for the drawer, so that the
+  /// icon an app was flying to is in it.
+  void _homeMoved() {
+    final moving =
+        _drawer.value > 0 || _picker.value > 0 || widget.turning.value;
+    if (moving == _moving) return;
+    _moving = moving;
+    if (moving) _locator.homeStartsMoving();
+  }
 
   void _pagesMoved() {
     final page = _pages.hasClients && _pages.position.haveDimensions
@@ -223,6 +236,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       ..onGone = _widgetGone;
     FocusManager.instance.addListener(_focusChanged);
     _pages.addListener(_pagesMoved);
+    _homeMotion.addListener(_homeMoved);
     _drawer.addStatusListener((_) => _syncBack());
     _picker.addStatusListener((_) => _syncBack());
     folders.open.addListener(_syncBack);
@@ -282,6 +296,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     resize.dispose();
     folders.dispose();
     _pages.dispose();
+    _homeMotion.removeListener(_homeMoved);
     _drawer.dispose();
     _picker.dispose();
     _offered.dispose();
@@ -744,7 +759,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         option(
           Icons.schedule_rounded,
           l10n.homeOptionGlance,
-          gridController.restoreClock,
+          home.layout.glance
+              ? gridController.restoreClock
+              : () => ref
+                    .read(shellSettingsProvider.notifier)
+                    .setHome(
+                      home.copyWith(layout: home.layout.withGlance(true)),
+                    ),
         ),
       option(Icons.apps_rounded, l10n.homeOptionApps, () => _settleDrawer(1)),
       option(
@@ -1214,7 +1235,14 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     final clock = grid.slots.indexWhere(
       (item) => item?.id == HomeGridItem.clockId,
     );
-    if (clock >= 0 &&
+    final glance = LauncherProfile.current.layout.glance;
+    if (geometry.lawnchair ? glance != clock >= 0 : !glance && clock >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          gridController.showClock(glance, pageSize: geometry.pageSize);
+        }
+      });
+    } else if (clock >= 0 &&
         geometry.lawnchair &&
         grid.slots[clock]!.colSpan != geometry.columns) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1419,6 +1447,19 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       final workspaceAndDock = Stack(
         fit: StackFit.expand,
         children: [
+          if (phone != null && phone.profile.layout.dockBackground)
+            // Lawnchair's Hotseat.setUpBackground: the whole band down to
+            // the screen's edge.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: phone.dockTop,
+              bottom: 0,
+              child: _DockPlate(
+                opacity: phone.profile.layout.dockOpacity,
+                radius: phone.profile.layout.dockRadius * phone.dp,
+              ),
+            ),
           _springLoaded(
             phone,
             Padding(
@@ -1799,6 +1840,24 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
       child: surface,
     );
   }
+}
+
+/// The plate behind the dock.
+class _DockPlate extends StatelessWidget {
+  const _DockPlate({required this.opacity, required this.radius});
+
+  final double opacity;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: LauncherTones.of(context).drawerSheet.withValues(alpha: opacity),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    ),
+  );
 }
 
 /// A double tap on home's empty background locks the device and blanks the

@@ -564,4 +564,41 @@ void main() {
       expect(tall[0]!.widget, same(clock));
     });
   });
+
+  group('At a Glance', () {
+    test('off leaves its row free, and on moves what is there aside', () {
+      final clock = HomeGridItem.clock(colSpan: 4, rowSpan: 1);
+      final slots = HomeGridLayout.placeItemAt(
+        [null, null, null, null, _item('a')],
+        0,
+        clock,
+      );
+      final off = HomeGridLayout.withoutClock(slots);
+      expect(off.take(4), everyElement(isNull));
+      expect(off[4]?.id, 'app:a');
+
+      off[1] = _item('b');
+      final on = HomeGridLayout.withClockOnTop(off, pageSize);
+      expect(on[0]?.id, HomeGridItem.clockId);
+      expect(on[0]?.colSpan, 4);
+      expect(on[4]?.id, 'app:a');
+      expect(on.where((item) => item?.id == 'app:b'), hasLength(1));
+      expect(on.indexWhere((item) => item?.id == 'app:b'), greaterThan(4));
+    });
+
+    test('a full page sends the first row to the next one', () {
+      final full = [for (var i = 0; i < pageSize; i++) _item('$i')];
+      final on = HomeGridLayout.withClockOnTop(full, pageSize);
+      expect(on[0]?.id, HomeGridItem.clockId);
+      expect(HomeGridLayout.appsIn(on), hasLength(pageSize));
+      expect(on.indexWhere((item) => item?.id == 'app:0'), pageSize);
+    });
+
+    test('a saved clock stays away while it is off', () {
+      final slots = HomeGridLayout.initialSlotsForApps(const [], const [], [
+        const HomeLayoutSlot(id: HomeGridItem.clockId, colSpan: 4, rowSpan: 1),
+      ], showClock: false);
+      expect(slots.whereType<HomeGridItem>(), isEmpty);
+    });
+  });
 }

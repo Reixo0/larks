@@ -8,6 +8,7 @@ import '../../core/motion/android_motion.dart';
 import '../home_drag_controller.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
+import '../launcher_profile.dart';
 import 'home_app_tile.dart';
 import 'home_grid_page.dart';
 import 'home_item_icon.dart';
@@ -33,7 +34,6 @@ class HomeDock extends ConsumerWidget {
       ),
     );
     final interactions = HomeInteractionScope.of(context);
-    // No plate behind the dock: its apps sit on the wallpaper.
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = HomeDockGeometry(
@@ -148,6 +148,20 @@ class _DockIcon extends StatelessWidget {
         .hold(app, position, tile, details.globalPosition, inDock: true);
   }
 
+  /// The name under the icon, as wide as a tile's on home.
+  Widget _label(BuildContext context, Size icon) => Positioned(
+    top: icon.height + HomeTileMetrics.labelGap,
+    left: -HomeTileMetrics.icon * 0.2,
+    right: -HomeTileMetrics.icon * 0.2,
+    child: Text(
+      HomeAppTile.nameOf(context, app),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: HomeAppTile.labelStyle,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -188,6 +202,8 @@ class _DockIcon extends StatelessWidget {
                         item: app,
                         stack: constraints.biggest.shortestSide,
                       ),
+                      if (LauncherProfile.current.layout.dockLabels)
+                        _label(context, constraints.biggest),
                     ],
                   ),
                 ),

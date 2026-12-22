@@ -56,13 +56,28 @@ class HomeIconLocator {
     _publish();
   }
 
+  /// Home starts to move away under the icons: to the drawer, the widget
+  /// picker or another page. Launcher3 ends an app still flying home then
+  /// (FloatingIconView.fastFinish), and its icon shows at once.
+  Listenable get homeMoves => _homeMoves;
+  final _homeMoves = _Signal();
+
+  void homeStartsMoving() => _homeMoves.send();
+
   void _publish() {
     if (!setEquals(_hidden.value, _holds.keys.toSet())) {
       _hidden.value = Set.unmodifiable(_holds.keys);
     }
   }
 
-  void dispose() => _hidden.dispose();
+  void dispose() {
+    _hidden.dispose();
+    _homeMoves.dispose();
+  }
+}
+
+class _Signal extends ChangeNotifier {
+  void send() => notifyListeners();
 }
 
 final homeIconLocatorProvider = Provider<HomeIconLocator>((ref) {

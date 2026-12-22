@@ -3,8 +3,14 @@ import 'package:flutter/widgets.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 
 import '../home_grid_geometry.dart';
+import '../launcher_profile.dart';
 import '../launcher_tones.dart';
 import 'launcher_icon.dart';
+
+/// The closed folder's circle, as solid as Folders says.
+Color folderPreviewColor(LauncherTones tones) => tones.folderPreview.withValues(
+  alpha: LauncherProfile.current.folder.previewOpacity,
+);
 
 /// The icon of an app or folder on home, filling its parent's square.
 class HomeItemIcon extends StatelessWidget {
@@ -58,7 +64,7 @@ class HomeFolderIcon extends StatelessWidget {
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: LauncherTones.of(context).folderPreview,
+                  color: folderPreviewColor(LauncherTones.of(context)),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -95,7 +101,7 @@ class HomeFolderPlate extends StatelessWidget {
       builder: (context, constraints) => DecoratedBox(
         // Launcher3's PreviewBackground: the closed folder's colour.
         decoration: BoxDecoration(
-          color: LauncherTones.of(context).folderPreview,
+          color: folderPreviewColor(LauncherTones.of(context)),
           borderRadius: BorderRadius.circular(
             constraints.biggest.shortestSide *
                 HomeTileMetrics.iconRadiusFraction,

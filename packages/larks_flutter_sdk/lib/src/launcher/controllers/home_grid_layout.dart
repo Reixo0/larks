@@ -72,6 +72,7 @@ class HomeGridLayout {
     Iterable<LocalFlutterApplication> localApps,
     List<HomeLayoutSlot?>? savedLayout, {
     Set<String> exclude = const {},
+    bool showClock = true,
   }) {
     final appsById = _appItemsById(apps, localApps);
     final clock = HomeGridItem.clock();
@@ -86,6 +87,7 @@ class HomeGridLayout {
       }
       final HomeGridItem? item;
       if (slot.id == HomeGridItem.clockId) {
+        if (!showClock) continue;
         item = clock.resize(
           colSpan: slot.colSpan ?? clock.colSpan,
           rowSpan: slot.rowSpan ?? clock.rowSpan,
@@ -121,7 +123,7 @@ class HomeGridLayout {
         ..addAll(item.apps.map((app) => app.id));
     }
 
-    if (!used.contains(clock.id)) {
+    if (showClock && !used.contains(clock.id)) {
       slots = placeItemInFirstFreeSlot(slots, clock);
     }
     for (final item in appsById.values) {
@@ -393,6 +395,36 @@ class HomeGridLayout {
       return next;
     }
   }
+
+  /// [slots] with At a Glance across the first row of the first page; what
+  /// was in that row moves to the first free cells it fits.
+  static List<HomeGridItem?> withClockOnTop(
+    List<HomeGridItem?> slots,
+    int pageSize,
+  ) {
+    var next = withoutClock(slots);
+    final moved = <HomeGridItem>[];
+    for (var i = 0; i < math.min(columns, next.length); i++) {
+      final item = next[i];
+      if (item == null) continue;
+      moved.add(item);
+      next[i] = null;
+    }
+    next = placeItemAt(
+      next,
+      0,
+      HomeGridItem.clock(colSpan: columns, rowSpan: 1),
+    );
+    for (final item in moved) {
+      next = placeItemOnPage(next, item, 0, pageSize).slots;
+    }
+    return next;
+  }
+
+  /// [slots] without At a Glance, its row left free.
+  static List<HomeGridItem?> withoutClock(List<HomeGridItem?> slots) => [
+    for (final item in slots) item?.id == HomeGridItem.clockId ? null : item,
+  ];
 
   /// [item] on the first cells it fits on [page] or a later one, which may be
   /// a new page. It shrinks to the grid, or it would never fit.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/settings.dart';
@@ -18,7 +20,6 @@ class LauncherProfile {
     this.iconSizeFactor = 1,
     this.labelSizeFactor = 1,
     this.showLabels = true,
-    this.showDockLabels = false,
     this.showDock = true,
     this.glanceShowsTime = true,
     this.glanceBattery = true,
@@ -26,6 +27,9 @@ class LauncherProfile {
     this.glanceNowPlaying = true,
     this.locked = false,
     this.wrapIcons = false,
+    this.drawer = const ShellDrawerSettings(),
+    this.folder = const ShellFolderSettings(),
+    this.layout = const ShellHomeLayoutSettings(),
   });
 
   /// The profile [settings] describe.
@@ -43,6 +47,9 @@ class LauncherProfile {
     wrapIcons: settings.wrapIcons,
     iconSizeFactor: settings.iconSizeFactor,
     labelSizeFactor: settings.labelSizeFactor,
+    drawer: settings.drawer,
+    folder: settings.folder,
+    layout: settings.layout,
   );
 
   /// Lawnchair `pref_workspaceColumns`.
@@ -63,9 +70,6 @@ class LauncherProfile {
   /// Lawnchair `show_icon_labels_on_home_screen`.
   final bool showLabels;
 
-  /// Lawnchair `enable_label_in_dock`.
-  final bool showDockLabels;
-
   /// Lawnchair `pref_show_hotseat`.
   final bool showDock;
 
@@ -84,6 +88,11 @@ class LauncherProfile {
   /// Lawnchair `prefs_wrapAdaptive` ("Auto-adapt icons").
   final bool wrapIcons;
 
+  /// The app drawer, the folders, and the rest of home and the dock.
+  final ShellDrawerSettings drawer;
+  final ShellFolderSettings folder;
+  final ShellHomeLayoutSettings layout;
+
   @override
   bool operator ==(Object other) =>
       other is LauncherProfile &&
@@ -93,14 +102,16 @@ class LauncherProfile {
       other.iconSizeFactor == iconSizeFactor &&
       other.labelSizeFactor == labelSizeFactor &&
       other.showLabels == showLabels &&
-      other.showDockLabels == showDockLabels &&
       other.showDock == showDock &&
       other.glanceShowsTime == glanceShowsTime &&
       other.glanceBattery == glanceBattery &&
       other.glanceTorch == glanceTorch &&
       other.glanceNowPlaying == glanceNowPlaying &&
       other.locked == locked &&
-      other.wrapIcons == wrapIcons;
+      other.wrapIcons == wrapIcons &&
+      other.drawer == drawer &&
+      other.folder == folder &&
+      other.layout == layout;
 
   @override
   int get hashCode => Object.hash(
@@ -110,7 +121,6 @@ class LauncherProfile {
     iconSizeFactor,
     labelSizeFactor,
     showLabels,
-    showDockLabels,
     showDock,
     glanceShowsTime,
     glanceBattery,
@@ -118,6 +128,9 @@ class LauncherProfile {
     glanceNowPlaying,
     locked,
     wrapIcons,
+    drawer,
+    folder,
+    layout,
   );
 
   /// The profile home uses. Settings will replace it.
@@ -153,13 +166,18 @@ class PhoneHomeMetrics {
   static double _dp(Size size) => size.shortestSide / (1216 * 160 / 468);
 
   /// The side margin of the workspace and the dock.
-  double get side => 8 * dp;
+  double get side => 8 * dp * profile.layout.sideFactor;
 
   double get workspaceTop =>
-      ReferenceShellMetrics.appStatusInset(size) + 10.77 * dp;
+      ReferenceShellMetrics.appStatusInset(size) +
+      10.77 * dp * profile.layout.verticalFactor;
 
+  /// Lawnchair scales all the space under the dock, the navigation inset
+  /// too.
   double get dockBottom =>
-      size.height - ReferenceShellMetrics.appNavigationInset(size) - 10.26 * dp;
+      size.height -
+      (ReferenceShellMetrics.appNavigationInset(size) + 10.26 * dp) *
+          profile.layout.dockBottomFactor;
 
   /// The dock band grows with the icon (Lawnchair's DockCellSize).
   double get dockHeight =>
@@ -167,19 +185,29 @@ class PhoneHomeMetrics {
 
   double get dockTop => dockBottom - dockHeight;
 
-  double get workspaceBottom => dockTop - 25.6 * dp;
+  /// What the page indicator takes above the dock.
+  double get _indicatorSpace =>
+      (1.6 + 24 * profile.layout.indicatorFactor) * dp;
 
-  /// From the workspace's bottom to the top of the page indicator.
-  double get indicatorGap => 9.6 * dp;
+  double get workspaceBottom =>
+      dockTop - _indicatorSpace * profile.layout.verticalFactor;
 
-  double get indicatorHeight => 24 * dp;
+  /// From the workspace's bottom to the top of the page indicator, which
+  /// stays where it is as the vertical margin changes.
+  double get indicatorGap =>
+      dockTop -
+      _indicatorSpace +
+      9.6 * dp * profile.layout.indicatorFactor -
+      workspaceBottom;
+
+  double get indicatorHeight => 24 * dp * profile.layout.indicatorFactor;
 
   /// The pages' area: the workspace and the page indicator under it.
   Rect get pages => Rect.fromLTRB(
     0,
     workspaceTop,
     size.width,
-    workspaceBottom + indicatorGap + indicatorHeight,
+    math.max(workspaceBottom, workspaceBottom + indicatorGap + indicatorHeight),
   );
 
   double get workspaceHeight => workspaceBottom - workspaceTop;

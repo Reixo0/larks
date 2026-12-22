@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:motor/motor.dart' as motor;
@@ -96,6 +97,7 @@ class _AppFlightLayerState extends ConsumerState<AppFlightLayer>
     _drag.addListener(_dragged);
     _shell.deck.recall.addListener(_recalled);
     _shell.deck.presenting.addListener(_deckMoved);
+    _locator.homeMoves.addListener(_homeMoved);
     ref.listenManual(
       referenceShellProvider.select(
         (state) =>
@@ -147,6 +149,7 @@ class _AppFlightLayerState extends ConsumerState<AppFlightLayer>
     _drag.removeListener(_dragged);
     _shell.deck.recall.removeListener(_recalled);
     _shell.deck.presenting.removeListener(_deckMoved);
+    _locator.homeMoves.removeListener(_homeMoved);
     for (final flight in _flights) {
       if (flight.itemId case final id?) _locator.reveal(id);
       flight.dispose();
@@ -315,6 +318,21 @@ class _AppFlightLayerState extends ConsumerState<AppFlightLayer>
     final id = _shell.deck.recalled;
     for (final flight in [..._flights]) {
       if (flight.homeOf == id) _land(flight);
+    }
+  }
+
+  /// Home moves away under the apps flying to it: they would stay over the
+  /// drawer, or miss an icon on a turning page, so they arrive now.
+  void _homeMoved() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _homeMoved();
+      });
+      return;
+    }
+    for (final flight in [..._flights]) {
+      if (flight.heading == _Heading.home && !flight.handedOver) _land(flight);
     }
   }
 
