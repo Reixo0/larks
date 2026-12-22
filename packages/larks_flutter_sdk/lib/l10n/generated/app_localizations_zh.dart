@@ -5351,6 +5351,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationGutsSettings => '通知设置';
 
   @override
+  String get notificationSnooze => '延后';
+
+  @override
+  String get notificationSnoozeFor => '延后时间';
+
+  @override
+  String notificationSnoozeMinutes(int count) {
+    return '$count 分钟';
+  }
+
+  @override
+  String notificationSnoozeHours(int count) {
+    return '$count 小时';
+  }
+
+  @override
   String get volumePanelPlaysOn => 'Audio will play on';
 
   @override

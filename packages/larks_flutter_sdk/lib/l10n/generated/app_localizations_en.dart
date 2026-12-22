@@ -5611,6 +5611,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationGutsSettings => 'Notification settings';
 
   @override
+  String get notificationSnooze => 'Snooze';
+
+  @override
+  String get notificationSnoozeFor => 'Snooze for';
+
+  @override
+  String notificationSnoozeMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notificationSnoozeHours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get volumePanelPlaysOn => 'Audio will play on';
 
   @override

@@ -91,16 +91,19 @@ class NotificationBannerLayer extends ConsumerWidget {
               s.statusBar.dynamicBarShows(DynamicBarEventType.notification),
         ),
       );
-      final shown = locked || dynamicBar
-          ? [
-              for (final notification in notifications)
-                if (notification.urgency ==
-                        DesktopNotificationUrgency.critical ||
-                    (!locked && notification.call))
-                  notification,
-            ]
-          : notifications;
-      if ((locked || dynamicBar) && shown.length != notifications.length) {
+      final policy = ref.watch(
+        shellSettingsProvider.select((s) => s.notifications),
+      );
+      final shown = [
+        for (final notification in notifications)
+          if (policy.popsUp(
+            notification,
+            locked: locked,
+            dynamicBar: dynamicBar,
+          ))
+            notification,
+      ];
+      if (shown.length != notifications.length) {
         final quiet = [
           for (final notification in notifications)
             if (!shown.contains(notification)) notification.id,

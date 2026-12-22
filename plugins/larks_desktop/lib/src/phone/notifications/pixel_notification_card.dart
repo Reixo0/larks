@@ -6,6 +6,12 @@ part of 'notification_banner.dart';
 abstract final class PixelNotificationMetrics {
   static const double minHeight = 72;
   static const double margin = 16;
+
+  /// notification_compact_header_height, _icon_circle_size and
+  /// _content_margin_start: a compact heads-up's one line.
+  static const double compactHeight = 56;
+  static const double compactIcon = 24;
+  static const double compactContentStart = 52;
   static const double reducedMargin = 12;
   static const double iconCircle = 40;
   static const double contentStart = 72;
@@ -86,6 +92,32 @@ class SwipeContentAlpha extends InheritedWidget {
       alpha != oldWidget.alpha;
 }
 
+/// Whether the shade's cards below let its blur through
+/// (`notifications.translucent`); without one they do.
+class NotificationTranslucency extends InheritedWidget {
+  const NotificationTranslucency({
+    super.key,
+    required this.on,
+    required super.child,
+  });
+
+  final bool on;
+
+  @override
+  bool updateShouldNotify(NotificationTranslucency oldWidget) =>
+      on != oldWidget.on;
+}
+
+/// A shade card's background: surfaceEffect1 over the blur, or, with row
+/// transparency off, ActivatableNotificationView's opaque colour.
+Color _shadeCardColor(BuildContext context, ColorScheme scheme) =>
+    context
+            .dependOnInheritedWidgetOfExactType<NotificationTranslucency>()
+            ?.on ??
+        true
+    ? scheme.surfaceEffect1
+    : scheme.surfaceContainer;
+
 /// Sets a notification in Android's own face: Google Sans Flex
 /// (config_bodyFontFamily on the owner's EvolutionX) at Android's sp sizes,
 /// even when another font is chosen for the rest of the phone. Applied once
@@ -129,6 +161,7 @@ class PixelNotificationCard extends StatefulWidget {
     this.roundTop = true,
     this.roundBottom = true,
     this.headsUp = false,
+    this.compact = false,
     this.opaque = false,
     this.blurred = false,
     this.groupLines = 3,
@@ -138,6 +171,7 @@ class PixelNotificationCard extends StatefulWidget {
     this.onAction,
     this.onDismiss,
     this.onControl,
+    this.onSnooze,
     this.onReplyingChanged,
     this.embedded = false,
     this.island = false,
@@ -166,6 +200,11 @@ class PixelNotificationCard extends StatefulWidget {
   /// mOpaqueColor; #151b20 on EvolutionX).
   final bool headsUp;
 
+  /// A heads-up of one line (notification_2025_template_compact_heads_up_
+  /// base.xml): the title and header, without the text or actions, until it
+  /// is expanded. Calls and critical ones keep their full form.
+  final bool compact;
+
   /// On the opaque surfaceContainer without being a heads-up: the lock
   /// screen's rows (on the emulator #17191f over a bright wallpaper).
   final bool opaque;
@@ -193,6 +232,10 @@ class PixelNotificationCard extends StatefulWidget {
   /// Changes one of the sender's settings (see
   /// [DesktopNotification.controls]).
   final ValueChanged<String>? onControl;
+
+  /// Puts the notification off for some minutes; without it the settings
+  /// don't offer it.
+  final ValueChanged<int>? onSnooze;
 
   /// Fires when the inline RemoteInput reply box opens or closes.
   final ValueChanged<bool>? onReplyingChanged;
@@ -443,11 +486,21 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       // the app and age above the title and the full text. Collapsed, the
       // title is in the top line.
       final headed = expanded && full && group == null;
+      final oneLine =
+          widget.compact &&
+          widget.headsUp &&
+          !expanded &&
+          group == null &&
+          _replying == null &&
+          !notification.call &&
+          notification.urgency != DesktopNotificationUrgency.critical;
       final showActions =
           widget.interactive &&
           (widget.onAction != null || replies.isNotEmpty) &&
           (actions.isNotEmpty || replies.isNotEmpty) &&
-          (expanded || widget.headsUp || notification.incomingCall);
+          (expanded ||
+              (widget.headsUp && !oneLine) ||
+              notification.incomingCall);
       final shownTitle = expanded ? expandedTitle : title;
       final shownText = expanded ? expandedText : collapsedText;
       final showBigPicture =
@@ -456,7 +509,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           group == null &&
           notification.picturePath.isNotEmpty;
       // Text beside the right icon stops 16 dp before it.
-      final beside = rightPicture && !showBigPicture
+      final beside = rightPicture && !showBigPicture && !oneLine
           ? PixelNotificationMetrics.rightIconEnd +
                 PixelNotificationMetrics.rightIcon
           : 0.0;
@@ -538,7 +591,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
               // The card's content column is already indented.
               indented: false,
             )
-        else if (expandedConversation)
+        else if (expandedConversation || oneLine)
           const SizedBox.shrink()
         else if (conversation)
           _lastMessage(messages.last, title, strong, plain)
@@ -599,6 +652,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
           NotificationBigPicture(picturePath: notification.picturePath),
         ],
         if (full &&
+            !oneLine &&
             (notification.hasProgress || notification.progressIndeterminate))
           MorphPart(
             id: 'progress',
@@ -624,9 +678,11 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         // The action list follows the text directly (AOSP
         // notification_2025_template_expanded_base.xml).
         padding: EdgeInsetsDirectional.only(
-          start: PixelNotificationMetrics.contentStart,
-          top: PixelNotificationMetrics.reducedMargin + 4,
-          bottom: (showActions || expandedConversation)
+          start: oneLine
+              ? PixelNotificationMetrics.compactContentStart
+              : PixelNotificationMetrics.contentStart,
+          top: oneLine ? 0 : PixelNotificationMetrics.reducedMargin + 4,
+          bottom: (oneLine || showActions || expandedConversation)
               ? 0
               : PixelNotificationMetrics.reducedMargin + 4,
           end: contentEndMargin,
@@ -642,15 +698,22 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                   PixelNotificationMetrics.contentEnd - contentEndMargin,
                 ),
               ),
-              child: topLine,
+              child: oneLine
+                  ? SizedBox(
+                      height: PixelNotificationMetrics.compactHeight,
+                      child: topLine,
+                    )
+                  : topLine,
             ),
             ...body,
           ],
         ),
       );
       return ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: PixelNotificationMetrics.minHeight,
+        constraints: BoxConstraints(
+          minHeight: oneLine
+              ? PixelNotificationMetrics.compactHeight
+              : PixelNotificationMetrics.minHeight,
         ),
         child: Stack(
           children: <Widget>[
@@ -741,16 +804,23 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 id: 'icon',
                 same: 'icon',
                 kind: MorphKind.picture,
-                child: _PixelAppIcon(
-                  notification: notification,
-                  picture: leftPicture,
-                  conversation: conversation,
-                  badge: conversation,
-                  smallOnAccent: island,
+                child: SizedBox.square(
+                  dimension: oneLine
+                      ? PixelNotificationMetrics.compactIcon
+                      : PixelNotificationMetrics.iconCircle,
+                  child: FittedBox(
+                    child: _PixelAppIcon(
+                      notification: notification,
+                      picture: leftPicture,
+                      conversation: conversation,
+                      badge: conversation,
+                      smallOnAccent: island,
+                    ),
+                  ),
                 ),
               ),
             ),
-            if (rightPicture && !showBigPicture)
+            if (rightPicture && !showBigPicture && !oneLine)
               PositionedDirectional(
                 end: PixelNotificationMetrics.rightIconEnd,
                 top: PixelNotificationMetrics.reducedMargin,
@@ -772,7 +842,13 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
             if (!widget.island)
               PositionedDirectional(
                 end: 0,
-                top: 0,
+                // The pill and its touch padding, centred on the one line.
+                top: oneLine
+                    ? (PixelNotificationMetrics.compactHeight -
+                              PixelNotificationMetrics.pillHeight) /
+                          2 -
+                      PixelNotificationMetrics.margin
+                    : 0,
                 child: MorphPart(
                   id: 'expander',
                   kind: conversation ? MorphKind.similar : MorphKind.normal,
@@ -812,7 +888,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
             ? scheme.surfaceContainer
             : blurEnabled
             ? scheme.surfaceContainerHigh.withValues(alpha: 0.42)
-            : scheme.surfaceEffect1);
+            : _shadeCardColor(context, scheme));
     if (_pressed) {
       background = Color.alphaBlend(
         scheme.onSurface.withValues(alpha: 0.08),
@@ -951,6 +1027,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
       appName: appName,
       onDismiss: widget.onDismiss,
       onControl: widget.onControl,
+      onSnooze: widget.onSnooze,
       onClose: _closeGuts,
     );
     if (gutsFull) return guts;
@@ -2132,6 +2209,7 @@ class _PixelGuts extends StatefulWidget {
     required this.onClose,
     this.onDismiss,
     this.onControl,
+    this.onSnooze,
   });
 
   final DesktopNotification notification;
@@ -2139,6 +2217,7 @@ class _PixelGuts extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback? onDismiss;
   final ValueChanged<String>? onControl;
+  final ValueChanged<int>? onSnooze;
 
   @override
   State<_PixelGuts> createState() => _PixelGutsState();
@@ -2151,6 +2230,12 @@ class _PixelGutsState extends State<_PixelGuts> {
   static const _settings = 'x-larks-settings';
 
   late bool _quiet = _wasQuiet;
+
+  /// Listing how long to put the notification off, in place of the choice.
+  bool _snoozing = false;
+
+  /// config_notification_snooze_times.
+  static const _snoozeMinutes = <int>[15, 30, 60, 120];
 
   bool get _wasQuiet =>
       widget.notification.urgency == DesktopNotificationUrgency.low;
@@ -2227,6 +2312,23 @@ class _PixelGutsState extends State<_PixelGuts> {
                   ),
                 ),
               ),
+              if (widget.onSnooze != null && notification.clearable)
+                Semantics(
+                  button: true,
+                  label: l10n.notificationSnooze,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _snoozing = !_snoozing),
+                    child: Padding(
+                      padding: const EdgeInsets.all(margin),
+                      child: Icon(
+                        Icons.snooze,
+                        size: 24,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
               if (_takes(_settings))
                 Semantics(
                   button: true,
@@ -2254,7 +2356,9 @@ class _PixelGutsState extends State<_PixelGuts> {
           const SizedBox(height: margin),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: margin),
-            child: configurable
+            child: _snoozing
+                ? _snoozeTimes(context, strong)
+                : configurable
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
@@ -2324,6 +2428,37 @@ class _PixelGutsState extends State<_PixelGuts> {
           ),
         ],
       ),
+    );
+  }
+
+  /// The times to choose from (NotificationSnooze's options), two a row; a
+  /// tap puts the notification off.
+  Widget _snoozeTimes(BuildContext context, TextStyle strong) {
+    final l10n = context.l10n;
+    Widget time(int minutes) => Expanded(
+      child: _GutsButton(
+        label: minutes < 60
+            ? l10n.notificationSnoozeMinutes(minutes)
+            : l10n.notificationSnoozeHours(minutes ~/ 60),
+        onTap: () => widget.onSnooze?.call(minutes),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(l10n.notificationSnoozeFor, style: strong),
+        for (var i = 0; i < _snoozeMinutes.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              children: <Widget>[
+                time(_snoozeMinutes[i]),
+                const SizedBox(width: 8),
+                time(_snoozeMinutes[i + 1]),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -2609,7 +2744,7 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
                       offset: Offset(_childMagnetic.translationOf(0), 0),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: scheme.surfaceEffect1,
+                          color: _shadeCardColor(context, scheme),
                           borderRadius: BorderRadius.vertical(
                             top: Radius.circular(topR),
                             bottom: Radius.circular(bottomR),
@@ -2699,7 +2834,7 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
                                 );
                                 return DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: scheme.surfaceEffect1,
+                                    color: _shadeCardColor(context, scheme),
                                     borderRadius: br,
                                   ),
                                   child: ClipRRect(
@@ -2721,7 +2856,7 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
               decoration: BoxDecoration(
                 color: openAtRest
                     ? const Color(0x00000000)
-                    : scheme.surfaceEffect1,
+                    : _shadeCardColor(context, scheme),
                 borderRadius: BorderRadius.vertical(
                   top: widget.roundTop ? big : small,
                   bottom: widget.roundBottom ? big : small,

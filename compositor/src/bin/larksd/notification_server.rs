@@ -37,6 +37,10 @@ const MAX_NOTIFICATIONS: usize = 256;
 const COMMAND_QUEUE_CAPACITY: usize = 128;
 const LOW_DEFAULT_TIMEOUT: Duration = Duration::from_secs(4);
 const NORMAL_DEFAULT_TIMEOUT: Duration = Duration::from_secs(7);
+/// The shell's own action, with the minutes after it: the notification
+/// leaves the shell and comes back alerting. The sender learns nothing.
+const SNOOZE_ACTION: &str = "x-larks-snooze-";
+const LONGEST_SNOOZE_MINUTES: u64 = 24 * 60;
 
 type EventCallback = Arc<dyn Fn(NotificationEvent, &AtomicBool) + Send + Sync>;
 
@@ -596,8 +600,10 @@ fn run_worker(
             Err(RecvTimeoutError::Timeout) => {}
         }
 
-        let expired = store.expire_due(Instant::now());
+        let now = Instant::now();
+        let expired = store.expire_due(now);
         publish_events(&connection, &publish, &stopping, expired);
+        publish_events(&connection, &publish, &stopping, store.wake_due(now));
     }
 }
 
@@ -610,6 +616,23 @@ fn invoke_action(
     action_key: String,
     activation_token: Option<&str>,
 ) {
+    if let Some(minutes) = action_key.strip_prefix(SNOOZE_ACTION) {
+        let snoozed = minutes
+            .parse()
+            .ok()
+            .filter(|minutes| (1..=LONGEST_SNOOZE_MINUTES).contains(minutes))
+            .and_then(|minutes| {
+                store.snooze(
+                    notification_id,
+                    Instant::now() + Duration::from_secs(minutes * 60),
+                )
+            });
+        match snoozed {
+            Some(event) => publish(event, stopping),
+            None => warn!(notification_id, "ignored a snooze it cannot do"),
+        }
+        return;
+    }
     let resident = match store.begin_action(notification_id, &action_key) {
         ActionDecision::Invoke { resident } => resident,
         ActionDecision::AlreadyInvoked => return,
@@ -703,6 +726,8 @@ struct StoredNotification {
     notification: Notification,
     expires_at: Option<Instant>,
     invoked_actions: HashSet<String>,
+    /// Snoozed until then: the shell doesn't have it.
+    snoozed_until: Option<Instant>,
 }
 
 impl NotificationStore {
@@ -717,6 +742,8 @@ impl NotificationStore {
             .then(|| self.notifications.get(&replaces_id))
             .flatten();
         let replacing = previous.is_some();
+        // An update to a snoozed one waits with it, as on Android.
+        let snoozed_until = previous.and_then(|previous| previous.snoozed_until);
         // An update alerts only when it says something new; progress and
         // action changes update the card quietly.
         notification.alert = alert.unwrap_or_else(|| {
@@ -745,10 +772,14 @@ impl NotificationStore {
                 notification: notification.clone(),
                 expires_at,
                 invoked_actions: HashSet::new(),
+                snoozed_until,
             },
         );
         if !replacing {
             self.order.push_back(id);
+        }
+        if snoozed_until.is_some() {
+            return (id, events);
         }
         events.push(NotificationEvent::published(
             if replacing {
@@ -766,6 +797,7 @@ impl NotificationStore {
         self.order
             .iter()
             .filter_map(|id| self.notifications.get(id))
+            .filter(|stored| stored.snoozed_until.is_none())
             .map(|stored| {
                 NotificationEvent::published(
                     NotificationEventKind::Added,
@@ -802,10 +834,50 @@ impl NotificationStore {
             .collect()
     }
 
+    /// Takes a notification out of the shell until `until`; None for one
+    /// the user can't clear, which Android doesn't snooze either.
+    fn snooze(&mut self, notification_id: u32, until: Instant) -> Option<NotificationEvent> {
+        let stored = self.notifications.get_mut(&notification_id)?;
+        if !stored.notification.clearable {
+            return None;
+        }
+        stored.snoozed_until = Some(until);
+        // Dismissed, to the shell.
+        Some(NotificationEvent::closed(notification_id, 2))
+    }
+
+    /// The notifications whose snooze is over, posted again as new, oldest
+    /// first. A group's summary comes back without an alert of its own.
+    fn wake_due(&mut self, now: Instant) -> Vec<NotificationEvent> {
+        let due = self
+            .order
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.notifications
+                    .get(id)
+                    .and_then(|stored| stored.snoozed_until)
+                    .is_some_and(|until| until <= now)
+            })
+            .collect::<Vec<_>>();
+        due.into_iter()
+            .filter_map(|id| {
+                let stored = self.notifications.get_mut(&id)?;
+                stored.snoozed_until = None;
+                stored.notification.alert = !stored.notification.group_summary;
+                Some(NotificationEvent::published(
+                    NotificationEventKind::Added,
+                    stored.notification.clone(),
+                ))
+            })
+            .collect()
+    }
+
     fn next_deadline(&self) -> Option<Instant> {
         self.notifications
             .values()
-            .filter_map(|stored| stored.expires_at)
+            .flat_map(|stored| [stored.expires_at, stored.snoozed_until])
+            .flatten()
             .min()
     }
 

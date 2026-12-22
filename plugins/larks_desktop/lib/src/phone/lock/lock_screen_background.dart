@@ -1473,6 +1473,9 @@ class _LockNotificationStackState
     super.dispose();
   }
 
+  /// The rows let the wallpaper through, blurred.
+  bool _translucent = true;
+
   void _measure() {
     if (!mounted || _settled) return;
     final box = _column.currentContext?.findRenderObject();
@@ -1489,6 +1492,9 @@ class _LockNotificationStackState
   @override
   Widget build(BuildContext context) {
     final notifications = ref.read(desktopNotificationsProvider.notifier);
+    _translucent = ref.watch(
+      shellSettingsProvider.select((s) => s.notifications.translucentLock),
+    );
     final rows = widget.rows;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1593,7 +1599,8 @@ class _LockNotificationStackState
             notification: group.newest.notification,
             group: group,
             interactive: false,
-            blurred: true,
+            blurred: _translucent,
+            opaque: !_translucent,
             groupLines: 2,
             previewMode: widget.preview,
             roundTop: roundTop,

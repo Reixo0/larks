@@ -758,6 +758,7 @@ impl SettingsManager {
         manager.application_theming =
             super::application_theming::ApplicationTheming::start(&manager.document);
         crate::system_sound::follow(&manager.document);
+        crate::notification_history::follow(&manager.document);
         Ok(manager)
     }
 
@@ -931,6 +932,17 @@ impl SettingsManager {
             .and_then(|notifications| notifications.get("doNotDisturb"))
             .and_then(Value::as_bool)
             .unwrap_or(false)
+    }
+
+    /// EvolutionX's "Alert while display is on" (`notifications.alertScreenOn`,
+    /// on unless turned off): off, a notification that arrives with the
+    /// screen on neither sounds nor vibrates.
+    pub(super) fn alerts_with_screen_on(&self) -> bool {
+        self.document
+            .get("notifications")
+            .and_then(|notifications| notifications.get("alertScreenOn"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
     }
 
     /// Android's ringer mode (`sound.ringerMode`): notifications make a
@@ -1248,6 +1260,7 @@ impl SettingsManager {
             theming.apply(&self.document);
         }
         crate::system_sound::follow(&self.document);
+        crate::notification_history::follow(&self.document);
         Ok(())
     }
 

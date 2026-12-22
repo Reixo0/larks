@@ -185,7 +185,9 @@ mod managed_window;
 #[cfg(feature = "flutter")]
 pub(super) use focus::{restore_shell_keyboard_focus, suspend_keyboard_focus_for_shell};
 #[cfg(feature = "flutter")]
-pub(super) use input::{dispatch_shell_keyboard, reconcile_flutter_pointer_route};
+pub(super) use input::{
+    all_outputs_powered_off, dispatch_shell_keyboard, reconcile_flutter_pointer_route,
+};
 #[path = "wayland_frontend/input_source.rs"]
 mod input_source;
 #[path = "wayland_frontend/layer_shell.rs"]

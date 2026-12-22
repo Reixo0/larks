@@ -16,6 +16,8 @@ import 'package:larks_flutter_sdk/models.dart'
         DesktopNotification,
         DesktopNotificationUrgency,
         NotificationPreviewMode;
+import 'package:larks_flutter_sdk/settings.dart'
+    show shellSettingsProvider;
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/rendering.dart'
     show WindowBackdropCache, WindowBackdropMotion;
@@ -343,6 +345,13 @@ class _MobileNotificationHistoryState
           }
         });
 
+    final snoozes = ref.watch(
+      shellSettingsProvider.select((s) => s.notifications.snooze),
+    );
+    final translucent = ref.watch(
+      shellSettingsProvider.select((s) => s.notifications.translucent),
+    );
+
     // One notification inside an open group's card.
     Widget member(DesktopNotificationRecord record) {
       final clearable = record.notification.clearable;
@@ -357,6 +366,9 @@ class _MobileNotificationHistoryState
             ? () => controller.dismissFromHistory(record.notification.id)
             : null,
         onControl: (value) => control(record, value),
+        onSnooze: snoozes
+            ? (minutes) => controller.snooze(record.notification.id, minutes)
+            : null,
       );
     }
 
@@ -379,7 +391,7 @@ class _MobileNotificationHistoryState
     _scheduleAcknowledgement();
     // Clamping physics only installs a scroll drag recognizer when content
     // actually overflows. Otherwise the parent moves the shade with the finger.
-    return ShadeDismissGesture(
+    final list = ShadeDismissGesture(
       expansion: widget.expansion,
       canDrag: () =>
           _scroll.hasClients &&
@@ -559,6 +571,12 @@ class _MobileNotificationHistoryState
                                     onAction: (key) => action(record, key),
                                     onControl: (value) =>
                                         control(record, value),
+                                    onSnooze: snoozes
+                                        ? (minutes) => controller.snooze(
+                                            record.notification.id,
+                                            minutes,
+                                          )
+                                        : null,
                                   ),
                               };
                               final clearable = switch (row) {
@@ -635,6 +653,7 @@ class _MobileNotificationHistoryState
         ),
       ),
     );
+    return NotificationTranslucency(on: translucent, child: list);
   }
 
   @override
@@ -674,6 +693,7 @@ class _HistoryNotification extends StatelessWidget {
     this.onOpen,
     this.onAction,
     this.onControl,
+    this.onSnooze,
     this.group,
     this.expanded = false,
     this.member,
@@ -702,6 +722,7 @@ class _HistoryNotification extends StatelessWidget {
   final VoidCallback? onOpen;
   final ValueChanged<String>? onAction;
   final ValueChanged<String>? onControl;
+  final ValueChanged<int>? onSnooze;
 
   /// A stacked group this row stands for, collapsed; a tap runs [onExpand].
   final DesktopNotificationGroup? group;
@@ -748,6 +769,7 @@ class _HistoryNotification extends StatelessWidget {
                 ? onDismiss
                 : null,
             onControl: group == null ? onControl : null,
+            onSnooze: group == null ? onSnooze : null,
             // Do not auto-expand the first notification when the shade is
             // pulled over the lock screen; lock screen rows start collapsed
             // and expand progressively with the finger via RemoteNotificationPull.

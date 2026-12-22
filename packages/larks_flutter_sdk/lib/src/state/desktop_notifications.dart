@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/desktop_notification.dart';
 import '../models/notification_policy.dart';
 import '../platform/larks_bridge_provider.dart';
+import '../settings/notification_settings.dart';
 import '../settings/settings_controller.dart';
-import '../settings/shell_settings.dart';
 import 'desktop_notification_reducer.dart';
 import 'desktop_notifications_state.dart';
 import 'notifier_lifecycle.dart';
@@ -204,6 +204,23 @@ class DesktopNotificationsController extends Notifier<DesktopNotificationsState>
       return false;
     }
     return _invokeAction(notificationId, control);
+  }
+
+  /// Puts a notification off: larksd takes it back and posts it again,
+  /// alerting, after [minutes]. Its sender is not told.
+  bool snooze(int notificationId, int minutes) {
+    if (state.active[notificationId]?.clearable != true ||
+        state.pendingDismissals.contains(notificationId)) {
+      return false;
+    }
+    final summaries = _summariesLeftBy(notificationId);
+    if (!_invokeAction(notificationId, 'x-larks-snooze-$minutes')) {
+      return false;
+    }
+    for (final summary in summaries) {
+      _invokeAction(summary, 'x-larks-snooze-$minutes');
+    }
+    return true;
   }
 
   bool invokeDefaultAction(int notificationId) {

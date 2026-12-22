@@ -5,6 +5,7 @@ export 'input_deck_settings.dart';
 import 'status_bar_settings.dart';
 export 'status_bar_settings.dart';
 import 'launcher_settings.dart';
+import 'notification_settings.dart';
 export 'launcher_settings.dart';
 import 'quick_settings_settings.dart';
 export 'quick_settings_settings.dart';
@@ -13,7 +14,6 @@ import 'package:flutter/foundation.dart';
 
 import '../core/utf8_size.dart';
 import '../models/display_layout.dart';
-import '../models/notification_policy.dart';
 import '../models/power_button_action.dart';
 import '../models/shell_popup_placement.dart';
 import '../models/suspend_mode.dart';
@@ -1446,69 +1446,6 @@ bool isValidApplicationEnvironmentDesktopFileId(String desktopFileId) {
         desktopFileId,
         applicationEnvironmentMaximumDesktopFileIdBytes,
       );
-}
-
-@immutable
-class ShellNotificationSettings {
-  const ShellNotificationSettings({
-    this.doNotDisturb = false,
-    this.lockPreview = NotificationPreviewMode.full,
-    this.wakeScreen = true,
-  });
-
-  /// Holds back popups, sound and vibration; critical ones still show.
-  final bool doNotDisturb;
-
-  /// What the lock screen shows of them.
-  final NotificationPreviewMode lockPreview;
-
-  /// A notification that pops up also turns the screen on.
-  final bool wakeScreen;
-
-  ShellNotificationSettings copyWith({
-    bool? doNotDisturb,
-    NotificationPreviewMode? lockPreview,
-    bool? wakeScreen,
-  }) {
-    return ShellNotificationSettings(
-      doNotDisturb: doNotDisturb ?? this.doNotDisturb,
-      lockPreview: lockPreview ?? this.lockPreview,
-      wakeScreen: wakeScreen ?? this.wakeScreen,
-    );
-  }
-
-  Map<String, Object> toJson() => <String, Object>{
-    'doNotDisturb': doNotDisturb,
-    'lockPreview': lockPreview.name,
-    'wakeScreen': wakeScreen,
-  };
-
-  factory ShellNotificationSettings.fromJson(Object? value) {
-    final json = _map(value);
-    const defaults = ShellNotificationSettings();
-    return ShellNotificationSettings(
-      doNotDisturb: json['doNotDisturb'] is bool
-          ? json['doNotDisturb'] as bool
-          : defaults.doNotDisturb,
-      lockPreview: json.containsKey('lockPreview')
-          ? NotificationPreviewMode.parse(json['lockPreview'])
-          : defaults.lockPreview,
-      wakeScreen: json['wakeScreen'] is bool
-          ? json['wakeScreen'] as bool
-          : defaults.wakeScreen,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is ShellNotificationSettings &&
-        other.doNotDisturb == doNotDisturb &&
-        other.lockPreview == lockPreview &&
-        other.wakeScreen == wakeScreen;
-  }
-
-  @override
-  int get hashCode => Object.hash(doNotDisturb, lockPreview, wakeScreen);
 }
 
 /// Android's ringer mode: whether the ringtone and notifications make a

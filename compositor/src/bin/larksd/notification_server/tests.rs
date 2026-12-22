@@ -245,6 +245,7 @@ fn android_notifications_stay_until_android_cancels_them() {
             key: "default".into(),
             label: "Open".into(),
             intent: String::new(),
+            role: String::new(),
         }],
         ..notification(1, -1)
     };
@@ -255,4 +256,50 @@ fn android_notifications_stay_until_android_cancels_them() {
             ActionDecision::Invoke { resident: true }
         ));
     }
+}
+
+#[test]
+fn a_snoozed_notification_leaves_and_comes_back() {
+    let mut store = NotificationStore::default();
+    let now = Instant::now();
+    let later = now + Duration::from_secs(900);
+    let (first, _) = store.notify(0, notification(1, -1), None, now);
+    let (second, _) = store.notify(0, notification(1, -1), None, now);
+
+    let left = store.snooze(first, later).unwrap();
+    assert_eq!(left.kind, NotificationEventKind::Closed);
+    assert_eq!(store.next_deadline(), Some(later));
+    // The shell doesn't get it back by starting again, or by an update.
+    let replayed = store.replay();
+    assert_eq!(replayed.len(), 1);
+    assert_eq!(replayed[0].notification_id, second);
+    let mut update = notification(1, -1);
+    update.summary = "changed".into();
+    let (id, events) = store.notify(first, update, None, now);
+    assert_eq!((id, events.len()), (first, 0));
+
+    assert!(store.wake_due(now).is_empty());
+    let back = store.wake_due(later);
+    assert_eq!(back.len(), 1);
+    let posted = back[0].notification.as_ref().unwrap();
+    assert_eq!(back[0].kind, NotificationEventKind::Added);
+    assert!(posted.alert);
+    assert_eq!(posted.summary, "changed");
+    assert_eq!(store.next_deadline(), None);
+    assert!(store.wake_due(later).is_empty());
+}
+
+#[test]
+fn a_snoozed_notification_can_be_closed_and_a_fixed_one_not_snoozed() {
+    let mut store = NotificationStore::default();
+    let now = Instant::now();
+    let (id, _) = store.notify(0, notification(1, -1), None, now);
+    store.snooze(id, now).unwrap();
+    assert!(store.close(id, 3).is_some());
+    assert!(store.wake_due(now).is_empty());
+
+    let mut fixed = notification(1, -1);
+    fixed.clearable = false;
+    let (id, _) = store.notify(0, fixed, None, now);
+    assert!(store.snooze(id, now).is_none());
 }

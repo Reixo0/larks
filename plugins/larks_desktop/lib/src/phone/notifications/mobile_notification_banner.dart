@@ -54,6 +54,7 @@ class _MobileNotificationBannerViewState
   }
 
   bool _ready = false;
+  bool _compact = false;
 
   /// Where the finger has carried the card, in dp: sideways to dismiss it,
   /// up to put it away.
@@ -123,8 +124,9 @@ class _MobileNotificationBannerViewState
         notification.bannerDuration == null) {
       return;
     }
-    // heads_up_notification_decay: 5 s.
-    _timeout = Timer(const Duration(seconds: 5), () {
+    // heads_up_notification_decay, 5 s unless the settings say otherwise.
+    final seconds = ref.read(shellSettingsProvider).notifications.headsUpTimeout;
+    _timeout = Timer(Duration(seconds: seconds), () {
       if (mounted) widget.onHide(notification.id);
     });
   }
@@ -132,6 +134,9 @@ class _MobileNotificationBannerViewState
   @override
   Widget build(BuildContext context) {
     final notification = widget.notification;
+    _compact = ref.watch(
+      shellSettingsProvider.select((s) => s.notifications.compactHeadsUp),
+    );
     final duration =
         MediaQuery.disableAnimationsOf(context) ||
             widget.previewMode == NotificationPreviewMode.hidden
@@ -399,6 +404,7 @@ class _MobileNotificationBannerViewState
                     child: PixelNotificationCard(
                       notification: notification,
                       headsUp: true,
+                      compact: _compact,
                       interactive: interactive,
                       previewMode: widget.previewMode,
                       onOpen: interactive && widget.onDefaultAction != null

@@ -9976,6 +9976,30 @@ abstract class AppLocalizations {
   /// **'Notification settings'**
   String get notificationGutsSettings;
 
+  /// Screen readers: the clock in a notification's settings that lists how long to put it off.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze'**
+  String get notificationSnooze;
+
+  /// Heading over the times a notification can be put off for.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze for'**
+  String get notificationSnoozeFor;
+
+  /// How long to put a notification off.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute} other{{count} minutes}}'**
+  String notificationSnoozeMinutes(int count);
+
+  /// How long to put a notification off.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour} other{{count} hours}}'**
+  String notificationSnoozeHours(int count);
+
   /// Volume panel: heading over where sound plays.
   ///
   /// In en, this message translates to:

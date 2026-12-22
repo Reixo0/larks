@@ -53,6 +53,12 @@ pub(super) fn start_notification_server(
                             .wayland
                             .as_ref()
                             .and_then(|frontend| frontend.settings.notification_sound());
+                        // Critical ones, such as an alarm, sound anyway.
+                        let quiet = quiet
+                            || state.wayland.as_ref().is_some_and(|frontend| {
+                                !frontend.settings.alerts_with_screen_on()
+                            }) && !crate::wayland_frontend::all_outputs_powered_off(state);
+                        crate::notification_history::record(queue.iter());
                         crate::notification_sound::play(
                             queue.iter(),
                             quiet,

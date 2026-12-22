@@ -2573,7 +2573,7 @@ fn dispatch_system_control_repeat(state: &mut RuntimeState, xkb_keycode: u32) ->
 }
 
 #[cfg(feature = "flutter")]
-fn all_outputs_powered_off(state: &RuntimeState) -> bool {
+pub(crate) fn all_outputs_powered_off(state: &RuntimeState) -> bool {
     if state.screen_off_touch.is_dark() {
         return true;
     }
