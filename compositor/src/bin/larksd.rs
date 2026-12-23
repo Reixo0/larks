@@ -102,6 +102,9 @@ mod options;
 #[cfg(feature = "flutter")]
 #[path = "larksd/orientation_sensor.rs"]
 mod orientation_sensor;
+#[cfg(feature = "flutter")]
+#[path = "larksd/screen_sensors.rs"]
+mod screen_sensors;
 #[path = "larksd/output_color.rs"]
 mod output_color;
 #[cfg(feature = "flutter")]

@@ -26,6 +26,9 @@ class ShellDisplaySettings {
     this.fontSize = 100,
     this.boldText = false,
     this.tapToWake = true,
+    this.preventAccidentalWake = false,
+    this.faceDownDetection = true,
+    this.wakeOnPlug = false,
     this.screenSaver = false,
     this.screenSaverKind = ScreenSaverKind.clock,
   });
@@ -69,6 +72,14 @@ class ShellDisplaySettings {
 
   /// Whether a double tap on the dark screen turns it on; larksd reads it.
   final bool tapToWake;
+
+  /// Whether that double tap is ignored while something covers the
+  /// proximity sensor, whether the screen turns off soon after the phone is
+  /// laid on it, and whether the charger coming or going lights it. larksd's
+  /// dpms.rs reads all of them.
+  final bool preventAccidentalWake;
+  final bool faceDownDetection;
+  final bool wakeOnPlug;
 
   /// Whether a charging phone shows [screenSaverKind] instead of a dark
   /// screen; larksd reads the first.
@@ -125,6 +136,9 @@ class ShellDisplaySettings {
     fontSize: fontSize,
     boldText: boldText,
     tapToWake: tapToWake,
+    preventAccidentalWake: preventAccidentalWake,
+    faceDownDetection: faceDownDetection,
+    wakeOnPlug: wakeOnPlug,
     screenSaver: screenSaver,
     screenSaverKind: screenSaverKind,
   );
@@ -144,6 +158,9 @@ class ShellDisplaySettings {
     'fontSize': fontSize,
     'boldText': boldText,
     'tapToWake': tapToWake,
+    'preventAccidentalWake': preventAccidentalWake,
+    'faceDownDetection': faceDownDetection,
+    'wakeOnPlug': wakeOnPlug,
     'screenSaver': screenSaver,
     'screenSaverKind': screenSaverKind.name,
   };
@@ -174,6 +191,9 @@ class ShellDisplaySettings {
       fontSize: font is num ? font.round().clamp(85, 200) : 100,
       boldText: json['boldText'] == true,
       tapToWake: json['tapToWake'] != false,
+      preventAccidentalWake: json['preventAccidentalWake'] == true,
+      faceDownDetection: json['faceDownDetection'] != false,
+      wakeOnPlug: json['wakeOnPlug'] == true,
       screenSaver: json['screenSaver'] == true,
       screenSaverKind:
           ScreenSaverKind.values.asNameMap()[json['screenSaverKind']] ??
@@ -198,6 +218,9 @@ class ShellDisplaySettings {
       other.fontSize == fontSize &&
       other.boldText == boldText &&
       other.tapToWake == tapToWake &&
+      other.preventAccidentalWake == preventAccidentalWake &&
+      other.faceDownDetection == faceDownDetection &&
+      other.wakeOnPlug == wakeOnPlug &&
       other.screenSaver == screenSaver &&
       other.screenSaverKind == screenSaverKind;
 
@@ -217,6 +240,9 @@ class ShellDisplaySettings {
     fontSize,
     boldText,
     tapToWake,
+    preventAccidentalWake,
+    faceDownDetection,
+    wakeOnPlug,
     screenSaver,
     screenSaverKind,
   );

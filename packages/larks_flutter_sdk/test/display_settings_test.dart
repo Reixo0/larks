@@ -133,6 +133,9 @@ void main() {
       'fontSize': 130,
       'boldText': true,
       'tapToWake': false,
+      'preventAccidentalWake': true,
+      'faceDownDetection': false,
+      'wakeOnPlug': true,
     });
     // Android's strongest leaves 40 % of a colour's value.
     expect(dim.tint.first, closeTo(0.403, 0.001));

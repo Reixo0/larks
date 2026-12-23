@@ -197,6 +197,14 @@ pub(super) struct RuntimeState {
     #[cfg(feature = "flutter")]
     /// KEY_WAKEUP was pressed since the last frame.
     pub(super) wake_key_pressed: bool,
+    #[cfg(feature = "flutter")]
+    pub(super) screen_sensors: Option<screen_sensors::ScreenSensors>,
+    /// The proximity question a wake key waits on.
+    #[cfg(feature = "flutter")]
+    pub(super) wake_question: Option<u32>,
+    /// Nothing covers the screen: the wake key may wake it.
+    #[cfg(feature = "flutter")]
+    pub(super) wake_key_confirmed: bool,
 }
 
 #[cfg(feature = "flutter")]

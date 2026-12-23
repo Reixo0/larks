@@ -140,20 +140,50 @@ static TAP_TO_WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// Whether the screen saver shows while the phone charges.
 static SCREEN_SAVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Takes the settings as they are now.
+/// Whether the wake key asks the proximity sensor first ("Prevent accidental
+/// wake-up").
+static CHECK_COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the screen turns off soon after the phone is laid on it.
+static FACE_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Whether the charger coming or going lights the screen ("Wake on plug").
+static WAKE_ON_PLUG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A cable was connected or disconnected since the last frame.
+static PLUGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Takes the settings as they are now. The defaults are EvolutionX's, but for
+/// Tap to wake, which Larks had before its switch.
 pub(super) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
-    let on = document
-        .get("display")
-        .and_then(|display| display.get("tapToWake"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true);
-    TAP_TO_WAKE.store(on, std::sync::atomic::Ordering::Relaxed);
-    let saver = document
-        .get("display")
-        .and_then(|display| display.get("screenSaver"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false);
-    SCREEN_SAVER.store(saver, std::sync::atomic::Ordering::Relaxed);
+    let display = document.get("display");
+    for (key, default, setting) in [
+        ("tapToWake", true, &TAP_TO_WAKE),
+        ("screenSaver", false, &SCREEN_SAVER),
+        ("preventAccidentalWake", false, &CHECK_COVERED),
+        ("faceDownDetection", true, &FACE_DOWN),
+        ("wakeOnPlug", false, &WAKE_ON_PLUG),
+    ] {
+        let on = display
+            .and_then(|display| display.get(key))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(default);
+        setting.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(feature = "flutter")]
+pub(super) fn face_down_detection() -> bool {
+    FACE_DOWN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The phone was connected to a cable or taken off it; called from the
+/// charger's thread.
+pub(super) fn note_plugged() {
+    if WAKE_ON_PLUG.load(std::sync::atomic::Ordering::Relaxed) {
+        PLUGGED.store(true, std::sync::atomic::Ordering::Release);
+        loop_wake::wake();
+    }
 }
 
 /// Whether KEY_WAKEUP from the device named `device` may wake: the touch
@@ -168,10 +198,61 @@ pub(super) fn wakes(device: &str) -> bool {
 /// it dark. It never turns a lit panel off and never unlocks.
 #[cfg(feature = "flutter")]
 pub(super) fn synchronize_wake_key(scanouts: &[Scanout], events: &mut RuntimeState) {
-    if !std::mem::take(&mut events.wake_key_pressed) {
+    let pressed = std::mem::take(&mut events.wake_key_pressed);
+    let confirmed = std::mem::take(&mut events.wake_key_confirmed);
+    if !pressed && !confirmed {
         return;
     }
-    let panel = scanouts
+    let panel = dark_panel(scanouts, events);
+    if !confirmed && panel.is_some() && CHECK_COVERED.load(std::sync::atomic::Ordering::Relaxed) {
+        if events.wake_question.is_some() {
+            return;
+        }
+        if let Some(sensors) = events.screen_sensors.as_mut() {
+            events.wake_question = Some(sensors.ask_covered());
+            return;
+        }
+    }
+    events.note_user_activity();
+    let Some(panel) = panel else {
+        return;
+    };
+    wake_panel(panel, events);
+    info!(output = %panel.output.name, "wake key requested display wake");
+}
+
+/// "Wake on plug": the charger coming or going lights the dark panel and ends
+/// the screen saver. The always-on display stays, as on Android.
+#[cfg(feature = "flutter")]
+pub(super) fn synchronize_power_source(scanouts: &[Scanout], events: &mut RuntimeState) {
+    if !PLUGGED.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let Some(always_on) = events
+        .wayland
+        .as_ref()
+        .filter(|frontend| frontend.mobile_shell())
+        .map(|frontend| frontend.settings.always_on_display())
+    else {
+        return;
+    };
+    match dark_panel(scanouts, events) {
+        // Nor does a call's screen light up at the ear.
+        Some(panel)
+            if always_on || events.ambient_display.client_off.contains(&panel.output.id) => {}
+        Some(panel) => {
+            wake_panel(panel, events);
+            info!(output = %panel.output.name, "power source changed: display wake");
+        }
+        None if events.idle_policy.saver_showing() => events.note_user_activity(),
+        None => {}
+    }
+}
+
+/// The built-in panel, if it is dark.
+#[cfg(feature = "flutter")]
+fn dark_panel<'a>(scanouts: &'a [Scanout], events: &RuntimeState) -> Option<&'a Scanout> {
+    scanouts
         .iter()
         .find(|scanout| output_policy::is_internal_panel(&scanout.output.name))
         .filter(|scanout| {
@@ -182,17 +263,16 @@ pub(super) fn synchronize_wake_key(scanouts: &[Scanout], events: &mut RuntimeSta
                 .copied()
                 .unwrap_or(scanout.powered);
             !powered || events.fingerprint.exclusive_for(output)
-        });
-    events.note_user_activity();
-    let Some(panel) = panel else {
-        return;
-    };
+        })
+}
+
+#[cfg(feature = "flutter")]
+fn wake_panel(panel: &Scanout, events: &mut RuntimeState) {
     events.fingerprint.independent_wake();
     let request = events
         .idle_policy
         .wake_output_now(panel.output.id, Instant::now());
     events.queue_idle_power_requests([request]);
-    info!(output = %panel.output.name, "wake key requested display wake");
 }
 
 #[cfg(feature = "flutter")]

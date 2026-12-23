@@ -38,6 +38,10 @@ const LOCKSCREEN_DPMS_TIMEOUT: Duration = Duration::from_secs(10);
 /// AOSP `PowerManagerService`: dim before display off for up to 20% of the
 /// timeout, capped at 7 s (so 2 s on the 10 s lock screen).
 const MAX_DIM_DURATION: Duration = Duration::from_secs(7);
+/// Input while the phone lies on its screen: someone uses it, and it stays
+/// lit this long before it may turn off early again
+/// (face_down_interaction_backoff_millis).
+const FACE_DOWN_BACKOFF: Duration = Duration::from_secs(60);
 const MIN_TIMEOUT_FOR_DIM: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -517,6 +521,12 @@ pub(super) struct IdlePolicy {
     dimmed: bool,
     dim_applied: bool,
     phone: Option<PhoneScreen>,
+    /// The sensors say the phone lies on its screen.
+    lying_face_down: bool,
+    /// It does, and so the phone's panel turns off early.
+    face_down: bool,
+    /// Not before this, since someone used it.
+    face_down_after: Option<Instant>,
     /// Whether the display timeout shows the screen saver instead of turning
     /// the screen off: it is on and the phone charges.
     saver_allowed: bool,
@@ -550,6 +560,9 @@ impl Default for IdlePolicy {
             dimmed: false,
             dim_applied: false,
             phone: None,
+            lying_face_down: false,
+            face_down: false,
+            face_down_after: None,
             saver_allowed: false,
             saver: None,
         }
@@ -573,6 +586,63 @@ impl IdlePolicy {
     pub(super) fn preview_saver(&mut self, now: Instant) {
         self.reset_idle_interval(now);
         self.saver = Some(Saver::Preview);
+    }
+
+    /// Follows the phone being laid on its screen and picked up. As on
+    /// Android, the screen then dims and turns off within seconds, counted
+    /// from the flip.
+    pub(super) fn set_face_down(&mut self, down: bool, now: Instant) {
+        self.lying_face_down = down;
+        if down {
+            self.begin_face_down(now);
+        } else if std::mem::take(&mut self.face_down) && self.blanked_outputs.is_empty() {
+            // Picked up before the screen went dark.
+            self.restart_phone_interval(now);
+            self.dimmed = false;
+        }
+    }
+
+    fn begin_face_down(&mut self, now: Instant) {
+        if !self.lying_face_down
+            || self.face_down
+            || self.face_down_after.is_some_and(|after| now < after)
+        {
+            return;
+        }
+        self.face_down = true;
+        self.face_down_after = None;
+        self.restart_phone_interval(now);
+    }
+
+    /// Starts the interval of the phone's panel over, without touching a
+    /// desk's, the dimmed backlight or a screen saver.
+    fn restart_phone_interval(&mut self, now: Instant) {
+        if self.phone.is_some() {
+            self.restart_phone_panel(now);
+        } else if self.saver.is_none() {
+            let dimmed = self.dimmed;
+            self.reset_idle_interval(now);
+            self.dimmed = dimmed;
+        }
+    }
+
+    /// Someone uses the phone although it lies on its screen.
+    fn end_face_down(&mut self, now: Instant) {
+        if std::mem::take(&mut self.face_down) {
+            self.face_down_after = Some(now + FACE_DOWN_BACKOFF);
+        }
+    }
+
+    /// The display timeout of the phone's panel: lying on it, the time
+    /// Android dims before it turns off.
+    fn phone_dpms_timeout(&self) -> Option<Duration> {
+        self.configuration.dpms_timeout.map(|timeout| {
+            if self.face_down {
+                (timeout / 5).min(MAX_DIM_DURATION)
+            } else {
+                timeout
+            }
+        })
     }
 
     pub(super) fn set_locked_screen(&mut self, locked: bool) {
@@ -619,6 +689,13 @@ impl IdlePolicy {
 
     /// A finger touched the phone's panel.
     pub(super) fn note_phone_touch(&mut self, now: Instant) {
+        if self.phone.is_some() {
+            self.end_face_down(now);
+        }
+        self.restart_phone_panel(now);
+    }
+
+    fn restart_phone_panel(&mut self, now: Instant) {
         if let Some(phone) = self.phone.as_mut() {
             phone.last_touch = now;
             phone.dpms_triggered = false;
@@ -634,7 +711,8 @@ impl IdlePolicy {
         inhibited: bool,
         powered: bool,
     ) -> Option<IdlePowerRequest> {
-        let timeout = self.configuration.dpms_timeout;
+        self.begin_face_down(now);
+        let timeout = self.phone_dpms_timeout();
         let phone = self.phone.as_mut()?;
         if inhibited {
             phone.last_touch = now;
@@ -775,6 +853,9 @@ impl IdlePolicy {
     }
 
     pub(super) fn note_activity(&mut self, now: Instant) -> Vec<IdlePowerRequest> {
+        if self.phone.is_none() {
+            self.end_face_down(now);
+        }
         self.reset_idle_interval(now);
         self.wake_blanked_outputs()
     }
@@ -818,6 +899,9 @@ impl IdlePolicy {
             // Give the user a full configured interval after playback ends.
             self.reset_idle_interval(now);
         }
+        if self.phone.is_none() {
+            self.begin_face_down(now);
+        }
 
         let outputs = outputs.into_iter();
         self.blanked_outputs
@@ -860,9 +944,7 @@ impl IdlePolicy {
                 .is_some_and(|timeout| elapsed >= timeout)
         {
             self.dpms_triggered = true;
-            if self.saver_allowed
-                && phone.is_none()
-                && outputs.clone().any(|(_, powered)| powered)
+            if self.saver_allowed && phone.is_none() && outputs.clone().any(|(_, powered)| powered)
             {
                 // As on Android, the phone locks behind the screen saver as
                 // it would behind a dark screen.
@@ -911,7 +993,7 @@ impl IdlePolicy {
     pub(super) fn next_deadline(&self) -> Option<Instant> {
         let phone = self.phone.as_ref().and_then(|phone| {
             (!phone.dpms_triggered)
-                .then_some(self.configuration.dpms_timeout?)
+                .then_some(self.phone_dpms_timeout()?)
                 .map(|timeout| phone.last_touch + timeout)
         });
         let idle = match (self.next_idle_deadline(), phone) {
@@ -941,7 +1023,14 @@ impl IdlePolicy {
         if !self.suspend_triggered && self.saver.is_none() {
             deadline = earlier(deadline, self.effective_suspend_timeout());
         }
-        deadline.map(|timeout| self.last_activity + timeout)
+        let deadline = deadline.map(|timeout| self.last_activity + timeout);
+        let face_down = self
+            .face_down_after
+            .filter(|_| self.lying_face_down && !self.face_down && self.phone.is_none());
+        match (deadline, face_down) {
+            (Some(deadline), Some(face_down)) => Some(deadline.min(face_down)),
+            (deadline, face_down) => deadline.or(face_down),
+        }
     }
 
     pub(super) fn limit_dispatch_timeout(&self, now: Instant, timeout: Duration) -> Duration {
@@ -984,6 +1073,9 @@ impl IdlePolicy {
     }
 
     fn effective_dim_timeout(&self) -> Option<Duration> {
+        if self.face_down && self.phone.is_none() {
+            return self.configuration.dpms_timeout.map(|_| Duration::ZERO);
+        }
         let dpms = self.effective_dpms_timeout()?;
         if dpms < MIN_TIMEOUT_FOR_DIM {
             return None;
@@ -993,7 +1085,12 @@ impl IdlePolicy {
     }
 
     fn effective_dpms_timeout(&self) -> Option<Duration> {
-        self.configuration.dpms_timeout.map(|timeout| {
+        let timeout = if self.phone.is_none() {
+            self.phone_dpms_timeout()
+        } else {
+            self.configuration.dpms_timeout
+        };
+        timeout.map(|timeout| {
             if self.locked_screen {
                 timeout.min(LOCKSCREEN_DPMS_TIMEOUT)
             } else {

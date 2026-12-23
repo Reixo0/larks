@@ -975,3 +975,98 @@ fn a_previewed_screen_saver_still_goes_dark_on_battery() {
     assert_eq!(actions.power_requests.len(), 1);
     assert!(!policy.saver_showing());
 }
+
+#[test]
+fn laid_on_its_screen_the_phone_goes_dark_in_seconds() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let lit = [(output(1), true)];
+    let mut policy = saver_policy(start);
+    policy.set_face_down(true, at(10));
+    // It dims at once and turns off after what Android would dim for.
+    assert!(
+        policy
+            .evaluate(at(10), false, lit)
+            .power_requests
+            .is_empty()
+    );
+    assert_eq!(policy.take_dim_transition(), Some(true));
+    assert_eq!(policy.next_deadline(), Some(at(17)));
+    assert!(
+        policy
+            .evaluate(at(16), false, lit)
+            .power_requests
+            .is_empty()
+    );
+    let actions = policy.evaluate(at(17), false, lit);
+    assert_eq!(actions.power_requests.len(), 1);
+    // The sensor stops with the screen; that lights and postpones nothing.
+    let lock = policy.next_deadline();
+    assert_eq!(lock, Some(at(22)));
+    policy.set_face_down(false, at(18));
+    assert_eq!(policy.next_deadline(), lock);
+}
+
+#[test]
+fn picking_it_up_in_time_keeps_the_screen_on() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let lit = [(output(1), true)];
+    let mut policy = saver_policy(start);
+    policy.set_face_down(true, at(10));
+    policy.evaluate(at(10), false, lit);
+    policy.take_dim_transition();
+    policy.set_face_down(false, at(13));
+    assert_eq!(policy.take_dim_transition(), Some(false));
+    assert!(
+        policy
+            .evaluate(at(20), false, lit)
+            .power_requests
+            .is_empty()
+    );
+    assert_eq!(policy.evaluate(at(73), false, lit).power_requests.len(), 1);
+}
+
+#[test]
+fn using_it_face_down_gives_it_a_minute() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let lit = [(output(1), true)];
+    let mut policy = saver_policy(start);
+    policy.set_face_down(true, at(10));
+    policy.note_activity(at(12));
+    assert!(
+        policy
+            .evaluate(at(30), false, lit)
+            .power_requests
+            .is_empty()
+    );
+    policy.note_activity(at(50));
+    // Still lying there a minute later, it goes dark after all.
+    assert_eq!(policy.next_deadline(), Some(at(72)));
+    policy.evaluate(at(72), false, lit);
+    assert_eq!(policy.next_deadline(), Some(at(79)));
+    // Playback holds it lit, and leaves no deadline to spin on.
+    policy.evaluate(at(73), true, lit);
+    assert_eq!(policy.next_deadline(), None);
+}
+
+#[test]
+fn beside_a_desk_only_the_phone_goes_dark_face_down() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut policy = saver_policy(start);
+    policy.set_phone_with_desk(Some(output(1)), start);
+    policy.set_face_down(true, at(10));
+    // Typing at the desk is no use of the phone.
+    policy.note_activity(at(12));
+    assert!(policy.evaluate_phone(at(16), false, true).is_none());
+    assert!(policy.evaluate_phone(at(17), false, true).is_some());
+    let both = [(output(1), false), (output(2), true)];
+    assert!(
+        policy
+            .evaluate(at(40), false, both)
+            .power_requests
+            .is_empty()
+    );
+}

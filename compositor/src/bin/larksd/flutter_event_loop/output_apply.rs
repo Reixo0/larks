@@ -608,12 +608,28 @@ impl Session<'_, '_> {
         Ok(true)
     }
 
-    /// The orientation sensor runs only while a panel that follows it is lit.
+    /// The orientation sensor runs only while a panel that follows it is lit,
+    /// and so does face down detection.
     pub(super) fn synchronize_orientation_demand(&self) {
         if let Some(sensor) = &self.orientation_sensor {
             sensor.set_wanted(self.scanouts.iter().any(|scanout| {
                 scanout.powered && output_topology::orientation_sensor_output(&scanout.output.name)
             }));
+        }
+        if let Some(sensors) = &self.events.screen_sensors {
+            let phone = self
+                .events
+                .wayland
+                .as_ref()
+                .is_some_and(|frontend| frontend.mobile_shell());
+            sensors.want_face_down(
+                phone
+                    && dpms::face_down_detection()
+                    && !self.events.ambient_display.refresh_under_way()
+                    && self.scanouts.iter().any(|scanout| {
+                        scanout.powered && output_policy::is_internal_panel(&scanout.output.name)
+                    }),
+            );
         }
     }
 

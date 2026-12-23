@@ -101,6 +101,39 @@ pub(super) fn start_orientation_sensor(
     }
 }
 
+pub(super) fn start_screen_sensors(
+    event_loop: &mut EventLoop<'_, RuntimeState>,
+) -> Result<Option<screen_sensors::ScreenSensors>, Box<dyn Error>> {
+    match screen_sensors::ScreenSensors::start() {
+        Ok((sensors, source)) => {
+            event_loop
+                .handle()
+                .insert_source(source, |event, _, state: &mut RuntimeState| match event {
+                    ChannelEvent::Msg(screen_sensors::Reading::FaceDown(down)) => {
+                        state.idle_policy.set_face_down(down, Instant::now());
+                    }
+                    ChannelEvent::Msg(screen_sensors::Reading::Covered { question, covered }) => {
+                        if state.wake_question != Some(question) {
+                            return;
+                        }
+                        state.wake_question = None;
+                        if covered {
+                            info!("wake key ignored: something covers the screen");
+                        } else {
+                            state.wake_key_confirmed = true;
+                        }
+                    }
+                    ChannelEvent::Closed => {}
+                })?;
+            Ok(Some(sensors))
+        }
+        Err(error) => {
+            warn!(%error, "could not start the screen's sensor worker");
+            Ok(None)
+        }
+    }
+}
+
 pub(super) fn start_text_prediction(
     event_loop: &mut EventLoop<'_, RuntimeState>,
 ) -> Result<Option<text_prediction::TextPredictionService>, Box<dyn Error>> {

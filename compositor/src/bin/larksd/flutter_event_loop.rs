@@ -975,6 +975,7 @@ pub(super) fn run_flutter_event_loop(
     }
     crate::system_sound::start();
     let orientation_sensor = services::start_orientation_sensor(event_loop)?;
+    events.screen_sensors = services::start_screen_sensors(event_loop)?;
     events.text_prediction = services::start_text_prediction(event_loop)?;
     let (volition_wake, volition_wake_source) = make_ping()?;
     // Queued Volition records are acknowledged at the top of each iteration.

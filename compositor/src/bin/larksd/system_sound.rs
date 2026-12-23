@@ -169,6 +169,18 @@ pub(crate) fn charging() -> bool {
     CHARGING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+fn on_wireless_charger() -> bool {
+    let Ok(supplies) = std::fs::read_dir("/sys/class/power_supply") else {
+        return false;
+    };
+    supplies.flatten().any(|supply| {
+        let is = |name: &str, value: &str| {
+            std::fs::read_to_string(supply.path().join(name)).is_ok_and(|text| text.trim() == value)
+        };
+        is("type", "Wireless") && is("online", "1")
+    })
+}
+
 fn follow_charger() -> zbus::Result<()> {
     let bus = zbus::blocking::Connection::system()?;
     let upower = zbus::blocking::Proxy::new(
@@ -180,9 +192,20 @@ fn follow_charger() -> zbus::Result<()> {
     let changes = upower.receive_property_changed::<bool>("OnBattery");
     let mut on_battery: bool = upower.get_property("OnBattery")?;
     CHARGING.store(!on_battery, std::sync::atomic::Ordering::Relaxed);
+    let mut wireless = on_wireless_charger();
     for change in changes {
         let now = change.get()?;
         CHARGING.store(!now, std::sync::atomic::Ordering::Relaxed);
+        if on_battery != now {
+            // A phone nudged on a wireless charger stays dark, as on Android.
+            let was_wireless = std::mem::replace(&mut wireless, on_wireless_charger());
+            #[cfg(feature = "flutter")]
+            if !(if now { was_wireless } else { wireless }) {
+                crate::dpms::note_plugged();
+            }
+            #[cfg(not(feature = "flutter"))]
+            let _ = was_wireless;
+        }
         if on_battery && !now {
             play(SystemSound::Charging);
             if policy().charging_vibrates() {
