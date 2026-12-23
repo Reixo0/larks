@@ -123,4 +123,47 @@ void main() {
     expect(gains[1], closeTo(0.749, 0.002));
     expect(gains[2], closeTo(0.510, 0.002));
   });
+
+  test('extra dim shares the tint with Night Light and is kept', () {
+    const plain = ShellDisplaySettings();
+    expect(plain.tint, [1, 1, 1]);
+    final dim = ShellDisplaySettings.fromJson(const {
+      'extraDim': true,
+      'extraDimStrength': 90,
+      'fontSize': 130,
+      'boldText': true,
+      'tapToWake': false,
+    });
+    // Android's strongest leaves 40 % of a colour's value.
+    expect(dim.tint.first, closeTo(0.403, 0.001));
+    final both = ShellDisplaySettings.fromJson({
+      ...dim.toJson(),
+      'nightLight': true,
+    });
+    expect(both.tint.last, lessThan(dim.tint.last));
+    expect(ShellDisplaySettings.fromJson(both.toJson()), both);
+    expect(dim.copyWith(extraDim: false).fontSize, 130);
+    expect(
+      ShellDisplaySettings.fromJson(const {'extraDimStrength': 5})
+          .extraDimStrength,
+      ShellDisplaySettings.weakest,
+    );
+  });
+
+  test('the screen saver starts off, with the clock, and is kept', () {
+    final plain = ShellDisplaySettings.fromJson(const {});
+    expect(plain.screenSaver, isFalse);
+    expect(plain.screenSaverKind, ScreenSaverKind.clock);
+    final colors = ShellDisplaySettings.fromJson(const {
+      'screenSaver': true,
+      'screenSaverKind': 'colors',
+    });
+    expect(colors.screenSaverKind, ScreenSaverKind.colors);
+    expect(ShellDisplaySettings.fromJson(colors.toJson()), colors);
+    expect(
+      ShellDisplaySettings.fromJson(const {'screenSaverKind': 'later'})
+          .screenSaverKind,
+      ScreenSaverKind.clock,
+    );
+  });
 }

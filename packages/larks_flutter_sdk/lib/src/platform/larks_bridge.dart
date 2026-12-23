@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 
 import '../input/input_layout.dart';
@@ -16,6 +17,7 @@ import '../models/input_device_capabilities.dart';
 import '../models/keyboard_configuration.dart';
 import '../models/output_configuration.dart';
 import '../models/power_button_action.dart';
+import '../models/screen_saver_phase.dart';
 import '../models/shortcut_configuration.dart';
 import '../models/suspend_mode.dart';
 import '../models/system_tray_item.dart';
@@ -536,6 +538,9 @@ class LarksBridge {
   /// the lock screen fades everything else to black, then calls
   /// [ambientDisplayReady]. False when the panel lights up again.
   Stream<bool> get ambientDisplay => _session.ambientDisplay;
+
+  /// Where the screen saver over the phone is.
+  ValueListenable<ScreenSaverPhase> get screenSaver => _session.screenSaver;
 
   /// The last of [ambientDisplay].
   bool get ambientDisplayActive => _session.ambientDisplayActive;

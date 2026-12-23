@@ -14,6 +14,7 @@ import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/system_services.dart'
     show hapticsServiceProvider;
 
+import '../../core/android_text_scaler.dart';
 import 'home_handle.dart';
 import '../shade/status_bar.dart' show systemBarsOverLight;
 
@@ -188,7 +189,7 @@ class _BottomGestureHandleState extends ConsumerState<BottomGestureHandle>
       shellSettingsProvider.select((s) => s.gestures.navigationBarHint),
     );
     final size = MediaQuery.sizeOf(context);
-    _dp = math.max(1.0, size.shortestSide / (1216 * 160 / 468));
+    _dp = math.max(1.0, androidDp(size.shortestSide));
     _syncPill();
     final controller = ref.read(referenceShellProvider.notifier);
 

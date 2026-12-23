@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 
+import '../../core/android_text_scaler.dart';
 import '../theme/phone_scheme.dart';
 import '../shade/shade_expansion_motion.dart' show androidDuration;
 import 'keyguard_pin_shapes.dart';
@@ -159,10 +160,18 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
         ? widget.digits
         : const <int>[1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
     final slots = <int?>[
-      d[0], d[1], d[2],
-      d[3], d[4], d[5],
-      d[6], d[7], d[8],
-      null, d[9], null,
+      d[0],
+      d[1],
+      d[2],
+      d[3],
+      d[4],
+      d[5],
+      d[6],
+      d[7],
+      d[8],
+      null,
+      d[9],
+      null,
     ];
     for (var slot = 0; slot < slots.length; slot++) {
       final column = slot % 3;
@@ -313,7 +322,7 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
 
 /// Logical pixels per dp on this screen: the phone's 1216 px wide panel is
 /// 415.7 dp (density 468).
-double _dp(Size size) => size.width / (1216 / 2.925);
+double _dp(Size size) => androidDp(size.width);
 
 /// One row of KeyguardPINView.animate: it starts 7.5 % of the time later
 /// than the row above, fades with LEGACY_DECELERATE and rises from
@@ -347,9 +356,9 @@ class _AppearRow extends StatelessWidget {
       final rise = progress >= 1
           ? 0.0
           : (KeyguardPinMetrics.appearRise +
-                KeyguardPinMetrics.appearRowRise * index) *
-            dp *
-            (1 - _Interpolators.standardDecelerate.transform(progress));
+                    KeyguardPinMetrics.appearRowRise * index) *
+                dp *
+                (1 - _Interpolators.standardDecelerate.transform(progress));
       return Opacity(
         opacity: progress >= 1 ? 1.0 : scaled(progress, index),
         child: Transform.translate(offset: Offset(0, rise), child: child),
@@ -400,7 +409,9 @@ class _PinKeyState extends State<_PinKey> with SingleTickerProviderStateMixin {
   late final AnimationController _press = AnimationController(vsync: this);
 
   void _down() {
-    if (!widget.enabled || widget.background == null || widget.enhancedPrivacy) {
+    if (!widget.enabled ||
+        widget.background == null ||
+        widget.enhancedPrivacy) {
       return;
     }
     _press.animateTo(1, duration: androidDuration(33), curve: Curves.linear);
@@ -439,34 +450,34 @@ class _PinKeyState extends State<_PinKey> with SingleTickerProviderStateMixin {
           onTap: widget.enabled ? widget.onTap : null,
           onLongPress: widget.enabled ? widget.onLongPress : null,
           child: AnimatedBuilder(
-          animation: Listenable.merge([_press, widget.appear]),
-          builder: (context, _) {
-            final pressed = _press.value;
-            final grown = _AppearRow.scaled(
-              widget.appear.value.clamp(0.0, 1.0),
-              widget.row,
-            );
-            final color = Color.lerp(
-              scheme.onSurface,
-              scheme.onPrimaryContainer,
-              pressed,
-            )!;
-            return CustomPaint(
-              painter: background == null
-                  ? null
-                  : _KeyDiscPainter(
-                      color: Color.lerp(
-                        background,
-                        scheme.primaryContainer,
-                        pressed,
-                      )!,
-                      pressed: pressed,
-                      grown: grown,
-                    ),
-              child: Center(child: widget.builder(color, 1 + 0.35 * pressed)),
-            );
-          },
-        ),
+            animation: Listenable.merge([_press, widget.appear]),
+            builder: (context, _) {
+              final pressed = _press.value;
+              final grown = _AppearRow.scaled(
+                widget.appear.value.clamp(0.0, 1.0),
+                widget.row,
+              );
+              final color = Color.lerp(
+                scheme.onSurface,
+                scheme.onPrimaryContainer,
+                pressed,
+              )!;
+              return CustomPaint(
+                painter: background == null
+                    ? null
+                    : _KeyDiscPainter(
+                        color: Color.lerp(
+                          background,
+                          scheme.primaryContainer,
+                          pressed,
+                        )!,
+                        pressed: pressed,
+                        grown: grown,
+                      ),
+                child: Center(child: widget.builder(color, 1 + 0.35 * pressed)),
+              );
+            },
+          ),
         ),
       ),
     );

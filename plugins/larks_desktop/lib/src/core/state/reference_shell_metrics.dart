@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../android_text_scaler.dart';
+
 class ReferenceShellMetrics {
   const ReferenceShellMetrics._();
 
@@ -64,7 +66,7 @@ class ReferenceShellMetrics {
   static double _androidDp(Size viewSize) {
     final side = viewSize.shortestSide;
     if (!side.isFinite || side <= 0) return 1;
-    final dp = side / (1216 * 160 / 468);
+    final dp = androidDp(side);
     return dp < 1 ? 1 : dp;
   }
 
@@ -120,7 +122,7 @@ class ReferenceShellMetrics {
     if (viewSize.width > viewSize.height) {
       keys = (viewSize.height * 0.44).clamp(0.0, edgePanelKeysMaxHeight);
     } else {
-      final dp = viewSize.shortestSide / (1216 * 160 / 468);
+      final dp = androidDp(viewSize.shortestSide);
       keys = (oskPortraitKeysDp * (dp < 1 ? 1 : dp)).clamp(
         0.0,
         edgePanelKeysMaxHeight,

@@ -912,3 +912,66 @@ fn desk_leaving_a_dark_phone_locks_it() {
     let mut policy = phone_beside_desk(now);
     assert!(!policy.set_phone_with_desk(None, now));
 }
+
+fn saver_policy(start: Instant) -> IdlePolicy {
+    let mut policy = IdlePolicy::default();
+    policy.configure(
+        IdlePolicyConfiguration {
+            dpms_timeout: Some(Duration::from_secs(60)),
+            lock_after_screen_off: Some(Duration::from_secs(5)),
+            ..IdlePolicyConfiguration::default()
+        },
+        start,
+    );
+    policy
+}
+
+#[test]
+fn the_screen_saver_takes_the_place_of_a_dark_screen_while_charging() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut policy = saver_policy(start);
+    policy.allow_saver(true);
+    assert_eq!(
+        policy.evaluate(at(60), false, [(output(1), true)]),
+        IdlePolicyActions::default()
+    );
+    assert!(policy.saver_showing());
+    // The phone locks behind it.
+    assert!(policy.evaluate(at(65), false, [(output(1), true)]).lock);
+    assert!(policy.saver_showing());
+    assert_eq!(policy.next_deadline(), None);
+    // Off the charger, the screen turns off.
+    policy.allow_saver(false);
+    let actions = policy.evaluate(at(70), false, [(output(1), true)]);
+    assert_eq!(actions.power_requests.len(), 1);
+    assert!(!policy.saver_showing());
+}
+
+#[test]
+fn input_and_the_power_button_end_the_screen_saver() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut policy = saver_policy(start);
+    policy.allow_saver(true);
+    policy.evaluate(at(60), false, [(output(1), true)]);
+    assert!(policy.note_activity(at(61)).is_empty());
+    assert!(!policy.saver_showing());
+    policy.evaluate(at(121), false, [(output(1), true)]);
+    assert!(policy.saver_showing());
+    let actions = policy.toggle_now([(output(1), true)], at(122));
+    assert!(!actions.power_requests[0].powered);
+    assert!(!policy.saver_showing());
+}
+
+#[test]
+fn a_previewed_screen_saver_still_goes_dark_on_battery() {
+    let start = Instant::now();
+    let mut policy = saver_policy(start);
+    policy.preview_saver(start);
+    policy.evaluate(start + Duration::from_secs(30), false, [(output(1), true)]);
+    assert!(policy.saver_showing());
+    let actions = policy.evaluate(start + Duration::from_secs(60), false, [(output(1), true)]);
+    assert_eq!(actions.power_requests.len(), 1);
+    assert!(!policy.saver_showing());
+}

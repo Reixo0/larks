@@ -218,6 +218,9 @@ class ShellSettingsController extends Notifier<ShellSettings> {
   void setNightLight(bool on) =>
       _update(state.copyWith(display: state.display.copyWith(nightLight: on)));
 
+  void setExtraDim(bool on) =>
+      _update(state.copyWith(display: state.display.copyWith(extraDim: on)));
+
   void setAdaptiveBrightness(bool on) => _update(
     state.copyWith(display: state.display.copyWith(adaptiveBrightness: on)),
   );

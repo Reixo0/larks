@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/environment.dart';
 import 'package:larks_flutter_sdk/input.dart';
 
+import 'android_text_scaler.dart';
 import '../desktop/desktop_input_layout_publisher.dart';
 import '../dev/desktop_benchmark_binding.dart';
 import '../desktop/desktop_pet_holds.dart';
@@ -45,6 +46,7 @@ import 'package:larks_flutter_sdk/shell.dart';
 import 'shell_runtime_bindings.dart';
 import 'shell_secure_stage.dart';
 import '../phone/lock/lock_screen_layer.dart';
+import '../phone/lock/screen_saver.dart';
 import '../phone/theme/phone_scheme.dart' show PhonePalette;
 
 const _shellDragDevices = <PointerDeviceKind>{
@@ -380,6 +382,7 @@ class _ProfileScene extends StatelessWidget {
                     // Over everything on the phone, like the lock screen it comes
                     // from.
                     const UnlockedAmbientDisplay(),
+                    const ScreenSaverLayer(),
                     // Volume shows over the lock screen too, as on any phone.
                     const PixelVolumeDialog(),
                     // Android's clipboard overlay, in the screenshot window layer.
@@ -435,21 +438,35 @@ class _ProfileScene extends StatelessWidget {
   }
 }
 
-class _ShellEnvironment extends StatelessWidget {
+class _ShellEnvironment extends ConsumerWidget {
   const _ShellEnvironment({required this.profile, required this.child});
 
   final ReferenceShellProfile profile;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Android's text size and bold text are the phone's.
+    final (fontSize, bold) = profile == ReferenceShellProfile.mobile
+        ? ref.watch(
+            shellSettingsProvider.select(
+              (s) => (s.display.fontSize, s.display.boldText),
+            ),
+          )
+        : (100, false);
+    androidDisplaySize = profile == ReferenceShellProfile.mobile
+        ? View.of(context).devicePixelRatio / 2
+        : 1;
     final animatedTheme = context.shellTheme;
     final textInputPolicy = TapRegionSurface(
       child: ShellDefaultTextStyle(child: child),
     );
     return MediaQuery(
-      data: MediaQueryData.fromView(View.of(context))
-          .copyWith(platformBrightness: animatedTheme.brightness),
+      data: MediaQueryData.fromView(View.of(context)).copyWith(
+        platformBrightness: animatedTheme.brightness,
+        textScaler: AndroidTextScaler(fontSize),
+        boldText: bold,
+      ),
       child: ScrollConfiguration(
         behavior: const _ShellScrollBehavior(),
         child: profile == ReferenceShellProfile.mobile

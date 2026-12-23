@@ -67,6 +67,11 @@ const ENTER_PULSE: u8 = 3;
 const SCREEN_OFF: u8 = 4;
 /// Screen-on reveal (AOD off): shell sweeps LightRevealScrim open on wake.
 const SCREEN_ON: u8 = 5;
+/// The screen saver comes over everything, fades away, or is gone at once
+/// because the screen went dark.
+const SAVER_ENTER: u8 = 6;
+const SAVER_LEAVE: u8 = 7;
+const SAVER_DROP: u8 = 8;
 const READY: u8 = 1;
 const PULSE: u8 = 2;
 
@@ -167,6 +172,8 @@ impl AmbientDisplay {
 
 #[derive(Debug, Default)]
 pub(super) struct AmbientDisplay {
+    /// The shell shows the screen saver.
+    saver_shown: bool,
     /// Outputs a Wayland client is turning off, such as the proximity sensor's
     /// during a call: that is a plain blank, with no lock and no picture.
     pub(super) client_off: BTreeSet<OutputId>,
@@ -774,6 +781,37 @@ fn screen_off_output_to_hold(scanouts: &[Scanout], events: &RuntimeState) -> Opt
         return None;
     }
     (events.output_power_requests.get(&output) == Some(&false)).then_some(output)
+}
+
+/// Tells the shell when the idle policy's screen saver comes and goes. While
+/// the screen turns off the saver stays, so nothing under it flashes.
+pub(super) fn synchronize_saver(
+    runtime: &mut FlutterRuntime,
+    scanouts: &[Scanout],
+    events: &mut RuntimeState,
+) {
+    let showing = events.idle_policy.saver_showing();
+    if showing == events.ambient_display.saver_shown {
+        return;
+    }
+    let lit = scanouts.iter().any(|scanout| scanout.powered);
+    if !showing
+        && lit
+        && (events.output_power_requests.values().any(|powered| !powered)
+            || events.ambient_display.screen_off_animating())
+    {
+        return;
+    }
+    events.ambient_display.saver_shown = showing;
+    send(
+        runtime,
+        match (showing, lit) {
+            (true, _) => SAVER_ENTER,
+            (false, true) => SAVER_LEAVE,
+            (false, false) => SAVER_DROP,
+        },
+    );
+    info!(showing, "screen saver");
 }
 
 fn lock_now(events: &mut RuntimeState) {

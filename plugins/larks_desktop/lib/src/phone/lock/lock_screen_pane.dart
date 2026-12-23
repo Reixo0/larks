@@ -570,9 +570,10 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
           onPointerDown: allowsSwipe
               ? (event) {
                   if (!mounted) return;
-                  ref.read(shadeExpansionProvider).current?.touchDown(
-                    event.pointer,
-                  );
+                  ref
+                      .read(shadeExpansionProvider)
+                      .current
+                      ?.touchDown(event.pointer);
                 }
               : null,
           onPointerUp: (event) {
@@ -836,7 +837,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                         // Gaussian sigma, matching the shade.
                         sigma: ShellTheme.of(context).backdropBlurEnabled
                             ? ShellTheme.of(context).backdropBlurSigma *
-                                  (size.width / (1216 / 2.925))
+                                  (androidDp(size.width))
                             : 0,
                       ),
                     ),

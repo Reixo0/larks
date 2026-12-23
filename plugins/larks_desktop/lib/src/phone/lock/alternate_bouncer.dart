@@ -192,7 +192,7 @@ class _AlternateBouncerOverlayState
         if (progress <= 0 && !state.showing) return const SizedBox.shrink();
         final size = MediaQuery.sizeOf(context);
         // The lock ring's dp (_LockFingerprintRing), so both sit as one.
-        final dp = size.width / (1216 / 2.925);
+        final dp = androidDp(size.width);
         final sensor = authentication.fingerprintSensor;
         final center = sensor != null && size.height >= size.width
             ? Offset(

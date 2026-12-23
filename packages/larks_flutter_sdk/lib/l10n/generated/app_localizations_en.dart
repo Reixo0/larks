@@ -1588,6 +1588,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickSettingsBalanced => 'Balanced';
 
   @override
+  String get quickSettingsExtraDim => 'Extra dim';
+
+  @override
   String get quickSettingsNightLight => 'Night Light';
 
   @override

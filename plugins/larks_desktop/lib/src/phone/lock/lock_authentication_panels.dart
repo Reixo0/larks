@@ -366,7 +366,7 @@ class _MobileLockAuthenticationPanel extends StatelessWidget {
     final l10n = context.l10n;
     final scheme = phoneSchemeOf(context);
     final size = MediaQuery.sizeOf(context);
-    final dp = size.width / (1216 / 2.925);
+    final dp = androidDp(size.width);
     final blur = ShellTheme.of(context).backdropBlurEnabled;
     final prompt = state.prompt;
     final error =

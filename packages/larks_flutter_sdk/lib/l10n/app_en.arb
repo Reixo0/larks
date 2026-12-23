@@ -2268,6 +2268,10 @@
   "@quickSettingsBalanced": {
     "description": "English UI text for quickSettingsBalanced."
   },
+  "quickSettingsExtraDim": "Extra dim",
+  "@quickSettingsExtraDim": {
+    "description": "English UI text for quickSettingsExtraDim."
+  },
   "quickSettingsNightLight": "Night Light",
   "@quickSettingsNightLight": {
     "description": "English UI text for quickSettingsNightLight."

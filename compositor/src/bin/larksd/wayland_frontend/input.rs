@@ -1870,7 +1870,8 @@ fn process_input_event(
             .is_some_and(|frontend| frontend.mobile_shell);
         // KEY_WAKEUP (143) wakes the built-in panel and reaches no client.
         if key_event.key_code().raw() == 143 + 8 {
-            state.wake_key_pressed |= key_event.state() == KeyState::Pressed;
+            state.wake_key_pressed |= key_event.state() == KeyState::Pressed
+                && crate::dpms::wakes(&key_event.device().name());
             return false;
         }
         if key_event.key_code().raw() == 116 + 8 {

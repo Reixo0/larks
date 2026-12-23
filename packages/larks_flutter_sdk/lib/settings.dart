@@ -61,7 +61,8 @@ export 'src/settings/settings_store.dart'
         SettingsStore;
 export 'src/settings/day_schedule.dart'
     show DaySchedule, DayScheduleMode, DayWindow, GeoPlace;
-export 'src/settings/display_settings.dart' show ShellDisplaySettings;
+export 'src/settings/display_settings.dart'
+    show ScreenSaverKind, ShellDisplaySettings;
 export 'src/settings/power_menu_settings.dart'
     show PowerMenuAction, PowerMenuLayout, PowerMenuSettings, PowerMenuTile;
 export 'src/settings/shell_settings.dart'

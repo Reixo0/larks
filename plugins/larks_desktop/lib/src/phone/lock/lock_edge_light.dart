@@ -122,7 +122,7 @@ class _LockEdgeLightState extends ConsumerState<_LockEdgeLight>
           animation: ctrl,
           builder: (context, _) {
             final size = MediaQuery.sizeOf(context);
-            final dp = size.width / (1216 / 2.925);
+            final dp = androidDp(size.width);
             return CustomPaint(
               painter: _EdgeLightPainter(
                 progress: ctrl.value,

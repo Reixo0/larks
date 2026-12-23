@@ -23,6 +23,7 @@ import '../../core/motion/android_motion.dart';
 import '../../core/output/phone_desk.dart';
 import '../../core/state/quick_settings.dart';
 import '../../core/state/reference_shell_controller.dart';
+import '../../core/android_text_scaler.dart' show atDefaultDisplaySize;
 import '../../core/state/reference_shell_state.dart' show GestureDragPhase;
 import '../../core/state/system_level_hud.dart';
 import '../gestures/back_gesture_layer.dart' show MobileBackGestureLayer;
@@ -634,7 +635,9 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
     // the slider, the selected mode staying in the slot over it. Its
     // background is then 60 dp tall and three buttons + 12 dp wide, from the
     // dialog's right edge (RingerDrawerConstraintsUtils, landscape).
-    final sideways = view.width > view.height && view.shortestSide < 600;
+    final sideways =
+        view.width > view.height &&
+        atDefaultDisplaySize(view.shortestSide) < 600;
     Rect sideBackground(double open) => Rect.fromLTRB(
       rest.right -
           (_Dimens.width +

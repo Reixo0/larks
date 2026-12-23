@@ -55,7 +55,10 @@ class _MobileLockPinStageState extends ConsumerState<_MobileLockPinStage> {
   @override
   void initState() {
     super.initState();
-    final scramble = ref.read(shellSettingsProvider).lockScreen.scramblePinLayout;
+    final scramble = ref
+        .read(shellSettingsProvider)
+        .lockScreen
+        .scramblePinLayout;
     _lastScramble = scramble;
     _refreshKeypadDigits(scramble);
   }
@@ -64,7 +67,10 @@ class _MobileLockPinStageState extends ConsumerState<_MobileLockPinStage> {
   void didUpdateWidget(covariant _MobileLockPinStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.interactive && !oldWidget.interactive) {
-      final scramble = ref.read(shellSettingsProvider).lockScreen.scramblePinLayout;
+      final scramble = ref
+          .read(shellSettingsProvider)
+          .lockScreen
+          .scramblePinLayout;
       _lastScramble = scramble;
       _refreshKeypadDigits(scramble);
     } else if (!widget.interactive && oldWidget.interactive) {
@@ -182,7 +188,10 @@ class _MobileLockPinStageState extends ConsumerState<_MobileLockPinStage> {
 
   void _reject() {
     _pinRejectHaptics(ref.read(hapticsServiceProvider));
-    final scramble = ref.read(shellSettingsProvider).lockScreen.scramblePinLayout;
+    final scramble = ref
+        .read(shellSettingsProvider)
+        .lockScreen
+        .scramblePinLayout;
     setState(() {
       _scrub();
       _wrong = true;
@@ -633,7 +642,7 @@ class _KeyguardBouncerState extends State<_KeyguardBouncer>
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
     final size = MediaQuery.sizeOf(context);
-    final dp = size.width / (1216 / 2.925);
+    final dp = androidDp(size.width);
     return Positioned.fill(
       child: Stack(
         fit: StackFit.expand,

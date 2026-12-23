@@ -134,6 +134,35 @@ impl DpmsTopologyGuard {
     }
 }
 
+/// Whether a double tap on the dark screen turns it on ("Tap to wake").
+static TAP_TO_WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Whether the screen saver shows while the phone charges.
+static SCREEN_SAVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Takes the settings as they are now.
+pub(super) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
+    let on = document
+        .get("display")
+        .and_then(|display| display.get("tapToWake"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    TAP_TO_WAKE.store(on, std::sync::atomic::Ordering::Relaxed);
+    let saver = document
+        .get("display")
+        .and_then(|display| display.get("screenSaver"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    SCREEN_SAVER.store(saver, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether KEY_WAKEUP from the device named `device` may wake: the touch
+/// controller's gestures only with the setting on.
+#[cfg(feature = "flutter")]
+pub(super) fn wakes(device: &str) -> bool {
+    !device.ends_with("_gesture") || TAP_TO_WAKE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// KEY_WAKEUP, such as a touch controller's double tap, is a key press that
 /// also lights the built-in panel, even beside a desk where other keys leave
 /// it dark. It never turns a lit panel off and never unlocks.
@@ -328,6 +357,13 @@ pub(super) fn synchronize_idle_dpms(scanouts: &[Scanout], events: &mut RuntimeSt
             .as_ref()
             .is_some_and(|authentication| authentication.locked());
     events.idle_policy.set_locked_screen(locked_screen);
+    let saver = SCREEN_SAVER.load(std::sync::atomic::Ordering::Relaxed)
+        && system_sound::charging()
+        && events
+            .wayland
+            .as_ref()
+            .is_some_and(|frontend| frontend.mobile_shell());
+    events.idle_policy.allow_saver(saver);
     let inhibited = events.frontend_mut().idle_inhibited();
     let idle_policy::IdlePolicyActions {
         power_requests,

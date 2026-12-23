@@ -2,6 +2,9 @@ import 'package:meta/meta.dart';
 
 import 'day_schedule.dart';
 
+/// Android's Clock and Colors screen savers.
+enum ScreenSaverKind { clock, colors }
+
 /// Larks's `display` settings: Night Light, when the dark theme comes and
 /// goes, and adaptive brightness. Whether the theme is dark is
 /// `appearance.colorSchemePreference`. Times are minutes from midnight;
@@ -17,6 +20,14 @@ class ShellDisplaySettings {
     this.adaptiveOneShot = false,
     this.minimumRefreshRate = 60,
     this.extremeRefreshRate = false,
+    this.extraDim = false,
+    this.extraDimStrength = defaultStrength,
+    this.extraDimPersist = false,
+    this.fontSize = 100,
+    this.boldText = false,
+    this.tapToWake = true,
+    this.screenSaver = false,
+    this.screenSaverKind = ScreenSaverKind.clock,
   });
 
   /// config_nightDisplayColorTemperature{Min,Max}, and where the default of
@@ -41,6 +52,29 @@ class ShellDisplaySettings {
   final int minimumRefreshRate;
   final bool extremeRefreshRate;
 
+  /// Dims the screen below its lowest brightness, by [extraDimStrength]
+  /// percent; unless [extraDimPersist], a restart of the phone ends it.
+  final bool extraDim;
+  final int extraDimStrength;
+  final bool extraDimPersist;
+
+  /// config_reduceBrightColorsStrength{Min,Max,Default}.
+  static const int weakest = 25;
+  static const int strongest = 90;
+  static const int defaultStrength = 50;
+
+  /// Android's font scale in percent, and its bold text.
+  final int fontSize;
+  final bool boldText;
+
+  /// Whether a double tap on the dark screen turns it on; larksd reads it.
+  final bool tapToWake;
+
+  /// Whether a charging phone shows [screenSaverKind] instead of a dark
+  /// screen; larksd reads the first.
+  final bool screenSaver;
+  final ScreenSaverKind screenSaverKind;
+
   /// How much red, green and blue Night Light leaves while it is on
   /// (config_nightDisplayColorTemperatureCoefficientsNative).
   List<double> get nightLightGains {
@@ -54,17 +88,46 @@ class ShellDisplaySettings {
     ];
   }
 
-  ShellDisplaySettings copyWith({bool? nightLight, bool? adaptiveBrightness}) =>
-      ShellDisplaySettings(
-        nightLight: nightLight ?? this.nightLight,
-        nightLightSchedule: nightLightSchedule,
-        nightLightIntensity: nightLightIntensity,
-        darkSchedule: darkSchedule,
-        adaptiveBrightness: adaptiveBrightness ?? this.adaptiveBrightness,
-        adaptiveOneShot: adaptiveOneShot,
-        minimumRefreshRate: minimumRefreshRate,
-        extremeRefreshRate: extremeRefreshRate,
-      );
+  /// How much of every colour Extra dim leaves
+  /// (config_reduceBrightColorsCoefficientsNonlinear).
+  double get extraDimGain {
+    final strength = extraDimStrength / 100;
+    return -0.4429953456 * strength * strength -
+        0.2434077725 * strength +
+        0.9809063061;
+  }
+
+  /// What Night Light and Extra dim leave of red, green and blue together.
+  List<double> get tint {
+    final dim = extraDim ? extraDimGain : 1.0;
+    return <double>[
+      for (final gain in nightLight ? nightLightGains : const <double>[1, 1, 1])
+        gain * dim,
+    ];
+  }
+
+  ShellDisplaySettings copyWith({
+    bool? nightLight,
+    bool? adaptiveBrightness,
+    bool? extraDim,
+  }) => ShellDisplaySettings(
+    nightLight: nightLight ?? this.nightLight,
+    nightLightSchedule: nightLightSchedule,
+    nightLightIntensity: nightLightIntensity,
+    darkSchedule: darkSchedule,
+    adaptiveBrightness: adaptiveBrightness ?? this.adaptiveBrightness,
+    adaptiveOneShot: adaptiveOneShot,
+    minimumRefreshRate: minimumRefreshRate,
+    extremeRefreshRate: extremeRefreshRate,
+    extraDim: extraDim ?? this.extraDim,
+    extraDimStrength: extraDimStrength,
+    extraDimPersist: extraDimPersist,
+    fontSize: fontSize,
+    boldText: boldText,
+    tapToWake: tapToWake,
+    screenSaver: screenSaver,
+    screenSaverKind: screenSaverKind,
+  );
 
   Map<String, Object> toJson() => <String, Object>{
     'nightLight': nightLight,
@@ -75,6 +138,14 @@ class ShellDisplaySettings {
     'adaptiveOneShot': adaptiveOneShot,
     'minimumRefreshRate': minimumRefreshRate,
     'extremeRefreshRate': extremeRefreshRate,
+    'extraDim': extraDim,
+    'extraDimStrength': extraDimStrength,
+    'extraDimPersist': extraDimPersist,
+    'fontSize': fontSize,
+    'boldText': boldText,
+    'tapToWake': tapToWake,
+    'screenSaver': screenSaver,
+    'screenSaverKind': screenSaverKind.name,
   };
 
   factory ShellDisplaySettings.fromJson(Object? value) {
@@ -82,6 +153,8 @@ class ShellDisplaySettings {
     final intensity = json['nightLightIntensity'];
     final adaptive = json['adaptiveBrightness'];
     final minimum = json['minimumRefreshRate'];
+    final strength = json['extraDimStrength'];
+    final font = json['fontSize'];
     return ShellDisplaySettings(
       nightLight: json['nightLight'] == true,
       nightLightSchedule: DaySchedule.fromJson(json, 'nightLight'),
@@ -93,6 +166,18 @@ class ShellDisplaySettings {
       adaptiveOneShot: json['adaptiveOneShot'] == true,
       minimumRefreshRate: minimum is num ? minimum.round().clamp(60, 1000) : 60,
       extremeRefreshRate: json['extremeRefreshRate'] == true,
+      extraDim: json['extraDim'] == true,
+      extraDimStrength: strength is num
+          ? strength.round().clamp(weakest, strongest)
+          : defaultStrength,
+      extraDimPersist: json['extraDimPersist'] == true,
+      fontSize: font is num ? font.round().clamp(85, 200) : 100,
+      boldText: json['boldText'] == true,
+      tapToWake: json['tapToWake'] != false,
+      screenSaver: json['screenSaver'] == true,
+      screenSaverKind:
+          ScreenSaverKind.values.asNameMap()[json['screenSaverKind']] ??
+          ScreenSaverKind.clock,
     );
   }
 
@@ -106,7 +191,15 @@ class ShellDisplaySettings {
       other.adaptiveBrightness == adaptiveBrightness &&
       other.adaptiveOneShot == adaptiveOneShot &&
       other.minimumRefreshRate == minimumRefreshRate &&
-      other.extremeRefreshRate == extremeRefreshRate;
+      other.extremeRefreshRate == extremeRefreshRate &&
+      other.extraDim == extraDim &&
+      other.extraDimStrength == extraDimStrength &&
+      other.extraDimPersist == extraDimPersist &&
+      other.fontSize == fontSize &&
+      other.boldText == boldText &&
+      other.tapToWake == tapToWake &&
+      other.screenSaver == screenSaver &&
+      other.screenSaverKind == screenSaverKind;
 
   @override
   int get hashCode => Object.hash(
@@ -118,5 +211,13 @@ class ShellDisplaySettings {
     adaptiveOneShot,
     minimumRefreshRate,
     extremeRefreshRate,
+    extraDim,
+    extraDimStrength,
+    extraDimPersist,
+    fontSize,
+    boldText,
+    tapToWake,
+    screenSaver,
+    screenSaverKind,
   );
 }

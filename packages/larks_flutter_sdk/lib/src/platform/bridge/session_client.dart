@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 
 import '../../models/power_button_action.dart';
+import '../../models/screen_saver_phase.dart';
 import '../../models/suspend_mode.dart';
 import '../../models/ui_development.dart';
 import '../ui_development_protocol.dart';
@@ -25,6 +27,9 @@ final class BridgeSessionClient {
   static const int _ambientEnterPulse = 3;
   static const int _ambientScreenOff = 4;
   static const int _ambientScreenOn = 5;
+  static const int _saverEnter = 6;
+  static const int _saverLeave = 7;
+  static const int _saverDrop = 8;
   static const int _ambientReady = 1;
   static const int _ambientPulse = 2;
   static final Uint8List _hapticPrewarmPayload = Uint8List.fromList(const <int>[
@@ -51,6 +56,12 @@ final class BridgeSessionClient {
       StreamController<LarksUiDevelopmentState>.broadcast(sync: true);
   final StreamController<bool> _ambientDisplay =
       StreamController<bool>.broadcast(sync: true);
+
+  /// Whether the screen saver covers the phone, and whether it last left with
+  /// the screen already dark.
+  final ValueNotifier<ScreenSaverPhase> screenSaver = ValueNotifier(
+    ScreenSaverPhase.gone,
+  );
   final StreamController<bool> _screenPowerOff =
       StreamController<bool>.broadcast(sync: true);
   final LarksUiDevelopmentProtocol _uiDevelopmentProtocol =
@@ -155,6 +166,12 @@ final class BridgeSessionClient {
         _ambientDisplayActive = false;
         _ambientDisplayPulse = false;
         _ambientDisplay.add(false);
+      case _saverEnter:
+        screenSaver.value = ScreenSaverPhase.shown;
+      case _saverLeave:
+        screenSaver.value = ScreenSaverPhase.leaving;
+      case _saverDrop:
+        screenSaver.value = ScreenSaverPhase.gone;
       case _ambientScreenOff:
         _screenPowerOffActive = true;
         _screenPowerOffTextureId = data.lengthInBytes >= 9
@@ -224,9 +241,7 @@ final class BridgeSessionClient {
   }
 
   int restoreOfficialUi() {
-    return _sendUiDevelopmentCommand(
-      LarksUiDevelopmentCommand.restoreOfficial,
-    );
+    return _sendUiDevelopmentCommand(LarksUiDevelopmentCommand.restoreOfficial);
   }
 
   int revertLastWorkingUi() {

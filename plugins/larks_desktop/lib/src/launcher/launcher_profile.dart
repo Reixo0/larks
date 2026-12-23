@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/settings.dart';
 
+import '../core/android_text_scaler.dart';
 import '../core/state/reference_shell_metrics.dart';
 
 /// Home screen settings, after Lawnchair's (Settings > Home screen and
@@ -163,7 +164,7 @@ class PhoneHomeMetrics {
   /// Logical pixels per Android dp.
   final double dp;
 
-  static double _dp(Size size) => size.shortestSide / (1216 * 160 / 468);
+  static double _dp(Size size) => androidDp(size.shortestSide);
 
   /// The side margin of the workspace and the dock.
   double get side => 8 * dp * profile.layout.sideFactor;
@@ -237,5 +238,5 @@ class PhoneHomeMetrics {
 
   /// Whether [size] is an upright phone, which gets this layout.
   static bool applies(Size size) =>
-      size.height > size.width && size.shortestSide < 700;
+      size.height > size.width && atDefaultDisplaySize(size.shortestSide) < 700;
 }

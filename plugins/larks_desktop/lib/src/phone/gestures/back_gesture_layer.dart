@@ -19,6 +19,7 @@ import 'package:larks_flutter_sdk/settings.dart'
         shellSettingsSyncStatusProvider;
 import 'package:larks_flutter_sdk/system_services.dart';
 
+import '../../core/android_text_scaler.dart';
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
 import '../theme/phone_scheme.dart';
 import 'overlay_back.dart';
@@ -165,7 +166,7 @@ class _MobileBackGestureLayerState extends ConsumerState<MobileBackGestureLayer>
     final overlayBack = !shell.locked && ref.watch(overlayBackProvider) != null;
     final gestures = ref.watch(shellSettingsProvider.select((s) => s.gestures));
     final size = MediaQuery.sizeOf(context);
-    _dp = math.max(1.0, size.shortestSide / (1216 * 160 / 468));
+    _dp = math.max(1.0, androidDp(size.shortestSide));
     final strips = ReferenceShellMetrics.backGestureRects(
       size,
       bottom: shell.keyboard

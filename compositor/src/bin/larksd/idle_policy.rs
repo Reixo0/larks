@@ -517,6 +517,18 @@ pub(super) struct IdlePolicy {
     dimmed: bool,
     dim_applied: bool,
     phone: Option<PhoneScreen>,
+    /// Whether the display timeout shows the screen saver instead of turning
+    /// the screen off: it is on and the phone charges.
+    saver_allowed: bool,
+    saver: Option<Saver>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Saver {
+    /// It took the place of a dark screen, while `saver_allowed`.
+    Idle,
+    /// Settings asked to see it: the screen still turns off on time.
+    Preview,
 }
 
 impl Default for IdlePolicy {
@@ -538,6 +550,8 @@ impl Default for IdlePolicy {
             dimmed: false,
             dim_applied: false,
             phone: None,
+            saver_allowed: false,
+            saver: None,
         }
     }
 }
@@ -545,6 +559,20 @@ impl Default for IdlePolicy {
 impl IdlePolicy {
     pub(super) fn power_button_action(&self) -> PowerButtonAction {
         self.configuration.power_button_action
+    }
+
+    pub(super) fn allow_saver(&mut self, allowed: bool) {
+        self.saver_allowed = allowed;
+    }
+
+    pub(super) fn saver_showing(&self) -> bool {
+        self.saver.is_some()
+    }
+
+    /// Shows the screen saver now, until the next input.
+    pub(super) fn preview_saver(&mut self, now: Instant) {
+        self.reset_idle_interval(now);
+        self.saver = Some(Saver::Preview);
     }
 
     pub(super) fn set_locked_screen(&mut self, locked: bool) {
@@ -810,8 +838,13 @@ impl IdlePolicy {
         }
 
         let phone = self.phone_output();
+        if self.saver == Some(Saver::Idle) && !self.saver_allowed {
+            // The charger is gone: the screen turns off as it would have.
+            self.dpms_triggered = false;
+        }
         if !self.dpms_triggered
             && !self.dimmed
+            && self.saver != Some(Saver::Idle)
             && self
                 .effective_dim_timeout()
                 .is_some_and(|timeout| elapsed >= timeout)
@@ -827,6 +860,18 @@ impl IdlePolicy {
                 .is_some_and(|timeout| elapsed >= timeout)
         {
             self.dpms_triggered = true;
+            if self.saver_allowed
+                && phone.is_none()
+                && outputs.clone().any(|(_, powered)| powered)
+            {
+                // As on Android, the phone locks behind the screen saver as
+                // it would behind a dark screen.
+                self.saver = Some(Saver::Idle);
+                self.dimmed = false;
+                actions.lock |= self.screen_went_off(now) == Some(true);
+                return actions;
+            }
+            self.saver = None;
             // The phone's panel keeps its own clock beside a desk.
             for (output, powered) in outputs.clone().filter(|(output, _)| Some(*output) != phone) {
                 if powered && self.blanked_outputs.insert(output) {
@@ -847,6 +892,7 @@ impl IdlePolicy {
         if actions.power_requests.is_empty()
             && (phone.is_none() || !outputs.clone().any(|(_, powered)| powered))
             && !self.suspend_triggered
+            && self.saver.is_none()
             && self
                 .effective_suspend_timeout()
                 .is_some_and(|timeout| elapsed >= timeout)
@@ -892,7 +938,7 @@ impl IdlePolicy {
             }
             deadline = earlier(deadline, self.effective_dpms_timeout());
         }
-        if !self.suspend_triggered {
+        if !self.suspend_triggered && self.saver.is_none() {
             deadline = earlier(deadline, self.effective_suspend_timeout());
         }
         deadline.map(|timeout| self.last_activity + timeout)
@@ -922,6 +968,7 @@ impl IdlePolicy {
         self.dpms_triggered = false;
         self.suspend_triggered = false;
         self.dimmed = false;
+        self.saver = None;
     }
 
     /// The screen just went dark: with a screen-off delay configured,

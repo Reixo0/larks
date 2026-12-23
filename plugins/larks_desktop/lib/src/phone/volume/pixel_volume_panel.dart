@@ -19,6 +19,7 @@ import 'package:larks_flutter_sdk/system_services.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../core/android_text_scaler.dart' show atDefaultDisplaySize;
 import '../../core/motion/android_motion.dart';
 import '../shade/media_output_dialog.dart';
 import '../shade/pixel_media_card.dart' show mediaCardProvider;
@@ -76,7 +77,7 @@ const List<AudioRole> _order = <AudioRole>[
 /// VolumePanelState: landscape uses the side-by-side layouts unless the
 /// screen is large (smallest width 600 dp and up).
 bool _phoneLandscape(Size view) =>
-    view.width > view.height && view.shortestSide < 600;
+    view.width > view.height && atDefaultDisplaySize(view.shortestSide) < 600;
 
 /// The volume bottom sheets' place (SystemUIDialogFactoryExt.createBottomSheet
 /// with VolumeNavigator's maxWidth): centred at the bottom, at most 800 dp
@@ -192,9 +193,7 @@ class _PixelVolumePanelState extends ConsumerState<PixelVolumePanel>
     final expandable =
         isPlaying && levels.containsKey(AudioRole.media) && roles.length > 1;
     final collapsedMediaOnly = expandable && !_expanded;
-    final shownRoles = collapsedMediaOnly
-        ? [levels[AudioRole.media]!]
-        : roles;
+    final shownRoles = collapsedMediaOnly ? [levels[AudioRole.media]!] : roles;
     final landscape = _phoneLandscape(MediaQuery.sizeOf(context));
 
     // MediaOutputComponent: where audio plays; a tap opens the output

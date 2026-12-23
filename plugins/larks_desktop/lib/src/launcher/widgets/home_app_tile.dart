@@ -65,20 +65,38 @@ class HomeAppTile extends StatelessWidget {
           ? context.l10n.homeFolderApps(name, item.folderApps.length)
           : name,
       excludeSemantics: true,
-      child: LayoutBuilder(
-        builder: (context, constraints) => Padding(
-          padding: EdgeInsets.only(
-            top: constraints.hasBoundedHeight
-                ? HomeTileMetrics.contentTop(constraints.maxHeight)
-                : 0,
+      // A larger name does not fit under its icon in a cell.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Padding(
+            padding: EdgeInsets.only(
+              top: constraints.hasBoundedHeight
+                  ? HomeTileMetrics.contentTop(constraints.maxHeight)
+                  : 0,
+            ),
+            child: _content(name, _gapIn(context, constraints.maxHeight)),
           ),
-          child: _content(name),
         ),
       ),
     );
   }
 
-  Widget _content(String name) {
+  /// The space over the label, less where the cell is too short for all of
+  /// it, as Launcher3 takes from the drawable padding first.
+  static double _gapIn(BuildContext context, double cellHeight) {
+    if (!cellHeight.isFinite) return HomeTileMetrics.labelGap;
+    final style = labelStyle;
+    final label =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return (cellHeight -
+            HomeTileMetrics.contentTop(cellHeight) -
+            HomeTileMetrics.iconBox -
+            label.ceilToDouble())
+        .clamp(0.0, HomeTileMetrics.labelGap);
+  }
+
+  Widget _content(String name, double gap) {
     return Column(
       children: [
         SizedBox.square(
@@ -106,7 +124,7 @@ class HomeAppTile extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(height: HomeTileMetrics.labelGap),
+        SizedBox(height: gap),
         Builder(
           builder: (context) {
             // Only an open folder fades its labels in.

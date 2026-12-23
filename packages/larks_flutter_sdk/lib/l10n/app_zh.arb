@@ -451,6 +451,7 @@
   "quickSettingsScreenRecording": "屏幕录制",
   "quickSettingsRecording": "正在录制",
   "quickSettingsBalanced": "均衡",
+  "quickSettingsExtraDim": "极暗",
   "quickSettingsNightLight": "夜间模式",
   "quickSettingsDarkTheme": "深色主题",
   "quickSettingsUntil": "直到 {time}",

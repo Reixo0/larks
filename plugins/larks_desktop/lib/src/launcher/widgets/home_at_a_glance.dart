@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -242,41 +244,45 @@ class _GlancePagerState extends State<_GlancePager> {
       height: 20 / 14,
       color: ShellMediaColors.lightForeground.withValues(alpha: 0.9),
     );
-    return Stack(
-      children: [
-        Positioned(
-          left: 16 * dp,
-          right: 0,
-          top: top,
-          height: 82.7 * dp,
-          child: PageView.builder(
-            controller: _pages,
-            itemCount: cards.length,
-            onPageChanged: (index) => setState(() => _page = index),
-            itemBuilder: (context, index) => Builder(
-              builder: (context) => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _tap(context, cards[index].kind),
-                child: _CardView(
-                  card: cards[index],
-                  title: title,
-                  subtitle: subtitle,
-                  dp: dp,
+    // Larger text than this would leave the card's place on home.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 16 * dp,
+            right: 0,
+            top: top,
+            height: 82.7 * dp,
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: cards.length,
+              onPageChanged: (index) => setState(() => _page = index),
+              itemBuilder: (context, index) => Builder(
+                builder: (context) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _tap(context, cards[index].kind),
+                  child: _CardView(
+                    card: cards[index],
+                    title: title,
+                    subtitle: subtitle,
+                    dp: dp,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        if (cards.length > 1)
-          Positioned(
-            left: 16 * dp + 2 * dp,
-            top: top + 82.7 * dp,
-            height: 25.6 * dp,
-            child: Center(
-              child: _Dots(count: cards.length, active: _page, dp: dp),
+          if (cards.length > 1)
+            Positioned(
+              left: 16 * dp + 2 * dp,
+              top: top + 82.7 * dp,
+              height: 25.6 * dp,
+              child: Center(
+                child: _Dots(count: cards.length, active: _page, dp: dp),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -323,7 +329,11 @@ class _CardView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 22.6 * dp,
+            height: math.max(
+              22.6 * dp,
+              MediaQuery.textScalerOf(context).scale(title.fontSize!) *
+                  title.height!,
+            ),
             child: Text(
               card.title,
               maxLines: 1,

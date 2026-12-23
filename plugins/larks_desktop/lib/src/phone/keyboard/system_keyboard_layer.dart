@@ -131,7 +131,10 @@ class SystemKeyboardSlot extends StatelessWidget {
       valueListenable: _shellEditor,
       builder: (context, shellEditor, _) => shellEditor == underShade
           ? const SizedBox.shrink()
-          : SystemKeyboardLayer(key: _keyboard),
+          : MediaQuery.withNoTextScaling(
+              // Gboard's keys do not follow Android's font size.
+              child: SystemKeyboardLayer(key: _keyboard),
+            ),
     );
   }
 }

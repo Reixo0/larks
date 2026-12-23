@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/rendering.dart';
 
+import '../../core/android_text_scaler.dart';
+
 // Launcher3 Quickstep's overview_page_spacing. Its overview_max_scale is 0.7;
 // Larks's recents previews are 10% smaller, leaving room for their labels.
 const double overviewMaxScale = 0.63;
@@ -18,7 +20,7 @@ const double _singlePreviewMaxWidth = 840.0;
 double overviewDpFor(Size size) {
   final side = size.shortestSide;
   if (!side.isFinite || side <= 0) return 1;
-  return math.max(1.0, side / (1216 * 160 / 468));
+  return math.max(1.0, androidDp(side));
 }
 
 /// Launcher3's overview_page_spacing, 16 dp, in logical pixels.

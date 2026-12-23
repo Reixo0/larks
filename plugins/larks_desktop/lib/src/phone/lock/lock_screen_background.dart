@@ -529,7 +529,7 @@ class _LockSwipePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dp = MediaQuery.sizeOf(context).width / (1216 / 2.925);
+    final dp = androidDp(MediaQuery.sizeOf(context).width);
     return Positioned(
       left: 0,
       right: 0,
@@ -717,7 +717,7 @@ class _LockFingerprintRingState extends State<_LockFingerprintRing>
 
   @override
   Widget build(BuildContext context) {
-    final dp = MediaQuery.sizeOf(context).width / (1216 / 2.925);
+    final dp = androidDp(MediaQuery.sizeOf(context).width);
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -900,7 +900,7 @@ class _LockFingerprintRingPainter extends CustomPainter {
     if (alpha <= 0.0) {
       return;
     }
-    final dp = size.width / (1216 / 2.925);
+    final dp = androidDp(size.width);
     final sensor = this.sensor;
     final baseCenter = sensor != null && size.height >= size.width
         ? Offset(sensor.center.dx * size.width, sensor.center.dy * size.height)

@@ -23,6 +23,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 
+import '../../core/android_text_scaler.dart';
 import '../../launcher/home_picture.dart' show writePicture;
 import '../../launcher/widgets/home_tiles.dart';
 

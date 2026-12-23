@@ -578,6 +578,7 @@ pub(super) type ShellControlReply = Result<(), OutputControlFailure>;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ShellControlCommand {
     OpenWallpaper,
+    PreviewScreenSaver,
 }
 
 #[derive(Debug)]
@@ -1676,6 +1677,9 @@ fn handle_connection(
         }
         "shell.wallpaper.open" => {
             queue_shell_control(request.id, ShellControlCommand::OpenWallpaper, events)
+        }
+        "shell.screensaver.preview" => {
+            queue_shell_control(request.id, ShellControlCommand::PreviewScreenSaver, events)
         }
         "settings.document.get" => {
             queue_settings(request.id, SettingsControlCommand::ReadDocument, events)

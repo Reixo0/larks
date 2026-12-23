@@ -255,6 +255,9 @@ impl RuntimeState {
                         ShellControlCommand::OpenWallpaper => {
                             self.queue_shell_action(wire::ShellAction::Wallpaper, None)
                         }
+                        ShellControlCommand::PreviewScreenSaver => {
+                            self.idle_policy.preview_saver(Instant::now())
+                        }
                     }
                     Ok(())
                 };

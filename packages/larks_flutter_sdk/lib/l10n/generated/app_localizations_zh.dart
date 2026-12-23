@@ -1540,6 +1540,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quickSettingsBalanced => '均衡';
 
   @override
+  String get quickSettingsExtraDim => '极暗';
+
+  @override
   String get quickSettingsNightLight => '夜间模式';
 
   @override

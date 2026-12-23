@@ -7,6 +7,7 @@ import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/platform.dart';
 import 'package:larks_flutter_sdk/settings.dart' show ShellGesturesSettings;
 
+import '../android_text_scaler.dart';
 import '../../phone/scene/mobile_popup_surfaces.dart';
 import '../output/phone_desk_input.dart';
 import 'reference_shell_state.dart';
@@ -190,7 +191,8 @@ class ReferenceInputLayoutCoordinator {
       ] else ...[
         if (!statusEdge) ReferenceShellMetrics.statusRect(viewSize),
         if (!navigationEdge) ReferenceShellMetrics.gestureRect(viewSize),
-        if (!navigationEdge) ReferenceShellMetrics.edgePanelGestureRect(viewSize),
+        if (!navigationEdge)
+          ReferenceShellMetrics.edgePanelGestureRect(viewSize),
       ],
       // Child regions are in scene coordinates.
       for (final region in interactions.childRegions)
@@ -202,8 +204,7 @@ class ReferenceInputLayoutCoordinator {
     // to the shell's strips once they move inward. Elsewhere the shell owns
     // the whole canvas.
     final immersiveEdgeThickness =
-        24.0 *
-        math.max(1.0, viewSize.shortestSide / (1216 * 160 / 468));
+        24.0 * math.max(1.0, androidDp(viewSize.shortestSide));
     final edgeSwipeRegions = shellRegions.contains(canvas)
         ? const <InputEdgeSwipeRegion>[]
         : <InputEdgeSwipeRegion>[
@@ -211,7 +212,12 @@ class ReferenceInputLayoutCoordinator {
             if (statusEdge)
               InputEdgeSwipeRegion(
                 rect: state.statusBarHidden
-                    ? Rect.fromLTWH(0, 0, viewSize.width, immersiveEdgeThickness)
+                    ? Rect.fromLTWH(
+                        0,
+                        0,
+                        viewSize.width,
+                        immersiveEdgeThickness,
+                      )
                     : ReferenceShellMetrics.statusRect(viewSize),
                 edge: InputEdge.top,
               ),
@@ -301,7 +307,7 @@ class ReferenceInputLayoutCoordinator {
     double bottom,
     ShellGesturesSettings gestures,
   ) {
-    final dp = math.max(1.0, viewSize.shortestSide / (1216 * 160 / 468));
+    final dp = math.max(1.0, androidDp(viewSize.shortestSide));
     final strips = ReferenceShellMetrics.backGestureRects(
       viewSize,
       bottom: bottom,

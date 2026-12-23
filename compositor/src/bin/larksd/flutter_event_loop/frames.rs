@@ -400,6 +400,7 @@ impl Session<'_, '_> {
             }
         }
         ambient_display::synchronize_wake(flutter, scheduler, scanouts, events);
+        ambient_display::synchronize_saver(flutter, scanouts, events);
         release_sleep_delay_if_ready(scanouts, events);
         events.wifi_power_save.sync(scanouts.iter().any(|scanout| {
             scanout.powered && !events.ambient_display.refreshing(scanout.output.id)

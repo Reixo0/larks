@@ -162,6 +162,13 @@ pub(crate) fn start() {
     }
 }
 
+/// Whether the phone is on its charger, as far as UPower said.
+static CHARGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn charging() -> bool {
+    CHARGING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn follow_charger() -> zbus::Result<()> {
     let bus = zbus::blocking::Connection::system()?;
     let upower = zbus::blocking::Proxy::new(
@@ -172,8 +179,10 @@ fn follow_charger() -> zbus::Result<()> {
     )?;
     let changes = upower.receive_property_changed::<bool>("OnBattery");
     let mut on_battery: bool = upower.get_property("OnBattery")?;
+    CHARGING.store(!on_battery, std::sync::atomic::Ordering::Relaxed);
     for change in changes {
         let now = change.get()?;
+        CHARGING.store(!now, std::sync::atomic::Ordering::Relaxed);
         if on_battery && !now {
             play(SystemSound::Charging);
             if policy().charging_vibrates() {

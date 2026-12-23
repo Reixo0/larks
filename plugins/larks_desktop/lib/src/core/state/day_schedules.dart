@@ -12,7 +12,8 @@ import 'package:larks_flutter_sdk/settings.dart';
 /// Android's ColorDisplayService and UiModeManagerService: turns Night Light
 /// and the dark theme on and off by their schedules, and tints the screen
 /// while Night Light is on. What the user switches by hand holds until the
-/// schedule's next turn. Night Light turns at once; the dark theme waits
+/// schedule's next turn. Extra dim shares the tint. Night Light turns at
+/// once; the dark theme waits
 /// until the screen is off, so nothing changes under the user's eyes.
 final daySchedulesProvider = NotifierProvider<DaySchedulesController, void>(
   DaySchedulesController.new,
@@ -112,9 +113,16 @@ class DaySchedulesController extends Notifier<void> {
       return;
     }
     final settings = ref.read(shellSettingsProvider);
+    final before = _display;
+    if (before == null && _booted() && !settings.display.extraDimPersist) {
+      if (settings.display.extraDim) {
+        ref.read(shellSettingsProvider.notifier).setExtraDim(false);
+        // The change comes back here.
+        return;
+      }
+    }
     final display = settings.display;
     final dark = _isDark(settings);
-    final before = _display;
     final now = DateTime.now();
     if (before != null) {
       var changed = false;
@@ -137,7 +145,7 @@ class DaySchedulesController extends Notifier<void> {
     }
     _display = display;
     _dark = dark;
-    _tint(display, first: before == null, was: before?.nightLight);
+    _tint(display, before);
     _turn(display, dark, now);
   }
 
@@ -183,15 +191,19 @@ class DaySchedulesController extends Notifier<void> {
         (configured == null || configured.isBefore(_screenOnSince));
   }
 
-  void _tint(ShellDisplaySettings display, {required bool first, bool? was}) {
-    final target = display.nightLight ? display.nightLightGains : _plain;
+  void _tint(ShellDisplaySettings display, ShellDisplaySettings? before) {
+    final target = display.tint;
     if (listEquals(target, _target)) return;
     _target = target;
     _fading?.cancel();
     _fading = null;
-    // It fades in and out; the intensity follows the slider, and a restart
-    // comes back as it was.
-    if (first || was == display.nightLight || !_screenOn) {
+    // They fade in and out; the intensities follow their sliders, and a
+    // restart comes back as it was.
+    final switched =
+        before != null &&
+        (before.nightLight != display.nightLight ||
+            before.extraDim != display.extraDim);
+    if (!switched || !_screenOn) {
       _show(target);
       return;
     }
@@ -207,6 +219,21 @@ class DaySchedulesController extends Notifier<void> {
         for (var i = 0; i < 3; i++) from[i] + (target[i] - from[i]) * t,
       ]);
     });
+  }
+
+  /// Whether this is the first shell since the phone started: the runtime
+  /// folder is made anew with each start.
+  static bool _booted() {
+    final folder = Platform.environment['XDG_RUNTIME_DIR'];
+    if (folder == null) return false;
+    try {
+      final mark = File('$folder/larks-extra-dim');
+      if (mark.existsSync()) return false;
+      mark.createSync();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   void _show(List<double> gains) {

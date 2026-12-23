@@ -18,6 +18,7 @@ import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
+import '../../core/android_text_scaler.dart';
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
 import '../../core/state/adaptive_brightness.dart';
 import '../../core/state/adaptive_brightness_curve.dart';
@@ -331,7 +332,7 @@ class PixelShadeViewport extends StatelessWidget {
   static double scaleFor(Size size, {double width = androidWidth}) {
     final side = size.shortestSide;
     if (!side.isFinite || side <= 0) return 1;
-    return math.max(1.0, side / width);
+    return math.max(1.0, side / width * androidDisplaySize);
   }
 
   @override
@@ -354,9 +355,13 @@ class PixelShadeViewport extends StatelessWidget {
                   data: media.copyWith(
                     size: size,
                     // Text keeps its apparent size in either width.
-                    textScaler: TextScaler.linear(
-                      media.textScaler.scale(1) * width / androidWidth,
-                    ),
+                    textScaler: ScaledTextScaler(switch (media.textScaler) {
+                      // The sizes in here are Android's own.
+                      final AndroidTextScaler text => text.inUnitsOf(
+                        AndroidTextScaler.dp / scale * width / androidWidth,
+                      ),
+                      final text => text,
+                    }, width / androidWidth),
                     devicePixelRatio: media.devicePixelRatio * scale,
                     padding: _divideInsets(media.padding, scale),
                     viewPadding: _divideInsets(media.viewPadding, scale),
@@ -999,6 +1004,30 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
               wide: wide,
               onTap: () =>
                   ref.read(shellSettingsProvider.notifier).setNightLight(!on),
+            );
+          },
+        ),
+      ),
+      QsTileSpec(
+        id: 'extra_dim',
+        category: QsTileCategory.display,
+        icon: Icons.brightness_low_rounded,
+        label: l10n.quickSettingsExtraDim,
+        build: (wide) => Consumer(
+          builder: (context, ref, _) {
+            final on = ref.watch(
+              shellSettingsProvider.select((s) => s.display.extraDim),
+            );
+            return QuickTile(
+              icon: Icons.brightness_low_rounded,
+              avd: on ? 'qs_extra_dim_icon_on' : 'qs_extra_dim_icon_off',
+              onSettings: () => _openSettingsPage('display.dim'),
+              title: l10n.quickSettingsExtraDim,
+              active: on,
+              enabled: settingsReady,
+              wide: wide,
+              onTap: () =>
+                  ref.read(shellSettingsProvider.notifier).setExtraDim(!on),
             );
           },
         ),
@@ -2206,9 +2235,9 @@ String? _scheduleLabel(
   AppLocalizations l10n,
   bool use24h,
 ) {
-  String clock(int minutes) => DateFormat(use24h ? 'HH:mm' : 'h:mm a').format(
-    DateTime(2000, 1, 1, 0, minutes),
-  );
+  String clock(int minutes) =>
+      DateFormat(use24h ? 'HH:mm' : 'h:mm a')
+          .format(DateTime(2000, 1, 1, 0, minutes));
   return switch (schedule.mode) {
     DayScheduleMode.none => null,
     DayScheduleMode.custom =>

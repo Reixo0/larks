@@ -2802,6 +2802,12 @@ abstract class AppLocalizations {
   /// **'Balanced'**
   String get quickSettingsBalanced;
 
+  /// English UI text for quickSettingsExtraDim.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra dim'**
+  String get quickSettingsExtraDim;
+
   /// English UI text for quickSettingsNightLight.
   ///
   /// In en, this message translates to:
