@@ -263,6 +263,7 @@ abstract final class _ContentType {
   static const purposeNormal = 0;
   static const purposeAlpha = 1;
   static const purposeName = 7;
+  static const purposePin = 9;
   static const numericPurposes = {2, 3, 4, 9};
 }
 
@@ -600,8 +601,9 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
     _requestedPrevious = null;
     _prediction = null;
     _strip.value = _Strip.none;
-    _layer =
-        active && _ContentType.numericPurposes.contains(input.contentPurpose)
+    _layer = active && input.contentPurpose == _ContentType.purposePin
+        ? _OskLayer.pin
+        : active && _ContentType.numericPurposes.contains(input.contentPurpose)
         ? _OskLayer.numpad
         : _OskLayer.letters;
     _shiftAutomatic = false;
@@ -922,7 +924,7 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
   static const _periodLongPress = ['?', '!', ',', '-', ':', ';', '@', '/'];
 
   List<String> _accentsFor(_OskKeySpec spec) {
-    if (spec.control != null) return const [];
+    if (spec.control != null || _layer == _OskLayer.pin) return const [];
     final hint = spec.hint;
     if (spec.value == '.') return _periodLongPress;
     if (_layer == _OskLayer.numpad) {
@@ -1496,8 +1498,9 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
       _OskLayer.numbers => _numberRows,
       _OskLayer.symbols => _extraSymbolRows,
       _OskLayer.numpad => _numpadRows,
+      _OskLayer.pin => _pinRows,
     };
-    return _pcKeys ? [_pcKeyRow, ...rows] : rows;
+    return _pcKeys && _layer != _OskLayer.pin ? [_pcKeyRow, ...rows] : rows;
   }
 
   void _toggleDrawer(_OskDrawer target) {
@@ -1565,7 +1568,10 @@ class _ShellOskPanelState extends State<ShellOskPanel> {
             : constraints.maxWidth;
         final gutterWidth = constraints.maxWidth - panelWidth;
         final stripHeight = ReferenceShellMetrics.oskSuggestionStripHeight;
-        final horizontalPadding = 4.8 * dp;
+        // The PIN pad's three columns stand in the middle, as on Gboard.
+        final horizontalPadding = _layer == _OskLayer.pin
+            ? panelWidth * 0.135
+            : 4.8 * dp;
         // Portrait: Gboard's key block (ReferenceShellMetrics.osk*).
         final padding = EdgeInsets.fromLTRB(
           horizontalPadding,
@@ -2233,7 +2239,7 @@ class _OskKeyCap extends StatelessWidget {
           ),
           color: foreground,
           isPill:
-              isPill ||
+              (isPill && control != null) ||
               control == _OskControl.extraSymbols ||
               control == _OskControl.symbols,
           isPc: isPcKey,
@@ -3614,7 +3620,7 @@ class _EmojiDrawer extends StatelessWidget {
   }
 }
 
-enum _OskLayer { letters, numbers, symbols, numpad }
+enum _OskLayer { letters, numbers, symbols, numpad, pin }
 
 enum _OskControl {
   shift,
@@ -3655,11 +3661,11 @@ class _OskKeySpec {
     this.flex = 10,
     this.hint,
     this.modifierStyle = false,
+    this.pill = false,
   }) : control = null,
        icon = null,
        keyName = null,
-       longPressKeyName = null,
-       pill = false;
+       longPressKeyName = null;
 
   const _OskKeySpec.control(
     this.control, {
@@ -4036,6 +4042,40 @@ const _extraSymbolSpaceRow = _OskRowData([
     pill: true,
   ),
 ]);
+
+/// Gboard's pad for a PIN: the digits, delete and enter.
+const _pinRows = [
+  _OskRowData([
+    _OskKeySpec.text('1', pill: true),
+    _OskKeySpec.text('2', pill: true),
+    _OskKeySpec.text('3', pill: true),
+  ]),
+  _OskRowData([
+    _OskKeySpec.text('4', pill: true),
+    _OskKeySpec.text('5', pill: true),
+    _OskKeySpec.text('6', pill: true),
+  ]),
+  _OskRowData([
+    _OskKeySpec.text('7', pill: true),
+    _OskKeySpec.text('8', pill: true),
+    _OskKeySpec.text('9', pill: true),
+  ]),
+  _OskRowData([
+    _OskKeySpec.control(
+      _OskControl.backspace,
+      icon: Icons.backspace_outlined,
+      flex: 10,
+      pill: true,
+    ),
+    _OskKeySpec.text('0', pill: true),
+    _OskKeySpec.control(
+      _OskControl.enter,
+      icon: Icons.keyboard_tab_rounded,
+      flex: 10,
+      pill: true,
+    ),
+  ]),
+];
 
 /// Gboard 12/34 numerical keypad (matched to emulator capture).
 const _numpadRows = [
