@@ -1,9 +1,9 @@
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-struct FakeBackend {
-    result: BackendResult,
-    calls: Arc<AtomicUsize>,
+pub(super) struct FakeBackend {
+    pub(super) result: BackendResult,
+    pub(super) calls: Arc<AtomicUsize>,
 }
 
 impl AuthenticationBackend for FakeBackend {
@@ -89,6 +89,14 @@ fn protocol_rejects_malformed_metadata_and_moves_credentials() {
             .unwrap(),
         AuthenticationDecodeError::InvalidPayloadLength(6)
     );
+    assert_eq!(
+        decode(&packet(KIND_LOCK, 0, 2, b"")).err().unwrap(),
+        AuthenticationDecodeError::UnexpectedMetadata
+    );
+    assert!(matches!(
+        decode(&packet(KIND_LOCK, 0, LOCK_DOWN, b"")).unwrap(),
+        AuthenticationCommand::Lock { down: true }
+    ));
     assert_eq!(
         decode(&packet(KIND_LOCK, 1, 0, b"")).err().unwrap(),
         AuthenticationDecodeError::UnexpectedMetadata
@@ -408,12 +416,13 @@ fn pin_store_round_trips_private_records_and_rejects_bad_pins() {
     use std::os::unix::fs::PermissionsExt;
     let store = temporary_pin_store("store");
     assert!(store.load().unwrap().is_none());
-    for invalid in [&b"123"[..], b"12a4", b"1234567890123", b""] {
+    for invalid in [&b"123"[..], b"12a4", b"12345678901234567", b""] {
         assert!(!pin::valid_pin(invalid));
         assert!(store.save(invalid).is_err());
     }
-    // A PIN set before may have 4 to 12 digits; a new one has six.
-    assert!(pin::valid_pin(b"1234") && store.save(b"1234").is_err());
+    // 4 to 16 digits, as on Android.
+    assert_eq!(store.save(b"1234").unwrap(), 4);
+    assert_eq!(store.save(b"1234567890123456").unwrap(), 16);
     assert_eq!(store.save(b"482916").unwrap(), 6);
     let mode = std::fs::metadata(store.path())
         .unwrap()

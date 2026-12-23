@@ -274,6 +274,8 @@ class _MobileLockPinStageState extends ConsumerState<_MobileLockPinStage> {
         ? authentication.statusMessage ?? l10n.lockAuthenticationUnavailable
         : authentication.fingerprintLockedOut
         ? 'PIN is required after too many attempts'
+        : authentication.lockdown
+        ? l10n.lockPinAfterLockdown
         : opens != null
         ? l10n.lockEnterPinToOpen(opens)
         : l10n.lockEnterPin;

@@ -971,6 +971,7 @@ fn notification_command(
             kind,
             notification_id,
             action_key,
+            reply_text: None,
         },
     );
     let envelope = fb::Envelope::create(

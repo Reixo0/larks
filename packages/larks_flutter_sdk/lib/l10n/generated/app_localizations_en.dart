@@ -1274,6 +1274,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get powerActionHibernateDescription => 'Save the session to disk';
 
   @override
+  String get powerMenuLockdown => 'Lockdown';
+
+  @override
+  String get powerMenuTorch => 'Flashlight';
+
+  @override
+  String get powerMenuRgbLights => 'RGB lights';
+
+  @override
+  String get powerMenuAirplane => 'Airplane mode';
+
+  @override
+  String get lockPinAfterLockdown => 'PIN is required after lockdown';
+
+  @override
   String get powerActionLock => 'Lock';
 
   @override

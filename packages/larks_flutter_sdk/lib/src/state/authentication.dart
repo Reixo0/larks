@@ -59,6 +59,7 @@ class AuthenticationState {
     this.fingerprintLockedOut = false,
     this.unlockedByFingerprint = false,
     this.pinLength = 0,
+    this.lockdown = false,
     this.fingerprintReader = false,
     this.fingerprintAvailable = false,
     this.fingerprintScanning = false,
@@ -81,6 +82,7 @@ class AuthenticationState {
       fingerprintLockedOut = false,
       unlockedByFingerprint = false,
       pinLength = 0,
+      lockdown = false,
       fingerprintReader = false,
       fingerprintAvailable = false,
       fingerprintScanning = false,
@@ -105,6 +107,10 @@ class AuthenticationState {
   /// typed credential. It sizes the PIN UI before larksd's prompt arrives;
   /// the prompt style stays authoritative for what is actually asked.
   final int pinLength;
+
+  /// Locked down from the power menu: the fingerprint and the notifications
+  /// stay away until the PIN opens the session.
+  final bool lockdown;
 
   /// A reader with enrolled prints has armed since larksd started; the lock
   /// screen marks its sensor.
@@ -143,6 +149,7 @@ class AuthenticationState {
     bool? fingerprintLockedOut,
     bool? unlockedByFingerprint,
     int? pinLength,
+    bool? lockdown,
     bool? fingerprintReader,
     bool? fingerprintAvailable,
     bool? fingerprintScanning,
@@ -171,6 +178,7 @@ class AuthenticationState {
       unlockedByFingerprint:
           unlockedByFingerprint ?? this.unlockedByFingerprint,
       pinLength: pinLength ?? this.pinLength,
+      lockdown: lockdown ?? this.lockdown,
       fingerprintReader: fingerprintReader ?? this.fingerprintReader,
       fingerprintAvailable: fingerprintAvailable ?? this.fingerprintAvailable,
       fingerprintScanning: fingerprintScanning ?? this.fingerprintScanning,
@@ -214,6 +222,8 @@ class AuthenticationController extends Notifier<AuthenticationState>
   Timer? _fingerprintFeedbackTimer;
 
   void lock() => _service.lock();
+
+  void lockDown() => _service.lockDown();
 
   void begin({bool password = false}) {
     if (!state.locked || !state.available || state.busy || state.rateLimited) {
@@ -264,7 +274,9 @@ class AuthenticationController extends Notifier<AuthenticationState>
           fingerprintRejectCount: state.fingerprintRejectCount + 1,
           fingerprintLockedOut: true,
         );
-      } else if (state.locked && packet.locked && packet.payload == 'no-match') {
+      } else if (state.locked &&
+          packet.locked &&
+          packet.payload == 'no-match') {
         _fingerprintFeedbackTimer?.cancel();
         state = state.copyWith(
           fingerprintRejected: true,
@@ -282,6 +294,7 @@ class AuthenticationController extends Notifier<AuthenticationState>
       final fingerprint = _credentialFingerprint(packet.payload);
       state = state.copyWith(
         pinLength: packet.argument,
+        lockdown: _credentialLockdown(packet.payload),
         fingerprintReader: fingerprint != null,
         fingerprintAvailable: fingerprint?.ready ?? false,
         fingerprintScanning: fingerprint?.scanning ?? false,
@@ -356,6 +369,16 @@ class AuthenticationController extends Notifier<AuthenticationState>
       resultIsError: resultIsError,
     );
     _scheduleCooldownSync(cooldown);
+  }
+
+  static bool _credentialLockdown(String payload) {
+    if (payload.isEmpty) return false;
+    try {
+      final json = jsonDecode(payload);
+      return json is Map && json['lockdown'] == true;
+    } on FormatException {
+      return false;
+    }
   }
 
   /// Null without a reader; larksd sends an empty payload then. A payload

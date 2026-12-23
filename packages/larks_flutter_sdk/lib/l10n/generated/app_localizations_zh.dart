@@ -1235,6 +1235,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get powerActionHibernateDescription => '将会话保存到磁盘';
 
   @override
+  String get powerMenuLockdown => '锁定手机';
+
+  @override
+  String get powerMenuTorch => '手电筒';
+
+  @override
+  String get powerMenuRgbLights => 'RGB 灯光';
+
+  @override
+  String get powerMenuAirplane => '飞行模式';
+
+  @override
+  String get lockPinAfterLockdown => '锁定手机后需要输入 PIN 码';
+
+  @override
   String get powerActionLock => '锁定';
 
   @override

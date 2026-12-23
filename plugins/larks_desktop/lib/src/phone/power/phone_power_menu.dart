@@ -22,6 +22,7 @@ import '../../core/state/quick_settings.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../theme/phone_scheme.dart';
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
+import 'marquee_text.dart';
 
 enum _Page { menu, restart, confirm }
 
@@ -43,114 +44,56 @@ class _Pending {
   final bool fromRestart;
 }
 
-/// The actions the menu can hold. A new action added here shows up in the
-/// editor's "Add Actions" list until it is placed.
-enum _MenuAction {
-  powerOff('power_off', 4, 1),
-  restart('restart', 4, 1),
-  lock('lock', 2, 1),
-  screenshot('screenshot', 2, 1),
-  torch('torch', 2, 1),
-  rgbLights('rgb_lights', 2, 1),
-  airplane('airplane', 2, 1);
-
-  const _MenuAction(this.id, this.cols, this.rows);
-
-  final String id;
-
-  /// The span it gets when placed.
-  final int cols;
-  final int rows;
-
+extension _MenuActionLook on PowerMenuAction {
   IconData get icon => switch (this) {
-    powerOff => Icons.power_settings_new_rounded,
-    restart => Icons.restart_alt_rounded,
-    lock => Icons.lock_outline_rounded,
-    screenshot => Icons.screenshot_rounded,
-    torch => Icons.flashlight_on_rounded,
-    rgbLights => Icons.lightbulb_outline_rounded,
-    airplane => Icons.airplanemode_active_rounded,
+    PowerMenuAction.powerOff => Icons.power_settings_new_rounded,
+    PowerMenuAction.restart => Icons.restart_alt_rounded,
+    PowerMenuAction.screenshot => Icons.screenshot_rounded,
+    PowerMenuAction.airplane => Icons.airplanemode_active_rounded,
+    PowerMenuAction.lockdown => Icons.lock_rounded,
+    PowerMenuAction.lock => Icons.lock_outline_rounded,
+    PowerMenuAction.torch => Icons.flashlight_on_rounded,
+    PowerMenuAction.rgbLights => Icons.lightbulb_outline_rounded,
   };
 
   String label(AppLocalizations l10n) => switch (this) {
-    powerOff => l10n.powerActionPowerOff,
-    restart => l10n.powerActionRestart,
-    lock => l10n.powerActionLock,
-    screenshot => l10n.powerMenuScreenshot,
-    torch => 'Torch',
-    rgbLights => 'RGB lights',
-    airplane => 'Airplane',
+    PowerMenuAction.powerOff => l10n.powerActionPowerOff,
+    PowerMenuAction.restart => l10n.powerActionRestart,
+    PowerMenuAction.screenshot => l10n.powerMenuScreenshot,
+    PowerMenuAction.airplane => l10n.powerMenuAirplane,
+    PowerMenuAction.lockdown => l10n.powerMenuLockdown,
+    PowerMenuAction.lock => l10n.powerActionLock,
+    PowerMenuAction.torch => l10n.powerMenuTorch,
+    PowerMenuAction.rgbLights => l10n.powerMenuRgbLights,
   };
 }
 
-/// One placed tile (EvolutionX's TileConfig): 1–4 columns, 1–3 rows.
-class _Tile {
-  const _Tile(this.action, this.cols, this.rows);
-
-  final _MenuAction action;
-  final int cols;
-  final int rows;
-
-  _Tile resized(int cols, int rows) => _Tile(action, cols, rows);
-}
-
-/// The placed tiles, in order, kept in `~/.config/larks/power-menu.json`
-/// as EvolutionX keeps `active_tiles`: id, spanCols, spanRows.
-abstract final class _Layout {
-  static const List<_Tile> defaults = <_Tile>[
-    _Tile(_MenuAction.powerOff, 4, 1),
-    _Tile(_MenuAction.restart, 4, 1),
-  ];
-
+/// The redesigned menu's tiles, in `~/.config/larks/power-menu.json`.
+abstract final class _LayoutFile {
   static File? _file() {
     final home = Platform.environment['HOME'];
     return home == null ? null : File('$home/.config/larks/power-menu.json');
   }
 
-  static List<_Tile> load() {
+  static PowerMenuLayout load(PowerMenuSettings settings) {
+    Object? json;
     try {
-      final data = jsonDecode(_file()!.readAsStringSync());
-      final entries = data is Map ? data['active_tiles'] : null;
-      if (entries is! List) return defaults;
-      final tiles = <_Tile>[];
-      for (final entry in entries.whereType<Map<Object?, Object?>>()) {
-        final action = _MenuAction.values
-            .where((a) => a.id == entry['id'])
-            .firstOrNull;
-        if (action == null || tiles.any((t) => t.action == action)) continue;
-        int span(Object? value, int fallback, int max) =>
-            value is int ? value.clamp(1, max) : fallback;
-        tiles.add(
-          _Tile(
-            action,
-            span(entry['spanCols'], action.cols, 4),
-            span(entry['spanRows'], action.rows, 3),
-          ),
-        );
-      }
-      return tiles.isEmpty ? defaults : tiles;
+      json = jsonDecode(_file()!.readAsStringSync());
     } on Object {
-      return defaults;
+      // None saved yet, or a broken one: the defaults.
     }
+    final saved = PowerMenuLayout.fromJson(json);
+    final layout = saved.under(settings);
+    if (!identical(layout, saved)) save(layout);
+    return layout;
   }
 
-  static void save(List<_Tile> tiles) {
+  static void save(PowerMenuLayout layout) {
     final file = _file();
     if (file == null) return;
     try {
       file.parent.createSync(recursive: true);
-      file.writeAsStringSync(
-        jsonEncode(<String, Object>{
-          'active_tiles': <Object>[
-            for (final tile in tiles)
-              <String, Object>{
-                'id': tile.action.id,
-                'spanCols': tile.cols,
-                'spanRows': tile.rows,
-              },
-          ],
-        }),
-      );
+      file.writeAsStringSync(jsonEncode(layout.toJson()));
     } on Object {
       // Not saved: the layout still holds until the menu closes.
     }
@@ -184,7 +127,9 @@ class _PhonePowerMenuState extends ConsumerState<PhonePowerMenu> {
   _Pending? _pending;
   bool _running = false;
   bool _editing = false;
-  List<_Tile> _tiles = _Layout.load();
+  late PowerMenuLayout _layout = _LayoutFile.load(
+    ref.read(shellSettingsProvider).powerMenu,
+  );
   bool _rgbOn = false;
   Set<String> _rgbRemembered = const <String>{};
 
@@ -267,44 +212,70 @@ class _PhonePowerMenuState extends ConsumerState<PhonePowerMenu> {
     if (mounted) setState(() => _rgbOn = !anyOn);
   }
 
-  void _setTiles(List<_Tile> tiles) {
-    setState(() => _tiles = tiles);
-    _Layout.save(tiles);
+  void _setTiles(List<PowerMenuTile> tiles) {
+    setState(() => _layout = _layout.withTiles(tiles));
+    _LayoutFile.save(_layout);
   }
 
-  void _remove(_Tile tile) => _setTiles(
-    <_Tile>[..._tiles]..removeWhere((t) => t.action == tile.action),
+  void _remove(PowerMenuTile tile) => _setTiles(
+    <PowerMenuTile>[..._layout.tiles]
+      ..removeWhere((t) => t.action == tile.action),
   );
 
-  void _add(_MenuAction action) =>
-      _setTiles(<_Tile>[..._tiles, _Tile(action, action.cols, action.rows)]);
-
-  void _resize(_Tile tile, int cols, int rows) => _setTiles(<_Tile>[
-    for (final t in _tiles) t.action == tile.action ? t.resized(cols, rows) : t,
+  void _add(PowerMenuAction action) => _setTiles(<PowerMenuTile>[
+    ..._layout.tiles,
+    PowerMenuTile.placed(action),
   ]);
 
-  void _activate(_MenuAction action, List<RestartTarget> targets) {
+  void _resize(PowerMenuTile tile, int cols, int rows) =>
+      _setTiles(<PowerMenuTile>[
+        for (final t in _layout.tiles)
+          t.action == tile.action ? t.resized(cols, rows) : t,
+      ]);
+
+  /// The layout's tiles that can work now; Lockdown needs a PIN.
+  List<PowerMenuTile> _tilesShown(bool lockdownReady) => lockdownReady
+      ? _layout.tiles
+      : <PowerMenuTile>[
+          for (final tile in _layout.tiles)
+            if (tile.action != PowerMenuAction.lockdown) tile,
+        ];
+
+  void _start(_Pending pending) {
+    _pending = pending;
+    unawaited(_run());
+  }
+
+  void _activate(PowerMenuAction action, List<RestartTarget> targets) {
+    final classic = !ref.read(shellSettingsProvider).powerMenu.redesigned;
     switch (action) {
-      case _MenuAction.powerOff:
+      case PowerMenuAction.powerOff when classic:
+        // The classic menu asks nothing, as on Android.
+        _start(_powerOff());
+      case PowerMenuAction.powerOff:
         _confirm(_powerOff());
-      case _MenuAction.restart:
+      case PowerMenuAction.restart:
         _openRestart(targets);
-      case _MenuAction.lock:
+      case PowerMenuAction.lock:
         final power = ref.read(sessionPowerProvider.notifier);
         widget.onClose();
         unawaited(power.request(SessionPowerAction.lock));
-      case _MenuAction.screenshot:
+      case PowerMenuAction.lockdown:
+        final authentication = ref.read(authenticationProvider.notifier);
+        widget.onClose();
+        authentication.lockDown();
+      case PowerMenuAction.screenshot:
         // Taken once the menu has faded out (the settle delay).
         final settings = ref.read(quickSettingsProvider.notifier);
         widget.onClose();
         unawaited(settings.takeScreenshot());
-      case _MenuAction.torch:
+      case PowerMenuAction.torch:
         Haptic.click.play();
         unawaited(ref.read(flashlightProvider.notifier).toggle());
-      case _MenuAction.rgbLights:
+      case PowerMenuAction.rgbLights:
         Haptic.click.play();
         unawaited(_toggleRgbLights());
-      case _MenuAction.airplane:
+      case PowerMenuAction.airplane:
         Haptic.click.play();
         unawaited(ref.read(airplaneModeProvider.notifier).toggle());
     }
@@ -340,19 +311,26 @@ class _PhonePowerMenuState extends ConsumerState<PhonePowerMenu> {
     );
   }
 
+  /// The classic menu follows LineageOS's Advanced restart and its lock
+  /// screen switch; the redesigned one EvolutionX's Enable Advanced Reboot,
+  /// which counts only while unlocked (GlobalActionsComposeDialog).
   void _openRestart(List<RestartTarget> targets) {
     final locked = ref.read(referenceShellProvider).lockLayerVisible;
-    final power = ref.read(shellSettingsProvider).power;
-    final allowAdvanced =
-        power.advancedRestart && (!locked || power.advancedRestartSecured);
-    if (!allowAdvanced || targets.length <= 1) {
-      final system = targets.contains(RestartTarget.system)
-          ? RestartTarget.system
-          : (targets.isNotEmpty ? targets.first : RestartTarget.system);
-      _confirm(_restart(system, fromRestart: false));
-    } else {
+    final settings = ref.read(shellSettingsProvider);
+    final classic = !settings.powerMenu.redesigned;
+    final choices = classic
+        ? settings.power.advancedRestart &&
+              (!locked || settings.power.advancedRestartSecured)
+        : settings.powerMenu.restartChoices && !locked;
+    if (choices && targets.length > 1) {
       setState(() => _page = _Page.restart);
+      return;
     }
+    final system = targets.contains(RestartTarget.system)
+        ? RestartTarget.system
+        : (targets.isNotEmpty ? targets.first : RestartTarget.system);
+    final pending = _restart(system, fromRestart: false);
+    classic ? _start(pending) : _confirm(pending);
   }
 
   Future<void> _run() async {
@@ -399,17 +377,60 @@ class _PhonePowerMenuState extends ConsumerState<PhonePowerMenu> {
     );
     final torchOn = ref.watch(flashlightProvider.select((s) => s.on));
     final airplaneOn = ref.watch(airplaneModeProvider.select((s) => s.on));
-    final activeActions = <_MenuAction>{
-      if (torchOn) _MenuAction.torch,
-      if (_rgbOn) _MenuAction.rgbLights,
-      if (airplaneOn) _MenuAction.airplane,
+    final activeActions = <PowerMenuAction>{
+      if (torchOn) PowerMenuAction.torch,
+      if (_rgbOn) PowerMenuAction.rgbLights,
+      if (airplaneOn) PowerMenuAction.airplane,
     };
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final settings = ref.watch(
+      shellSettingsProvider.select((s) => s.powerMenu),
+    );
+    final lockdownReady = ref.watch(
+      authenticationProvider.select((a) => a.pinConfigured),
+    );
+    bool available(PowerMenuAction action) =>
+        settings.shows(action) &&
+        (action != PowerMenuAction.lockdown || lockdownReady);
     final Widget page = switch (_page) {
+      _Page.restart when !settings.redesigned => _ClassicCard(
+        key: const ValueKey<String>('power-classic-restart'),
+        scheme: scheme,
+        error: error,
+        items: <_ClassicItem>[
+          for (final target in targets)
+            _ClassicItem(
+              restartTargetIcon(target.icon),
+              target.label,
+              () => _start(_restart(target, fromRestart: true)),
+            ),
+        ],
+      ),
+      _ when !settings.redesigned => _ClassicCard(
+        key: const ValueKey<String>('power-classic'),
+        scheme: scheme,
+        error: error,
+        items: <_ClassicItem>[
+          for (final action in PowerMenuAction.values)
+            if (available(action))
+              _ClassicItem(
+                action.icon,
+                action.label(context.l10n),
+                () => _activate(action, targets),
+                active: activeActions.contains(action),
+              ),
+        ],
+      ),
       _Page.menu => _MenuCard(
         key: const ValueKey<String>('power-menu'),
         scheme: scheme,
-        tiles: _tiles,
+        tiles: _tilesShown(lockdownReady),
+        addable: <PowerMenuAction>[
+          for (final action in PowerMenuAction.values)
+            if (available(action) &&
+                !_layout.tiles.any((t) => t.action == action))
+              action,
+        ],
         activeActions: activeActions,
         editing: _editing,
         onEdit: () => setState(() => _editing = !_editing),
@@ -468,26 +489,34 @@ class _PhonePowerMenuState extends ConsumerState<PhonePowerMenu> {
                         edgeless: true,
                         strength: t,
                         child: ColoredBox(
-                          color: const Color(
-                            0xff000000,
-                          ).withValues(alpha: 0.4 * t),
+                          color: const Color(0xff000000)
+                              .withValues(alpha: 0.4 * t),
                         ),
                       )
                     : ColoredBox(
-                        color: const Color(
-                          0xff000000,
-                        ).withValues(alpha: 0.7 * t),
+                        color: const Color(0xff000000)
+                            .withValues(alpha: 0.7 * t),
                       ),
               ),
               Positioned.fromRect(
                 rect: outputRect,
                 child: PixelShadeViewport(
-                  child: Center(
-                    child: Opacity(
-                      opacity: t,
-                      child: Transform.scale(
-                        scale: 0.9 + 0.1 * t,
-                        child: child,
+                  child: Padding(
+                    // EvolutionX's card centres below the status bar.
+                    padding: EdgeInsets.only(
+                      top:
+                          settings.redesigned &&
+                              outputRect.height > outputRect.width
+                          ? 56
+                          : 0,
+                    ),
+                    child: Center(
+                      child: Opacity(
+                        opacity: t,
+                        child: Transform.scale(
+                          scale: 0.9 + 0.1 * t,
+                          child: child,
+                        ),
                       ),
                     ),
                   ),
@@ -630,6 +659,121 @@ class _Card extends StatelessWidget {
   }
 }
 
+class _ClassicItem {
+  const _ClassicItem(this.icon, this.label, this.onTap, {this.active = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+}
+
+/// Android's own menu (global_actions_grid_lite): surfaceContainerLow with
+/// 28 dp corners and 24 dp inside; 96 dp round buttons
+/// (surfaceContainerHighest) with a 24 dp icon and a 14 sp label 8 dp under
+/// them, 24 dp apart, two to a row, or four on a screen on its side.
+class _ClassicCard extends StatelessWidget {
+  const _ClassicCard({
+    required this.scheme,
+    required this.items,
+    required this.error,
+    super.key,
+  });
+
+  static const double _button = 96;
+  static const double _gap = 24;
+
+  final ColorScheme scheme;
+  final List<_ClassicItem> items;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final columns = size.width > size.height ? 4 : 2;
+    final error = this.error;
+    return GestureDetector(
+      // Taps on the card must not reach the scrim behind it.
+      onTap: () {},
+      child: Container(
+        padding: const EdgeInsets.all(_gap),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < items.length; i += columns)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: _gap,
+                  children: <Widget>[
+                    for (final item in items.skip(i).take(columns)) _tile(item),
+                  ],
+                ),
+              ),
+            if (error != null)
+              Container(
+                width: 2 * _button + _gap,
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  error,
+                  textAlign: TextAlign.center,
+                  style: _Type.labelLarge.copyWith(color: scheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(_ClassicItem item) {
+    final surface = item.active
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHighest;
+    final content = item.active ? scheme.onPrimaryContainer : scheme.onSurface;
+    return Semantics(
+      button: true,
+      label: item.label,
+      child: _Pressable(
+        onTap: item.onTap,
+        builder: (context, pressed) => SizedBox(
+          width: _button,
+          child: Column(
+            children: <Widget>[
+              Container(
+                width: _button,
+                height: _button,
+                decoration: BoxDecoration(
+                  color: _pressedOn(surface, content, pressed),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(item.icon, size: 24, color: content),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                item.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+                textAlign: TextAlign.center,
+                style: _Type.labelLarge.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// GlobalActionsScreen's card: MenuHeader, 24 dp, the tile grid; in edit
 /// mode ("Arrange Tiles") each tile gets a remove badge and a resize
 /// handle, and the actions not placed are listed under "Add Actions".
@@ -637,6 +781,7 @@ class _MenuCard extends StatelessWidget {
   const _MenuCard({
     required this.scheme,
     required this.tiles,
+    required this.addable,
     required this.activeActions,
     required this.editing,
     required this.onEdit,
@@ -648,22 +793,21 @@ class _MenuCard extends StatelessWidget {
   });
 
   final ColorScheme scheme;
-  final List<_Tile> tiles;
-  final Set<_MenuAction> activeActions;
+  final List<PowerMenuTile> tiles;
+
+  /// Switched on, but without a tile.
+  final List<PowerMenuAction> addable;
+  final Set<PowerMenuAction> activeActions;
   final bool editing;
   final VoidCallback onEdit;
-  final ValueChanged<_MenuAction> onTap;
-  final ValueChanged<_Tile> onRemove;
-  final void Function(_Tile tile, int cols, int rows) onResize;
-  final ValueChanged<_MenuAction> onAdd;
+  final ValueChanged<PowerMenuAction> onTap;
+  final ValueChanged<PowerMenuTile> onRemove;
+  final void Function(PowerMenuTile tile, int cols, int rows) onResize;
+  final ValueChanged<PowerMenuAction> onAdd;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final inactive = <_MenuAction>[
-      for (final action in _MenuAction.values)
-        if (!tiles.any((t) => t.action == action)) action,
-    ];
     const side = EdgeInsets.symmetric(horizontal: _Card.inset);
     return _Card(
       scheme: scheme,
@@ -700,7 +844,7 @@ class _MenuCard extends StatelessWidget {
                 onResize: onResize,
               ),
             ),
-            if (editing && inactive.isNotEmpty)
+            if (editing && addable.isNotEmpty)
               Padding(
                 padding: side + const EdgeInsets.only(top: 24),
                 child: Column(
@@ -719,7 +863,7 @@ class _MenuCard extends StatelessWidget {
                       spacing: 12,
                       runSpacing: 12,
                       children: <Widget>[
-                        for (final action in inactive)
+                        for (final action in addable)
                           _InactiveChip(
                             scheme: scheme,
                             action: action,
@@ -816,24 +960,24 @@ class _TileGrid extends StatelessWidget {
   static const double bleed = 8;
 
   final ColorScheme scheme;
-  final List<_Tile> tiles;
-  final Set<_MenuAction> activeActions;
+  final List<PowerMenuTile> tiles;
+  final Set<PowerMenuAction> activeActions;
   final bool editing;
-  final ValueChanged<_MenuAction> onTap;
-  final ValueChanged<_Tile> onRemove;
-  final void Function(_Tile tile, int cols, int rows) onResize;
+  final ValueChanged<PowerMenuAction> onTap;
+  final ValueChanged<PowerMenuTile> onRemove;
+  final void Function(PowerMenuTile tile, int cols, int rows) onResize;
 
   /// Each tile's (column, row), first fit.
-  static List<(int, int)> place(List<_Tile> tiles) {
+  static List<(int, int)> place(List<PowerMenuTile> tiles) {
     final taken = <(int, int)>{};
     final spots = <(int, int)>[];
     for (final tile in tiles) {
       for (var y = 0; ; y++) {
         int? found;
-        for (var x = 0; x + tile.cols <= columns && found == null; x++) {
+        for (var x = 0; x + tile.columns <= columns && found == null; x++) {
           var free = true;
           for (var dy = 0; dy < tile.rows && free; dy++) {
-            for (var dx = 0; dx < tile.cols && free; dx++) {
+            for (var dx = 0; dx < tile.columns && free; dx++) {
               free = !taken.contains((x + dx, y + dy));
             }
           }
@@ -842,7 +986,7 @@ class _TileGrid extends StatelessWidget {
         if (found == null) continue;
         spots.add((found, y));
         for (var dy = 0; dy < tile.rows; dy++) {
-          for (var dx = 0; dx < tile.cols; dx++) {
+          for (var dx = 0; dx < tile.columns; dx++) {
             taken.add((found + dx, y + dy));
           }
         }
@@ -872,12 +1016,12 @@ class _TileGrid extends StatelessWidget {
             children: <Widget>[
               for (var i = 0; i < tiles.length; i++)
                 AnimatedPositioned(
-                  key: ValueKey<_MenuAction>(tiles[i].action),
+                  key: ValueKey<PowerMenuAction>(tiles[i].action),
                   duration: const Duration(milliseconds: 250),
                   curve: AndroidInterpolators.fastOutSlowIn,
                   left: bleed + spots[i].$1 * step,
                   top: spots[i].$2 * step,
-                  width: tiles[i].cols * step - spacing + bleed,
+                  width: tiles[i].columns * step - spacing + bleed,
                   height: tiles[i].rows * step - spacing + bleed,
                   child: _GridTile(
                     scheme: scheme,
@@ -955,7 +1099,7 @@ class _GridTile extends StatelessWidget {
   });
 
   final ColorScheme scheme;
-  final _Tile tile;
+  final PowerMenuTile tile;
   final bool active;
   final bool editing;
   final bool removable;
@@ -1001,7 +1145,7 @@ class _GridTile extends StatelessWidget {
                         borderRadius: BorderRadius.circular(24),
                       )
                     : null,
-                child: tile.cols == 1
+                child: tile.columns == 1
                     ? Padding(
                         padding: const EdgeInsets.all(8),
                         child: Center(
@@ -1030,10 +1174,8 @@ class _GridTile extends StatelessWidget {
                                 padding: const EdgeInsetsDirectional.only(
                                   start: 40,
                                 ),
-                                child: Text(
+                                child: MarqueeText(
                                   label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: _Type.titleMedium.copyWith(
                                     color: content,
                                     fontWeight: FontWeight.w600,
@@ -1054,7 +1196,7 @@ class _GridTile extends StatelessWidget {
             bottom: 0,
             child: _ResizeHandle(
               scheme: scheme,
-              cols: tile.cols,
+              cols: tile.columns,
               rows: tile.rows,
               step: step,
               onResize: onResize,
@@ -1192,7 +1334,7 @@ class _InactiveChip extends StatelessWidget {
   });
 
   final ColorScheme scheme;
-  final _MenuAction action;
+  final PowerMenuAction action;
   final VoidCallback onTap;
 
   @override

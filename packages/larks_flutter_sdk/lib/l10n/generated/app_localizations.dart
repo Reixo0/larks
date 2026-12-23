@@ -2250,6 +2250,36 @@ abstract class AppLocalizations {
   /// **'Save the session to disk'**
   String get powerActionHibernateDescription;
 
+  /// English UI text for powerMenuLockdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Lockdown'**
+  String get powerMenuLockdown;
+
+  /// English UI text for powerMenuTorch.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashlight'**
+  String get powerMenuTorch;
+
+  /// English UI text for powerMenuRgbLights.
+  ///
+  /// In en, this message translates to:
+  /// **'RGB lights'**
+  String get powerMenuRgbLights;
+
+  /// English UI text for powerMenuAirplane.
+  ///
+  /// In en, this message translates to:
+  /// **'Airplane mode'**
+  String get powerMenuAirplane;
+
+  /// English UI text for lockPinAfterLockdown.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN is required after lockdown'**
+  String get lockPinAfterLockdown;
+
   /// English UI text for powerActionLock.
   ///
   /// In en, this message translates to:

@@ -527,7 +527,11 @@ fn publish_no_match(shared: &SharedAuthentication, epoch: u64) {
 
 fn complete_match(shared: &SharedAuthentication, epoch: u64) -> bool {
     let mut state = lock_unpoisoned(&shared.state);
-    if state.stopping || state.lock_epoch != epoch || !shared.locked.load(Ordering::Acquire) {
+    if state.stopping
+        || state.lockdown
+        || state.lock_epoch != epoch
+        || !shared.locked.load(Ordering::Acquire)
+    {
         return false;
     }
     // Cancel any password prompt and invalidate its eventual result before

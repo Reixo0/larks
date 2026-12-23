@@ -131,6 +131,69 @@ fn switched_off_fingerprint_hides_the_sensor_and_stops_the_reader() {
 }
 
 #[test]
+fn lockdown_refuses_the_fingerprint_until_the_pin_opens_the_session() {
+    // The account check after the PIN needs a backend that answers.
+    let store = super::super::tests::temporary_pin_store("lockdown");
+    super::super::tests::write_quick_record(&store, "482916");
+    let controller = AuthenticationController::with_backend(
+        Box::new(super::super::tests::FakeBackend {
+            result: BackendResult::Success,
+            calls: Arc::default(),
+        }),
+        Some(store),
+        false,
+    )
+    .unwrap();
+    let ready = Instant::now() + Duration::from_secs(5);
+    while lock_unpoisoned(&controller.shared.state).pin_length == 0 {
+        assert!(Instant::now() < ready, "the PIN record was not read");
+        thread::sleep(Duration::from_millis(1));
+    }
+    publish_readiness(&controller.shared, true);
+    while controller.try_event().is_some() {}
+    controller.lock_down();
+    assert!(controller.locked());
+    let epoch = lock_unpoisoned(&controller.shared.state).lock_epoch;
+    assert!(cancelled(&controller.shared, epoch));
+    let mut told = false;
+    while let Some(event) = controller.try_event() {
+        assert!(!event.message.contains("fingerprint"));
+        told |= event.message.contains("lockdown");
+    }
+    assert!(told, "the lock screen was not told");
+    // A match that was already on its way does not open it.
+    assert!(!complete_match(&controller.shared, epoch));
+    assert!(!controller.advance_fingerprint_unlock(Instant::now(), true));
+    assert!(controller.locked());
+    // Locking again, or the switch in Settings, does not lift it.
+    controller.lock();
+    controller.enable_fingerprint(false);
+    controller.enable_fingerprint(true);
+    let epoch = lock_unpoisoned(&controller.shared.state).lock_epoch;
+    assert!(cancelled(&controller.shared, epoch));
+
+    controller.begin(false);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (attempt, sequence) = loop {
+        assert!(Instant::now() < deadline, "no PIN prompt");
+        if let Some(event) = controller.try_event()
+            && let AuthenticationEventKind::Prompt { sequence, .. } = event.kind
+        {
+            break (event.state.attempt_id, sequence);
+        }
+        thread::sleep(Duration::from_millis(1));
+    };
+    assert!(controller.respond(attempt, sequence, SecureString::new(b"482916")));
+    while controller.locked() {
+        assert!(Instant::now() < deadline, "the PIN did not unlock");
+        thread::sleep(Duration::from_millis(1));
+    }
+    controller.lock();
+    let epoch = lock_unpoisoned(&controller.shared.state).lock_epoch;
+    assert!(!cancelled(&controller.shared, epoch));
+}
+
+#[test]
 fn idle_unlock_check_does_not_lock_authentication_state() {
     let controller = controller(true);
     let state = lock_unpoisoned(&controller.shared.state);
@@ -535,6 +598,7 @@ fn private_bus_verification_and_cleanup() {
                 &client,
                 &|| {},
                 &|_| {},
+                &|| {},
                 &|| signal == "silent" && start.elapsed() > Duration::from_millis(200),
                 &changed,
             )
@@ -602,6 +666,7 @@ fn private_bus_verification_and_cleanup() {
             &|active| {
                 seen.store(active, Ordering::SeqCst);
             },
+            &|| {},
             &|| false,
             &changed,
         )
@@ -621,7 +686,7 @@ fn private_bus_verification_and_cleanup() {
             .build()
             .unwrap();
         let changed = Wakeup::new().unwrap();
-        let result = verify_connection(&client, &|| {}, &|_| {}, &|| false, &changed)
+        let result = verify_connection(&client, &|| {}, &|_| {}, &|| {}, &|| false, &changed)
             .map(|(verification, _)| verification);
         client.close().unwrap();
         finished.send(result).unwrap();

@@ -62,6 +62,9 @@ const KIND_CREDENTIAL: u8 = 0x85;
 /// Begin argument: 0 asks for the preferred credential (the PIN when one is
 /// set), 1 for the account password.
 const BEGIN_PASSWORD: u32 = 1;
+/// Lock argument for Android's lockdown: the next unlock needs the typed
+/// credential, not a fingerprint.
+const LOCK_DOWN: u32 = 1;
 
 const STATE_LOCKED: u8 = 1 << 0;
 const STATE_AVAILABLE: u8 = 1 << 1;
@@ -117,7 +120,9 @@ impl Error for AuthenticationDecodeError {}
 
 enum AuthenticationCommand {
     Synchronize,
-    Lock,
+    Lock {
+        down: bool,
+    },
     Begin {
         password_only: bool,
     },
@@ -170,8 +175,10 @@ fn decode(packet: &[u8]) -> Result<AuthenticationCommand, AuthenticationDecodeEr
         KIND_SYNC if attempt_id == 0 && argument == 0 && payload.is_empty() => {
             Ok(AuthenticationCommand::Synchronize)
         }
-        KIND_LOCK if attempt_id == 0 && argument == 0 && payload.is_empty() => {
-            Ok(AuthenticationCommand::Lock)
+        KIND_LOCK if attempt_id == 0 && argument <= LOCK_DOWN && payload.is_empty() => {
+            Ok(AuthenticationCommand::Lock {
+                down: argument == LOCK_DOWN,
+            })
         }
         KIND_BEGIN if attempt_id == 0 && argument <= BEGIN_PASSWORD && payload.is_empty() => {
             Ok(AuthenticationCommand::Begin {
@@ -858,6 +865,8 @@ struct AuthenticationState {
     /// The lock screen shows its fingerprint face rather than a typed
     /// credential; the reader is armed only then.
     fingerprint_offered: bool,
+    /// Locked down from the power menu: only a typed credential unlocks.
+    lockdown: bool,
     /// The user's switch in Settings; off keeps the reader unarmed.
     fingerprint_enabled: bool,
     fingerprint_success_vibrate: bool,
@@ -883,6 +892,7 @@ impl AuthenticationState {
     /// the display is powered off.
     fn fingerprint_allowed(&self) -> bool {
         self.fingerprint_enabled
+            && !self.lockdown
             && self.pin_length > 0
             && (self.display_powered || self.screen_off_fingerprint_unlock)
     }
@@ -1019,6 +1029,7 @@ impl AuthenticationController {
                 fingerprint_lockout_until: None,
                 fingerprint_known: false,
                 fingerprint_offered: true,
+                lockdown: false,
                 fingerprint_enabled: true,
                 fingerprint_success_vibrate: true,
                 fingerprint_error_vibrate: true,
@@ -1130,7 +1141,8 @@ impl AuthenticationController {
     pub(super) fn handle_packet(&self, packet: &[u8]) -> Result<(), AuthenticationDecodeError> {
         match decode(packet)? {
             AuthenticationCommand::Synchronize => self.synchronize(),
-            AuthenticationCommand::Lock => self.lock(),
+            AuthenticationCommand::Lock { down: false } => self.lock(),
+            AuthenticationCommand::Lock { down: true } => self.lock_down(),
             AuthenticationCommand::Begin { password_only } => self.begin(password_only),
             AuthenticationCommand::Respond {
                 attempt_id,
@@ -1149,6 +1161,17 @@ impl AuthenticationController {
 
     pub(super) fn lock(&self) {
         lock_session(&self.shared);
+    }
+
+    /// Android's lockdown: locks at once and keeps the fingerprint reader
+    /// unarmed until the PIN or password has opened the session. A plain
+    /// lock on top of it does not lift it.
+    fn lock_down(&self) {
+        lock_unpoisoned(&self.shared.state).lockdown = true;
+        lock_session(&self.shared);
+        let state = lock_unpoisoned(&self.shared.state);
+        self.shared
+            .push_event(credential_event(&self.shared, &state));
     }
 
     /// The reader arms only while the lock screen offers the fingerprint. A
@@ -1542,6 +1565,7 @@ fn run_authentication_worker(
                 state.cooldown_until = None;
                 state.fingerprint_failures = 0;
                 state.fingerprint_lockout_until = None;
+                state.lockdown = false;
                 shared.push_event(credential_event(shared, &state));
                 shared.notify();
                 "Authentication successful".into()
@@ -1623,6 +1647,8 @@ fn credential_event(
             "fingerprint": {"sensor": sensor, "ready": state.fingerprint_ready, "scanning": state.fingerprint_scanning, "locked_out": locked_out}
         })
         .to_string()
+    } else if state.lockdown {
+        serde_json::json!({"lockdown": true}).to_string()
     } else {
         String::new()
     };

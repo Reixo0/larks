@@ -5,6 +5,7 @@ import '../models/notification_policy.dart';
 import '../platform/larks_bridge_provider.dart';
 import '../settings/notification_settings.dart';
 import '../settings/settings_controller.dart';
+import 'authentication.dart';
 import 'desktop_notification_reducer.dart';
 import 'desktop_notifications_state.dart';
 import 'notifier_lifecycle.dart';
@@ -43,12 +44,24 @@ class DesktopNotificationsController extends Notifier<DesktopNotificationsState>
       shellSettingsProvider.select((settings) => settings.notifications),
       (_, policy) => _applyPolicy(policy),
     );
+    // Android's lockdown hides every notification on the lock screen.
+    ref.listen<bool>(
+      authenticationProvider.select(
+        (authentication) => authentication.lockdown,
+      ),
+      (_, _) => _applyPolicy(ref.read(shellSettingsProvider).notifications),
+    );
     final policy = ref.read(shellSettingsProvider).notifications;
     return DesktopNotificationsState(
       doNotDisturb: policy.doNotDisturb,
-      lockPreview: policy.lockPreview,
+      lockPreview: _lockPreview(policy),
     );
   }
+
+  NotificationPreviewMode _lockPreview(ShellNotificationSettings policy) =>
+      ref.read(authenticationProvider).lockdown
+      ? NotificationPreviewMode.hidden
+      : policy.lockPreview;
 
   static const int maxActiveNotifications =
       DesktopNotificationReducer.maxActiveNotifications;
@@ -256,7 +269,7 @@ class DesktopNotificationsController extends Notifier<DesktopNotificationsState>
         : state.bannerQueue;
     state = state.copyWith(
       doNotDisturb: policy.doNotDisturb,
-      lockPreview: policy.lockPreview,
+      lockPreview: _lockPreview(policy),
       bannerQueue: List<int>.unmodifiable(queue),
     );
   }

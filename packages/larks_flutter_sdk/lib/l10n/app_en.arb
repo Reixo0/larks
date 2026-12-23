@@ -1850,6 +1850,26 @@
   "@powerActionHibernateDescription": {
     "description": "English UI text for powerActionHibernateDescription."
   },
+  "powerMenuLockdown": "Lockdown",
+  "@powerMenuLockdown": {
+    "description": "English UI text for powerMenuLockdown."
+  },
+  "powerMenuTorch": "Flashlight",
+  "@powerMenuTorch": {
+    "description": "English UI text for powerMenuTorch."
+  },
+  "powerMenuRgbLights": "RGB lights",
+  "@powerMenuRgbLights": {
+    "description": "English UI text for powerMenuRgbLights."
+  },
+  "powerMenuAirplane": "Airplane mode",
+  "@powerMenuAirplane": {
+    "description": "English UI text for powerMenuAirplane."
+  },
+  "lockPinAfterLockdown": "PIN is required after lockdown",
+  "@lockPinAfterLockdown": {
+    "description": "English UI text for lockPinAfterLockdown."
+  },
   "powerActionLock": "Lock",
   "@powerActionLock": {
     "description": "English UI text for powerActionLock."

@@ -100,6 +100,9 @@ abstract final class AuthenticationProtocol {
   /// Begin argument that asks for the account password even when a PIN is set.
   static const int beginPassword = 1;
 
+  /// Lock argument for a lockdown: only a typed credential unlocks it.
+  static const int lockDown = 1;
+
   static const int _stateLocked = 1 << 0;
   static const int _stateAvailable = 1 << 1;
   static const int _stateBusy = 1 << 2;

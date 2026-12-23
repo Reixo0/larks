@@ -11,6 +11,9 @@ abstract interface class AuthenticationService {
   void synchronize();
   void lock();
 
+  /// Android's lockdown: locks, and no fingerprint opens it.
+  void lockDown();
+
   /// Starts the preferred credential, the PIN when one is set, or the account
   /// password when [password] is true.
   void begin({bool password = false});
@@ -51,6 +54,12 @@ class NativeAuthenticationService implements AuthenticationService {
 
   @override
   void lock() => _send(AuthenticationPacketKind.lock);
+
+  @override
+  void lockDown() => _send(
+    AuthenticationPacketKind.lock,
+    argument: AuthenticationProtocol.lockDown,
+  );
 
   @override
   void begin({bool password = false}) => _send(

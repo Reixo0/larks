@@ -803,17 +803,23 @@ mod tests {
 
     #[test]
     fn resize_burst_waits_for_commit_then_sends_only_latest_size() {
-        let committed = sized(800);
-        let sent = sized(900);
+        // Only a drag is paced; any other new size goes out at once.
+        let dragged = |width| {
+            let mut state = sized(width);
+            state.states.set(xdg_toplevel::State::Resizing);
+            state
+        };
+        let committed = dragged(800);
+        let sent = dragged(900);
         for width in [910, 920, 930] {
             assert_eq!(
-                resize_configure_intent(Some(&sized(width)), &sent, Some(&committed), false, true),
+                resize_configure_intent(Some(&dragged(width)), &sent, Some(&committed), false, true),
                 ResizeConfigureIntent::Throttled
             );
         }
         // An ack is not a commit. Only the committed state opens the gate,
         // even if the actual client geometry does not match the requested size.
-        let latest = sized(930);
+        let latest = dragged(930);
         assert_eq!(
             resize_configure_intent(Some(&latest), &sent, Some(&sent), false, false),
             ResizeConfigureIntent::Send

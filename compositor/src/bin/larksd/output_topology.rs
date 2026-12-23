@@ -1147,6 +1147,7 @@ mod tests {
             vrr_outputs: BTreeSet::new(),
             disabled_outputs: BTreeSet::new(),
             lid_closed: false,
+            displays: BTreeMap::new(),
         };
         // The native frozen offset applies to internal panels, including a
         // panel that reconnects later; never rotate an external monitor.
