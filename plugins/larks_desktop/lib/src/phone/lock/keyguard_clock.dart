@@ -796,20 +796,30 @@ class _KeyguardBottomShortcuts extends ConsumerWidget {
     required this.dp,
     required this.expanded,
     required this.hint,
+    this.shownLeft,
+    this.shownRight,
   });
 
   final double dp;
+
+  /// Shortcuts to show in place of the settings', for a picture of them.
+  final String? shownLeft;
+  final String? shownRight;
   final bool expanded;
   final ValueListenable<bool> hint;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final left = ref.watch(
-      shellSettingsProvider.select((s) => s.lockScreen.leftShortcut),
-    );
-    final right = ref.watch(
-      shellSettingsProvider.select((s) => s.lockScreen.rightShortcut),
-    );
+    final String left =
+        shownLeft ??
+        ref.watch(
+          shellSettingsProvider.select((s) => s.lockScreen.leftShortcut),
+        );
+    final String right =
+        shownRight ??
+        ref.watch(
+          shellSettingsProvider.select((s) => s.lockScreen.rightShortcut),
+        );
     if (left == 'none' && right == 'none') return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
     final top =

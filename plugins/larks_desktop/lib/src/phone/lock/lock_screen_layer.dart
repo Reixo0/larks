@@ -1,9 +1,10 @@
 import 'package:larks_desktop/src/core/state/reference_shell_metrics.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_profile.dart';
 
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode;
-import 'dart:io' show File;
+import 'dart:io'
+    show Directory, File, FileSystemEvent, FileSystemException, Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter, TileMode;
@@ -22,6 +23,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 
+import '../../launcher/home_picture.dart' show writePicture;
 import '../../launcher/widgets/home_tiles.dart';
 
 import 'package:larks_flutter_sdk/localization.dart';
@@ -85,6 +87,7 @@ part 'keyguard_clock.dart';
 part 'lock_authentication_panels.dart';
 part 'lock_charging_animation.dart';
 part 'lock_edge_light.dart';
+part 'lock_picture.dart';
 part 'lock_pin_stage.dart';
 part 'lock_screen_background.dart';
 part 'lock_screen_pane.dart';

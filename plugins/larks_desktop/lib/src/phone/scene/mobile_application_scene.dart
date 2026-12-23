@@ -22,6 +22,7 @@ import '../launch/app_flight_layer.dart';
 import '../gestures/back_gesture_layer.dart';
 import '../gestures/bottom_gesture_handle.dart';
 import '../keyboard/system_keyboard_layer.dart';
+import '../lock/lock_screen_layer.dart' show LockPictureStage;
 import '../shade/shade_launch.dart';
 import '../shade/shade_progress.dart';
 import '../shade/system_shade_layer.dart';
@@ -142,6 +143,7 @@ class _MobileApplicationSceneState
               // Above recents: a card leaving recents for home keeps
               // flying over the cards that settle away.
               const AppFlightLayer(),
+              const LockPictureStage(),
             ],
           ),
         ),

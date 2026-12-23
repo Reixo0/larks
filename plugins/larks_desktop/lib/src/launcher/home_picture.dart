@@ -6,6 +6,26 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Writes what [boundary] shows as [name] in [folder], whole or not at all.
+Future<void> writePicture(
+  RenderRepaintBoundary boundary,
+  double pixelRatio,
+  Directory folder,
+  String name,
+) async {
+  final image = await boundary.toImage(pixelRatio: pixelRatio);
+  final ByteData? bytes;
+  try {
+    bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  } finally {
+    image.dispose();
+  }
+  if (bytes == null) return;
+  final part = File('${folder.path}/.$name.part');
+  await part.writeAsBytes(bytes.buffer.asUint8List());
+  await part.rename('${folder.path}/$name');
+}
+
 /// Draws home for Phone Settings' Colours page, which shows it over the
 /// wallpaper as Android's does. Settings asks by writing `request` in
 /// `$XDG_RUNTIME_DIR/larks/home-picture`; `home.png` answers it. The folder is
@@ -48,19 +68,12 @@ class HomePicture {
     }
     _drawing = true;
     try {
-      final image = await home.toImage(
-        pixelRatio: View.of(context).devicePixelRatio * _scale,
+      await writePicture(
+        home,
+        View.of(context).devicePixelRatio * _scale,
+        folder,
+        'home.png',
       );
-      final ByteData? bytes;
-      try {
-        bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      } finally {
-        image.dispose();
-      }
-      if (bytes == null) return;
-      final part = File('${folder.path}/.home.png.part');
-      await part.writeAsBytes(bytes.buffer.asUint8List());
-      await part.rename('${folder.path}/home.png');
     } on Object {
       // Not drawn yet since the shell started, or no room for the file.
     } finally {
