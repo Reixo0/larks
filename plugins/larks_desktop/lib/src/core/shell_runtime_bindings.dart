@@ -100,12 +100,27 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       ),
       (_, _) => _scheduleAccentSync(ref.read(shellAccentProvider)),
     );
+    void publishColors() {
+      final seeds = ref.read(wallpaperSeedsProvider);
+      unawaited(
+        publishWallpaperSeedsState(
+          seeds.home,
+          seeds.lock,
+          contrast: ref.read(shellSettingsProvider).appearance.paletteContrast,
+        ),
+      );
+    }
+
     ref.listenManual(
       wallpaperSeedsProvider,
-      (_, seeds) => unawaited(
-        publishWallpaperSeedsState(seeds.home, seeds.lock),
-      ),
+      (_, _) => publishColors(),
       fireImmediately: true,
+    );
+    ref.listenManual(
+      shellSettingsProvider.select(
+        (settings) => settings.appearance.paletteContrast,
+      ),
+      (_, _) => publishColors(),
     );
   }
 

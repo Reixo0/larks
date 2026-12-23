@@ -123,45 +123,129 @@ DynamicScheme phoneDynamicScheme(
   };
 }
 
-/// Atomically publishes the extracted home and lock wallpaper seed lists (and
-/// their SPEC_2026 3-tone circle previews) to
-/// `$XDG_STATE_HOME/larks/wallpaper-seeds-v1.json` next to `accent-color-v1`
-/// so Phone Settings' Colors picker shows Android 17's exact wallpaper palettes.
-Future<void> publishWallpaperSeedsState(
-  List<Color> home,
-  List<Color> lock,
-) async {
-  const styles = [
-    ShellPaletteStyle.tonalSpot,
-    ShellPaletteStyle.monochromatic,
-    ShellPaletteStyle.spritz,
-    ShellPaletteStyle.vibrant,
-    ShellPaletteStyle.expressive,
-  ];
-  Map<String, Object> encodeSeed(Color seed) {
-    final darkMap = <String, List<int>>{};
-    final lightMap = <String, List<int>>{};
-    for (final style in styles) {
-      final d = phoneColorScheme(phoneDynamicScheme(seed, style, dark: true));
-      final l = phoneColorScheme(phoneDynamicScheme(seed, style, dark: false));
-      darkMap[style.name] = [
-        d.primary.toARGB32(),
-        d.secondary.toARGB32(),
-        d.tertiary.toARGB32(),
-      ];
-      lightMap[style.name] = [
-        l.primary.toARGB32(),
-        l.secondary.toARGB32(),
-        l.tertiary.toARGB32(),
-      ];
-    }
-    return {
-      'seed': seed.withValues(alpha: 1).toARGB32(),
-      'dark': darkMap,
-      'light': lightMap,
-    };
+/// Adds [s]'s Material roles to [map] under Android's names, for light or
+/// dark by [suffix].
+void _addRoles(Map<String, int> map, String suffix, ColorScheme s) {
+  map['system_primary_$suffix'] = s.primary.toARGB32();
+  map['system_on_primary_$suffix'] = s.onPrimary.toARGB32();
+  map['system_primary_container_$suffix'] = s.primaryContainer.toARGB32();
+  map['system_on_primary_container_$suffix'] = s.onPrimaryContainer.toARGB32();
+  map['system_secondary_$suffix'] = s.secondary.toARGB32();
+  map['system_on_secondary_$suffix'] = s.onSecondary.toARGB32();
+  map['system_secondary_container_$suffix'] = s.secondaryContainer.toARGB32();
+  map['system_on_secondary_container_$suffix'] = s.onSecondaryContainer
+      .toARGB32();
+  map['system_tertiary_$suffix'] = s.tertiary.toARGB32();
+  map['system_on_tertiary_$suffix'] = s.onTertiary.toARGB32();
+  map['system_tertiary_container_$suffix'] = s.tertiaryContainer.toARGB32();
+  map['system_on_tertiary_container_$suffix'] = s.onTertiaryContainer
+      .toARGB32();
+  map['system_surface_$suffix'] = s.surface.toARGB32();
+  map['system_on_surface_$suffix'] = s.onSurface.toARGB32();
+  map['system_surface_dim_$suffix'] = s.surfaceDim.toARGB32();
+  map['system_surface_bright_$suffix'] = s.surfaceBright.toARGB32();
+  map['system_surface_container_lowest_$suffix'] = s.surfaceContainerLowest
+      .toARGB32();
+  map['system_surface_container_low_$suffix'] = s.surfaceContainerLow
+      .toARGB32();
+  map['system_surface_container_$suffix'] = s.surfaceContainer.toARGB32();
+  map['system_surface_container_high_$suffix'] = s.surfaceContainerHigh
+      .toARGB32();
+  map['system_surface_container_highest_$suffix'] = s.surfaceContainerHighest
+      .toARGB32();
+  map['system_on_surface_variant_$suffix'] = s.onSurfaceVariant.toARGB32();
+  map['system_outline_$suffix'] = s.outline.toARGB32();
+  map['system_outline_variant_$suffix'] = s.outlineVariant.toARGB32();
+}
+
+/// The styles Android's Colours page offers for the wallpaper's main colour.
+/// Its other colours come in tonal spot only.
+const List<ShellPaletteStyle> _wallpaperStyles = [
+  ShellPaletteStyle.tonalSpot,
+  ShellPaletteStyle.monochromatic,
+  ShellPaletteStyle.spritz,
+  ShellPaletteStyle.vibrant,
+  ShellPaletteStyle.expressive,
+];
+
+/// The Colours page's "Other colours", in Android's order. The first seven
+/// are EvolutionX's, by the colours it shows; the page scrolls on past them,
+/// and the rest are Larks's own.
+const List<(String, int, ShellPaletteStyle)> _otherColors = [
+  ('Monochromatic', 0xFF666666, ShellPaletteStyle.monochromatic),
+  ('Dune', 0xFFF9B7A3, ShellPaletteStyle.tonalSpot),
+  ('Pine', 0xFFC4C8BA, ShellPaletteStyle.spritz),
+  ('Obsidian', 0xFFC2C6D6, ShellPaletteStyle.spritz),
+  ('Fog', 0xFFBFC8CA, ShellPaletteStyle.spritz),
+  ('Moss', 0xFFCEC98C, ShellPaletteStyle.tonalSpot),
+  ('Fuchsia', 0xFFFFB2BF, ShellPaletteStyle.rainbow),
+  ('Red', 0xFFFFB2B5, ShellPaletteStyle.rainbow),
+  ('Orange', 0xFFFFB868, ShellPaletteStyle.rainbow),
+  ('Yellow', 0xFFE9C44A, ShellPaletteStyle.rainbow),
+  ('Green', 0xFFBAF293, ShellPaletteStyle.rainbow),
+  ('Carbon', 0xFF0A8758, ShellPaletteStyle.tonalSpot),
+  ('Blue', 0xFF96CBFF, ShellPaletteStyle.rainbow),
+  ('Classic', 0xFF1A73E8, ShellPaletteStyle.tonalSpot),
+  ('Indigo', 0xFFCBBFFF, ShellPaletteStyle.rainbow),
+  ('Paper', 0xFF746BC1, ShellPaletteStyle.tonalSpot),
+  ('Violet', 0xFFF5ACFB, ShellPaletteStyle.rainbow),
+  ('Yellow & red', 0xFFFFEEB2, ShellPaletteStyle.fruitSalad),
+  ('Green & orange', 0xFFCCEE99, ShellPaletteStyle.fruitSalad),
+  ('Blue & green', 0xFFB1EBFF, ShellPaletteStyle.fruitSalad),
+  ('Purple & blue', 0xFFEBDCFF, ShellPaletteStyle.fruitSalad),
+  ('Pink & indigo', 0xFFFFD8EB, ShellPaletteStyle.fruitSalad),
+];
+
+/// One choice of the Colours page: its disc, dark and light, and the roles
+/// the page previews it with (`system_<role>_<dark|light>`).
+Map<String, Object> _colorChoice(
+  Color seed,
+  ShellPaletteStyle style,
+  double contrast, {
+  bool plain = false,
+}) {
+  final roles = <String, int>{};
+  // As Android draws them: the primary role over the second accent at tone
+  // 35 (85 when light) and the third at 70. A [plain] one is all primary.
+  List<int> disc(bool dark) {
+    final scheme = phoneDynamicScheme(
+      seed,
+      style,
+      dark: dark,
+      contrast: contrast,
+    );
+    final colors = phoneColorScheme(scheme);
+    _addRoles(roles, dark ? 'dark' : 'light', colors);
+    final primary = colors.primary.toARGB32();
+    if (plain) return [primary, primary, primary];
+    return [
+      primary,
+      scheme.secondaryPalette.tone(dark ? 35 : 85),
+      scheme.tertiaryPalette.tone(70),
+    ];
   }
 
+  return {
+    'seed': seed.withValues(alpha: 1).toARGB32(),
+    'style': style.name,
+    'dark': disc(true),
+    'light': disc(false),
+    'roles': roles,
+  };
+}
+
+int _colorChoicesRun = 0;
+
+/// Atomically publishes what Phone Settings' Colours page offers, from the
+/// home and lock wallpapers' colours and Android's own list, to
+/// `$XDG_STATE_HOME/larks/wallpaper-seeds-v1.json`. A later call replaces one
+/// still at work.
+Future<void> publishWallpaperSeedsState(
+  List<Color> home,
+  List<Color> lock, {
+  double contrast = 0.0,
+}) async {
+  final run = ++_colorChoicesRun;
   final xdg = Platform.environment['XDG_STATE_HOME'];
   final homeDir = Platform.environment['HOME'];
   final stateDir = (xdg != null && xdg.isNotEmpty)
@@ -170,18 +254,50 @@ Future<void> publishWallpaperSeedsState(
       ? '$homeDir/.local/state/larks'
       : null;
   if (stateDir == null) return;
+
+  // Frames go on between the choices.
+  Future<Map<String, Object>?> choice(
+    Color seed,
+    ShellPaletteStyle style, {
+    bool plain = false,
+  }) => Future.delayed(
+    Duration.zero,
+    () => run == _colorChoicesRun
+        ? _colorChoice(seed, style, contrast, plain: plain)
+        : null,
+  );
+  Future<List<Object?>> wallpaper(List<Color> seeds) async => [
+    for (final (index, seed) in seeds.indexed)
+      for (final style
+          in index == 0 ? _wallpaperStyles : _wallpaperStyles.take(1))
+        await choice(seed, style),
+  ];
   try {
+    final payload = {
+      'home': await wallpaper(home),
+      'lock': await wallpaper(lock),
+      'other': [
+        for (final (name, seed, style) in _otherColors)
+          {
+            'name': name,
+            ...?await choice(
+              Color(seed),
+              style,
+              plain:
+                  style != ShellPaletteStyle.monochromatic &&
+                  style != ShellPaletteStyle.fruitSalad,
+            ),
+          },
+      ],
+    };
+    if (run != _colorChoicesRun) return;
     await Directory(stateDir).create(recursive: true);
-    final payload = jsonEncode({
-      'home': [for (final c in home) encodeSeed(c)],
-      'lock': [for (final c in lock) encodeSeed(c)],
-    });
     final target = File('$stateDir/wallpaper-seeds-v1.json');
-    final tmp = File('$stateDir/.wallpaper-seeds-v1.json.tmp');
-    await tmp.writeAsString(payload, flush: true);
+    final tmp = File('$stateDir/.wallpaper-seeds-v1.json.$run.tmp');
+    await tmp.writeAsString(jsonEncode(payload), flush: true);
     await tmp.rename(target.path);
   } on Object {
-    // Non-fatal: Settings falls back to its default seed if state dir is absent.
+    // Non-fatal: Settings then offers only the colour in use.
   }
 }
 
@@ -250,58 +366,24 @@ Future<void> publishMonetPaletteState(
   addPalette('system_neutral1', darkDyn.neutralPalette);
   addPalette('system_neutral2', darkDyn.neutralVariantPalette);
 
-  void addScheme(String suffix, ColorScheme s) {
-    map['system_primary_$suffix'] = s.primary.toARGB32();
-    map['system_on_primary_$suffix'] = s.onPrimary.toARGB32();
-    map['system_primary_container_$suffix'] = s.primaryContainer.toARGB32();
-    map['system_on_primary_container_$suffix'] =
-        s.onPrimaryContainer.toARGB32();
-    map['system_secondary_$suffix'] = s.secondary.toARGB32();
-    map['system_on_secondary_$suffix'] = s.onSecondary.toARGB32();
-    map['system_secondary_container_$suffix'] = s.secondaryContainer.toARGB32();
-    map['system_on_secondary_container_$suffix'] =
-        s.onSecondaryContainer.toARGB32();
-    map['system_tertiary_$suffix'] = s.tertiary.toARGB32();
-    map['system_on_tertiary_$suffix'] = s.onTertiary.toARGB32();
-    map['system_tertiary_container_$suffix'] = s.tertiaryContainer.toARGB32();
-    map['system_on_tertiary_container_$suffix'] =
-        s.onTertiaryContainer.toARGB32();
-    map['system_surface_$suffix'] = s.surface.toARGB32();
-    map['system_on_surface_$suffix'] = s.onSurface.toARGB32();
-    map['system_surface_dim_$suffix'] = s.surfaceDim.toARGB32();
-    map['system_surface_bright_$suffix'] = s.surfaceBright.toARGB32();
-    map['system_surface_container_lowest_$suffix'] =
-        s.surfaceContainerLowest.toARGB32();
-    map['system_surface_container_low_$suffix'] =
-        s.surfaceContainerLow.toARGB32();
-    map['system_surface_container_$suffix'] = s.surfaceContainer.toARGB32();
-    map['system_surface_container_high_$suffix'] =
-        s.surfaceContainerHigh.toARGB32();
-    map['system_surface_container_highest_$suffix'] =
-        s.surfaceContainerHighest.toARGB32();
-    map['system_on_surface_variant_$suffix'] = s.onSurfaceVariant.toARGB32();
-    map['system_outline_$suffix'] = s.outline.toARGB32();
-    map['system_outline_variant_$suffix'] = s.outlineVariant.toARGB32();
-  }
-
-  addScheme('dark', dark);
-  addScheme('light', light);
+  _addRoles(map, 'dark', dark);
+  _addRoles(map, 'light', light);
 
   map['system_primary_fixed'] = dark.primaryFixed.toARGB32();
   map['system_primary_fixed_dim'] = dark.primaryFixedDim.toARGB32();
   map['system_on_primary_fixed'] = dark.onPrimaryFixed.toARGB32();
-  map['system_on_primary_fixed_variant'] =
-      dark.onPrimaryFixedVariant.toARGB32();
+  map['system_on_primary_fixed_variant'] = dark.onPrimaryFixedVariant
+      .toARGB32();
   map['system_secondary_fixed'] = dark.secondaryFixed.toARGB32();
   map['system_secondary_fixed_dim'] = dark.secondaryFixedDim.toARGB32();
   map['system_on_secondary_fixed'] = dark.onSecondaryFixed.toARGB32();
-  map['system_on_secondary_fixed_variant'] =
-      dark.onSecondaryFixedVariant.toARGB32();
+  map['system_on_secondary_fixed_variant'] = dark.onSecondaryFixedVariant
+      .toARGB32();
   map['system_tertiary_fixed'] = dark.tertiaryFixed.toARGB32();
   map['system_tertiary_fixed_dim'] = dark.tertiaryFixedDim.toARGB32();
   map['system_on_tertiary_fixed'] = dark.onTertiaryFixed.toARGB32();
-  map['system_on_tertiary_fixed_variant'] =
-      dark.onTertiaryFixedVariant.toARGB32();
+  map['system_on_tertiary_fixed_variant'] = dark.onTertiaryFixedVariant
+      .toARGB32();
 
   try {
     await Directory(stateDir).create(recursive: true);

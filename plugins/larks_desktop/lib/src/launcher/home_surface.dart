@@ -37,6 +37,7 @@ import 'home_interactions.dart';
 import 'home_item_menu.dart';
 import 'home_launch.dart';
 import 'home_pager.dart';
+import 'home_picture.dart';
 import 'home_popup.dart';
 import 'home_popup_layout.dart';
 import 'home_resize_controller.dart';
@@ -227,6 +228,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// The press that dismissed a resize frame does nothing else.
   bool _swallowTap = false;
 
+  /// For the Colours page in Phone Settings.
+  final HomePicture _picture = HomePicture();
+
   @override
   void initState() {
     super.initState();
@@ -242,6 +246,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     folders.open.addListener(_syncBack);
     _menu.addListener(_syncBack);
     _options.addListener(_syncBack);
+    unawaited(_picture.start());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref
@@ -282,6 +287,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   @override
   void dispose() {
     _locator.detach(_iconFor);
+    _picture.dispose();
     _widgets
       ..visible = false
       ..onGone = null;
@@ -1750,11 +1756,14 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     LauncherProfile.current = LauncherProfile.of(
       ref.watch(shellSettingsProvider.select((settings) => settings.home)),
     );
-    final content = _contentFor(
-      contents.slots,
-      contents.hasError,
-      sideways: size.width > size.height,
-      size: size,
+    final content = RepaintBoundary(
+      key: _picture.boundary,
+      child: _contentFor(
+        contents.slots,
+        contents.hasError,
+        sideways: size.width > size.height,
+        size: size,
+      ),
     );
     final surface = Offstage(
       offstage: !widget.active,
