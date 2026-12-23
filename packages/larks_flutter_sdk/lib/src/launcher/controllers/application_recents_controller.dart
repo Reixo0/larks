@@ -25,6 +25,7 @@ final applicationRecentsProvider =
 class ApplicationRecentsController extends Notifier<List<String>> {
   Future<void> _writeQueue = Future<void>.value();
   int _mutationRevision = 0;
+  final Map<String, int> _times = <String, int>{};
   bool _disposed = false;
 
   @override
@@ -41,19 +42,23 @@ class ApplicationRecentsController extends Notifier<List<String>> {
     if (entryId.isEmpty || entryId.length > 4096) {
       return;
     }
+    _times[entryId] = DateTime.now().millisecondsSinceEpoch;
     final next = _prioritize(entryId, state);
-    if (listEquals(next, state)) {
-      return;
-    }
     _mutationRevision += 1;
-    state = next;
+    // The same app again: only its time is new, which nothing here shows.
+    if (!listEquals(next, state)) {
+      state = next;
+    }
     _queueSave(ref.read(applicationRecentsStoreProvider), next);
   }
 
   Future<void> _load(ApplicationRecentsStore store, int loadRevision) async {
-    final saved = await store.readEntries();
+    final (entries: saved, :times) = await store.read();
     if (_disposed) {
       return;
+    }
+    for (final MapEntry(:key, :value) in times.entries) {
+      _times.putIfAbsent(key, () => value);
     }
     if (_mutationRevision == loadRevision) {
       if (!listEquals(saved, state)) {
@@ -65,12 +70,17 @@ class ApplicationRecentsController extends Notifier<List<String>> {
     final merged = _mergeEntries(state, saved);
     if (!listEquals(merged, state)) {
       state = merged;
-      _queueSave(store, merged);
     }
+    // Saved once more: what was opened before the times were read was saved
+    // without them.
+    _queueSave(store, merged);
   }
 
   void _queueSave(ApplicationRecentsStore store, List<String> entries) {
-    _writeQueue = _writeQueue.then((_) => store.saveEntries(entries));
+    final times = Map<String, int>.of(_times);
+    _writeQueue = _writeQueue.then(
+      (_) => store.save((entries: entries, times: times)),
+    );
   }
 }
 

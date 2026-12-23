@@ -1,15 +1,14 @@
-import 'dart:convert';
 import 'dart:io';
 
 import '../runtime_paths.dart';
+import 'application_recents_file.dart';
 
-const int applicationRecentEntryLimit = 8;
-const int _maximumEntryIdLength = 4096;
+export 'application_recents_file.dart';
 
 abstract interface class ApplicationRecentsStore {
-  Future<List<String>> readEntries();
+  Future<ApplicationRecents> read();
 
-  Future<void> saveEntries(List<String> entries);
+  Future<void> save(ApplicationRecents recents);
 }
 
 class ApplicationRecentsRepository implements ApplicationRecentsStore {
@@ -18,56 +17,30 @@ class ApplicationRecentsRepository implements ApplicationRecentsStore {
   final RuntimePaths paths;
 
   @override
-  Future<List<String>> readEntries() async {
+  Future<ApplicationRecents> read() async {
     try {
       final file = await paths.applicationRecentsFile();
       if (!await file.exists()) {
-        return const <String>[];
+        return noApplicationRecents;
       }
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
-        return const <String>[];
-      }
-      return _normalizeEntries(decoded['entries']);
+      return decodeApplicationRecents(await file.readAsString());
     } on Object {
-      return const <String>[];
+      return noApplicationRecents;
     }
   }
 
   @override
-  Future<void> saveEntries(List<String> entries) async {
+  Future<void> save(ApplicationRecents recents) async {
     try {
       final file = await paths.applicationRecentsFile();
       final temporary = File('${file.path}.tmp');
-      final payload = jsonEncode(<String, Object>{
-        'version': 1,
-        'entries': _normalizeEntries(entries),
-      });
-      await temporary.writeAsString('$payload\n', flush: true);
+      await temporary.writeAsString(
+        '${encodeApplicationRecents(recents)}\n',
+        flush: true,
+      );
       await temporary.rename(file.path);
     } on Object {
       // Recency is a best-effort enhancement; launching remains authoritative.
     }
   }
-}
-
-List<String> _normalizeEntries(Object? value) {
-  if (value is! List) {
-    return const <String>[];
-  }
-  final seen = <String>{};
-  final entries = <String>[];
-  for (final candidate in value) {
-    if (candidate is! String ||
-        candidate.isEmpty ||
-        candidate.length > _maximumEntryIdLength ||
-        !seen.add(candidate)) {
-      continue;
-    }
-    entries.add(candidate);
-    if (entries.length == applicationRecentEntryLimit) {
-      break;
-    }
-  }
-  return List<String>.unmodifiable(entries);
 }
