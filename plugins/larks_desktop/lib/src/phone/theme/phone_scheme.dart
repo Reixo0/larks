@@ -526,6 +526,10 @@ extension PhoneSurfaceEffects on ColorScheme {
   Color get axBlurSurfaceTint =>
       _tone(_dynamic.neutralPalette, _dark ? 10 : 95, 0.4);
 
+  /// A toast's pill (colorBackgroundFloating): neutral1_900 dark, neutral1_50
+  /// light.
+  Color get toast => _tone(_dynamic.neutralPalette, _dark ? 10 : 95);
+
   /// SystemUI CustomDynamicColors surface_effect_0: primary tone 20 dark,
   /// 90 light, at 0.5.
   Color get surfaceEffect0 =>

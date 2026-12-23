@@ -99,6 +99,9 @@ export 'src/services/network_backend.dart'
         WifiSecurity;
 export 'src/services/android_nfc_service.dart'
     show AndroidNfcService, androidNfcProvider, androidNfcServiceProvider;
+export 'src/services/android_toast.dart' show AndroidToast;
+export 'src/services/android_toast_service.dart'
+    show AndroidToastService, androidToastServiceProvider;
 export 'src/services/ambient_light_service.dart'
     show AmbientLightService, ambientLightServiceProvider;
 export 'src/services/compass_service.dart'

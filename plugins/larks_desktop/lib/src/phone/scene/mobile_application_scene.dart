@@ -27,6 +27,7 @@ import '../shade/shade_launch.dart';
 import '../shade/shade_progress.dart';
 import '../shade/system_shade_layer.dart';
 import '../state/unlock_then.dart';
+import '../toast/android_toast_layer.dart';
 import 'mobile_launcher_layer.dart';
 import 'mobile_window_layers.dart';
 
@@ -231,7 +232,7 @@ class MobileShellChrome extends ConsumerWidget {
       ),
       child: const Stack(
         fit: StackFit.expand,
-        children: [BottomGestureHandle()],
+        children: [AndroidToastLayer(), BottomGestureHandle()],
       ),
     );
   }
