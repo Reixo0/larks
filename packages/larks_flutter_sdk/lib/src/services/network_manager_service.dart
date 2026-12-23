@@ -71,6 +71,7 @@ class NetworkManagerService implements NetworkBackend {
   // every signal-strength and bitrate change of every visible access point;
   // patching those values here keeps them from costing a full D-Bus re-read.
   _NetworkObjects? _objects;
+  Timer? _clientsTimer;
 
   // GetPermissions makes NetworkManager run one polkit check per action, so
   // the answer is kept until NetworkManager announces CheckPermissions.
@@ -226,9 +227,28 @@ class NetworkManagerService implements NetworkBackend {
         .timeout(_methodTimeout);
   }
 
+  /// Runs the hotspot on an interface of its own, so Wi-Fi stays joined.
+  static const String _hotspotHelper = '/usr/libexec/nx809j-network';
+  static const String _hotspotClients = '/run/nx809j-hotspot/clients.json';
+
+  /// The hotspot's radio, and the bridge that shares the connection.
+  static const String _hotspotRadio = 'ap0';
+  static const String _hotspotBridge = 'hotspot0';
+
   @override
-  Future<bool> setHotspotEnabled(bool enabled) =>
-      _setProfileActive(enabled, (profile) => profile.accessPoint);
+  Future<bool> setHotspotEnabled(bool enabled) async {
+    if (!File(_hotspotHelper).existsSync()) {
+      return _setProfileActive(enabled, (profile) => profile.accessPoint);
+    }
+    final done = await Process.run('sudo', <String>[
+      '-n',
+      _hotspotHelper,
+      'hotspot',
+      enabled ? 'on' : 'off',
+    ]);
+    await refresh();
+    return done.exitCode == 0;
+  }
 
   @override
   Future<bool> setVpnEnabled(bool enabled) =>
@@ -360,6 +380,10 @@ class NetworkManagerService implements NetworkBackend {
           type: _string(connection, 'type'),
           accessPoint: _string(settings['802-11-wireless'], 'mode') == 'ap',
           timestamp: timestamp is DBusUint64 ? timestamp.value : 0,
+          ssid: utf8.decode(
+            _bytes(settings['802-11-wireless'], 'ssid'),
+            allowMalformed: true,
+          ),
         );
       } on Object {
         return null;
@@ -396,11 +420,16 @@ class NetworkManagerService implements NetworkBackend {
         .asObjectPathArray()
         .take(_maxDevices)
         .toList(growable: false);
+    _SharingObjects? sharing;
     final devices = (await _mapInBatches(devicePaths, _readBatchSize, (
       path,
     ) async {
       final device = await _tryGetAll(path.value, _deviceInterface);
-      if (_uint32(device, 'DeviceType') != 2) {
+      final interface = _string(device, 'Interface');
+      if (interface == _hotspotBridge) {
+        sharing = _SharingObjects(path.value, {...device});
+      }
+      if (_uint32(device, 'DeviceType') != 2 || interface == _hotspotRadio) {
         return null;
       }
       final wireless = await _tryGetAll(path.value, _wirelessInterface);
@@ -429,9 +458,15 @@ class NetworkManagerService implements NetworkBackend {
       (d) =>
           _uint32(d.wireless, 'Mode') == 3 && _uint32(d.device, 'State') == 100,
     );
-    final hotspotClientCount = hasActiveAp
+    final hotspotClientCount = hasActiveAp || sharing != null
         ? await _readHotspotClientCount()
         : 0;
+    if (sharing case final sharing?) {
+      sharing.ssid = (await _readSavedProfiles())
+          .where((profile) => profile.accessPoint && profile.id == 'Hotspot')
+          .firstOrNull
+          ?.ssid;
+    }
     if (_disposed) return NetworkSnapshot.unavailable();
     final objects = _objects = _NetworkObjects(
       manager: {...manager},
@@ -441,7 +476,9 @@ class NetworkManagerService implements NetworkBackend {
       savedConnections: savedConnections,
       activeVpnName: activeVpnName,
       hotspotClientCount: hotspotClientCount,
+      sharing: sharing,
     );
+    _followClients(sharing != null);
     return _composeSnapshot(objects);
   }
 
@@ -489,7 +526,10 @@ class NetworkManagerService implements NetworkBackend {
         target = objects?.manager;
         references = const {'Devices', 'AllDevices', 'ActiveConnections'};
       case _deviceInterface:
-        target = objects?.device(path)?.device;
+        final sharing = objects?.sharing;
+        target = sharing != null && sharing.path == path
+            ? sharing.device
+            : objects?.device(path)?.device;
         references = const {'DeviceType'};
       case _wirelessInterface:
         target = objects?.device(path)?.wireless;
@@ -610,6 +650,12 @@ class NetworkManagerService implements NetworkBackend {
       }
     }
 
+    final sharing = objects.sharing;
+    final shares = sharing != null && _uint32(sharing.device, 'State') == 100;
+    if (shares) {
+      hotspotSsid = sharing.ssid;
+    }
+
     return NetworkSnapshot(
       serviceAvailable: true,
       wifiDeviceAvailable: true,
@@ -629,9 +675,11 @@ class NetworkManagerService implements NetworkBackend {
       radioPermission: permissions.radio,
       controlPermission: permissions.control,
       modifyPermission: permissions.modify,
-      hotspotActive: apDevice != null,
+      hotspotActive: shares || apDevice != null,
       hotspotSsid: hotspotSsid,
-      hotspotClientCount: apDevice != null ? objects.hotspotClientCount : 0,
+      hotspotClientCount: shares || apDevice != null
+          ? objects.hotspotClientCount
+          : 0,
       activeVpnName: objects.activeVpnName,
     );
   }
@@ -734,8 +782,32 @@ class NetworkManagerService implements NetworkBackend {
     return entries.whereType<String>().firstOrNull;
   }
 
+  /// Nothing says when a device joins or leaves the hotspot, so its short
+  /// list is read again now and then while it is on.
+  void _followClients(bool on) {
+    if (!on || _disposed) {
+      _clientsTimer?.cancel();
+      _clientsTimer = null;
+      return;
+    }
+    _clientsTimer ??= Timer.periodic(const Duration(seconds: 10), (_) async {
+      final count = await _readHotspotClientCount();
+      final objects = _objects;
+      if (_disposed || objects == null || objects.hotspotClientCount == count) {
+        return;
+      }
+      objects.hotspotClientCount = count;
+      _emit(_composeSnapshot(objects));
+    });
+  }
+
   Future<int> _readHotspotClientCount() async {
     try {
+      final list = File(_hotspotClients);
+      if (await list.exists()) {
+        final clients = jsonDecode(await list.readAsString());
+        return clients is List ? clients.length : 0;
+      }
       final file = File('/var/lib/NetworkManager/dnsmasq-wlan0.leases');
       if (!await file.exists()) return 0;
       final text = await file.readAsString();
@@ -852,6 +924,7 @@ class NetworkManagerService implements NetworkBackend {
     _disposed = true;
     _refreshAgain = false;
     _refreshTimer?.cancel();
+    _clientsTimer?.cancel();
     await _signalSubscription?.cancel();
     await _ownerSubscription?.cancel();
     await _snapshots.close();
@@ -1149,6 +1222,15 @@ class _WifiDeviceObjects {
   );
 }
 
+/// The bridge the hotspot shares the connection over, while it is there.
+class _SharingObjects {
+  _SharingObjects(this.path, this.device);
+
+  final String path;
+  final Map<String, DBusValue> device;
+  String? ssid;
+}
+
 class _NetworkObjects {
   _NetworkObjects({
     required this.manager,
@@ -1158,6 +1240,7 @@ class _NetworkObjects {
     required this.savedConnections,
     required this.activeVpnName,
     required this.hotspotClientCount,
+    this.sharing,
   });
 
   final Map<String, DBusValue> manager;
@@ -1166,7 +1249,8 @@ class _NetworkObjects {
   final Map<String, Map<String, DBusValue>> accessPoints;
   final List<SavedWifiConnectionInfo> savedConnections;
   final String? activeVpnName;
-  final int hotspotClientCount;
+  int hotspotClientCount;
+  final _SharingObjects? sharing;
 
   _WifiDeviceObjects? device(String path) =>
       devices.where((device) => device.path == path).firstOrNull;
@@ -1193,11 +1277,13 @@ class _SavedProfile {
     required this.type,
     required this.accessPoint,
     required this.timestamp,
+    required this.ssid,
   });
 
   final String path;
   final String id;
   final String type;
   final bool accessPoint;
+  final String ssid;
   final int timestamp;
 }

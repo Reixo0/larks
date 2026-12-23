@@ -227,6 +227,8 @@ class DataUsageController extends Notifier<DataUsageState> {
     }
     for (final entry in entries) {
       final name = entry.path.split('/').last;
+      // The hotspot's own radio: its clients count on the upstream.
+      if (name == 'ap0') continue;
       if (Directory('${entry.path}/wireless').existsSync() ||
           name.startsWith('wlan')) {
         yield (name, _Link.wifi);
