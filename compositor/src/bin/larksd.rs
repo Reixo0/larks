@@ -159,6 +159,9 @@ mod system_sound;
 #[path = "larksd/text_prediction.rs"]
 mod text_prediction;
 #[cfg(feature = "flutter")]
+#[path = "larksd/text_size.rs"]
+mod text_size;
+#[cfg(feature = "flutter")]
 #[path = "larksd/touchpad_gestures.rs"]
 mod touchpad_gestures;
 #[cfg(feature = "flutter")]

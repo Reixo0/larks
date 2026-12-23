@@ -760,6 +760,7 @@ impl SettingsManager {
         crate::system_sound::follow(&manager.document);
         crate::refresh_policy::follow(&manager.document);
         crate::dpms::follow(&manager.document);
+        crate::text_size::follow(&manager.document);
         crate::notification_history::follow(&manager.document);
         Ok(manager)
     }
@@ -1264,6 +1265,7 @@ impl SettingsManager {
         crate::system_sound::follow(&self.document);
         crate::refresh_policy::follow(&self.document);
         crate::dpms::follow(&self.document);
+        crate::text_size::follow(&self.document);
         crate::notification_history::follow(&self.document);
         Ok(())
     }

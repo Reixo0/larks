@@ -819,6 +819,9 @@ fn application_command(
     if let Some(display) = x11_display {
         command.env("DISPLAY", display);
     }
+    if let Some(dpi) = crate::text_size::qt_font_dpi() {
+        command.env("QT_FONT_DPI", dpi);
+    }
     if let Some(socket) = output_control_socket {
         command.env("LARKS_SOCKET", socket);
     }
