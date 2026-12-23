@@ -251,8 +251,14 @@ class ShellHomeLayoutSettings {
     this.glance = true,
     this.dockLabels = false,
     this.dockBackground = false,
-    this.dockOpacity = 1,
-    this.dockRadius = 8,
+    this.dockOpacity = 0.6,
+    this.dockRadius = 40,
+    this.dockColor = 0,
+    this.dockColorCustom = 0xff000000,
+    this.dockMarginLeft = 25,
+    this.dockMarginRight = 25,
+    this.dockMarginTop = 0,
+    this.dockMarginBottom = 100,
     this.dockBottomFactor = 1,
     this.indicatorFactor = 1,
     this.notificationDots = true,
@@ -270,8 +276,34 @@ class ShellHomeLayoutSettings {
       glance: read.flag('glance', base.glance),
       dockLabels: read.flag('dockLabels', base.dockLabels),
       dockBackground: read.flag('dockBackground', base.dockBackground),
-      dockOpacity: read.number('dockOpacity', 1, 0.05, 1),
+      dockOpacity: read.number('dockOpacity', base.dockOpacity, 0.05, 1),
       dockRadius: read.number('dockRadius', base.dockRadius, 0, 100),
+      dockColor: read.count('dockColor', base.dockColor, 0, 3),
+      dockColorCustom: read.count(
+        'dockColorCustom',
+        base.dockColorCustom,
+        0,
+        0xffffffff,
+      ),
+      dockMarginLeft: read.number(
+        'dockMarginLeft',
+        base.dockMarginLeft,
+        0,
+        100,
+      ),
+      dockMarginRight: read.number(
+        'dockMarginRight',
+        base.dockMarginRight,
+        0,
+        100,
+      ),
+      dockMarginTop: read.number('dockMarginTop', base.dockMarginTop, 0, 100),
+      dockMarginBottom: read.number(
+        'dockMarginBottom',
+        base.dockMarginBottom,
+        0,
+        100,
+      ),
       dockBottomFactor: read.number('dockBottomFactor', 1, 0, 1.7),
       indicatorFactor: read.number('indicatorFactor', 1, 0, 1),
       notificationDots: read.flag('notificationDots', base.notificationDots),
@@ -296,10 +328,22 @@ class ShellHomeLayoutSettings {
   final bool dockLabels;
 
   /// `pref_hotseatBG`, `pref_hotseatBGTransparency` (0.05 to 1) and
-  /// `hotseat_bg_corner_radius` (0 to 100 dp).
+  /// `hotseat_bg_corner_radius` (0 to 100 dp). Lawnchair starts with a black
+  /// band across the screen; ours floats.
   final bool dockBackground;
   final double dockOpacity;
   final double dockRadius;
+
+  /// `hotseat_bg_color`: 0 the launcher's own tone, 1 the accent, 2 the
+  /// wallpaper's colour, 3 [dockColorCustom] (0xAARRGGBB).
+  final int dockColor;
+  final int dockColorCustom;
+
+  /// `pref_hotseatBGHRinsetLeft` and its like, 0 to 100 pixels of the panel.
+  final double dockMarginLeft;
+  final double dockMarginRight;
+  final double dockMarginTop;
+  final double dockMarginBottom;
 
   /// `hotseat_bottom_factor`, 0 to 1.7.
   final double dockBottomFactor;
@@ -325,6 +369,12 @@ class ShellHomeLayoutSettings {
     'dockBackground': dockBackground,
     'dockOpacity': dockOpacity,
     'dockRadius': dockRadius,
+    'dockColor': dockColor,
+    'dockColorCustom': dockColorCustom,
+    'dockMarginLeft': dockMarginLeft,
+    'dockMarginRight': dockMarginRight,
+    'dockMarginTop': dockMarginTop,
+    'dockMarginBottom': dockMarginBottom,
     'dockBottomFactor': dockBottomFactor,
     'indicatorFactor': indicatorFactor,
     'notificationDots': notificationDots,
@@ -341,6 +391,12 @@ class ShellHomeLayoutSettings {
     dockBackground,
     dockOpacity,
     dockRadius,
+    dockColor,
+    dockColorCustom,
+    dockMarginLeft,
+    dockMarginRight,
+    dockMarginTop,
+    dockMarginBottom,
     dockBottomFactor,
     indicatorFactor,
     notificationDots,
@@ -360,4 +416,31 @@ bool _same(List<Object> a, List<Object> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// The rows of the menu a long press on home opens, in Lawnchair's order
+/// (LauncherOptionsPopup.DEFAULT_ORDER).
+enum HomeOption {
+  lock,
+  wallpaper,
+  widgets,
+  apps,
+  home,
+  system;
+
+  /// Every row once: those [kept] names first and in its order, then the
+  /// rest, each behind the row it follows by default.
+  static List<HomeOption> ordered(List<String> kept) {
+    final rows = <HomeOption>[];
+    for (final name in kept) {
+      final row = values.asNameMap()[name];
+      if (row != null && !rows.contains(row)) rows.add(row);
+    }
+    for (final row in values) {
+      if (rows.contains(row)) continue;
+      final before = row.index == 0 ? -1 : rows.indexOf(values[row.index - 1]);
+      rows.insert(before + 1, row);
+    }
+    return rows;
+  }
 }

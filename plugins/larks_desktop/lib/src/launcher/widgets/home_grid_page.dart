@@ -111,9 +111,16 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
     super.didUpdateWidget(oldWidget);
     final moved = oldWidget.rect.topLeft - widget.rect.topLeft;
     if (moved != Offset.zero) {
-      // Keep drawing where it was, then glide to the new place.
-      _offset.value += moved;
-      _animateTo(_to);
+      if (TickerMode.valuesOf(context).enabled) {
+        // Keep drawing where it was, then glide to the new place.
+        _offset.value += moved;
+        _animateTo(_to);
+      } else {
+        // Home is covered: nobody sees it move, and its picture must not
+        // show it on the way.
+        _slide.stop();
+        _offset.value = _to;
+      }
     }
     if (oldWidget.index != widget.index ||
         oldWidget.item.id != widget.item.id) {

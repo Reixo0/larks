@@ -306,6 +306,13 @@ fn self_managed_inset_size_is_not_reduced_by_state_reconciliation() {
 }
 
 #[test]
+fn a_window_behind_the_navigation_bar_keeps_the_status_bar_free() {
+    assert_eq!(reserved_bars((28, 24), false, false), (28, 24));
+    assert_eq!(reserved_bars((28, 24), false, true), (28, 0));
+    assert_eq!(reserved_bars((28, 24), true, true), (0, 0));
+}
+
+#[test]
 fn dialog_keeps_parent_and_receives_mobile_states_and_size() {
     let mut fixture = Fixture::new(2);
     let parent = fixture.toplevel().clone();

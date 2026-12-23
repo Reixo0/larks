@@ -15,6 +15,7 @@ import 'package:larks_flutter_sdk/motion.dart' show ShellSprings;
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/rendering.dart';
 import 'package:larks_flutter_sdk/settings.dart';
+import 'package:larks_flutter_sdk/wallpaper.dart' show wallpaperAccentProvider;
 import 'package:larks_flutter_sdk/state.dart';
 
 import 'android_shortcuts.dart';
@@ -32,6 +33,7 @@ import '../phone/shade/shade_progress.dart';
 import '../phone/shade/quick_settings_panel.dart' show PixelShadeViewport;
 import 'home_drag_controller.dart';
 import 'home_grid_geometry.dart';
+import 'home_grid_moves.dart';
 import 'home_icon_locator.dart';
 import 'home_interactions.dart';
 import 'home_item_menu.dart';
@@ -229,7 +231,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   bool _swallowTap = false;
 
   /// For the Colours page in Phone Settings.
-  final HomePicture _picture = HomePicture();
+  late final HomePicture _picture = HomePicture(moves: _triedGrid);
 
   @override
   void initState() {
@@ -722,6 +724,27 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _optionsStart = null;
   }
 
+  /// Where everything on the shown page would go on a grid of [columns] by
+  /// [rows], for its preview; null off the upright phone.
+  List<HomeMove>? _triedGrid(int columns, int rows) {
+    final grid = this.grid;
+    final size = _contentSize;
+    final profile = _contentProfile;
+    if (grid == null ||
+        size == null ||
+        profile == null ||
+        !PhoneHomeMetrics.applies(size)) {
+      return null;
+    }
+    return homeGridMoves(
+      slots: grid.slots,
+      page: grid.page,
+      metrics: PhoneHomeMetrics(size, profile: profile),
+      columns: columns,
+      rows: rows,
+    );
+  }
+
   /// LauncherOptionsPopup.DEFAULT_ORDER, with the rows Home settings has on.
   List<HomePopupEntry> _homeOptions() {
     final l10n = context.l10n;
@@ -745,48 +768,76 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         ),
       ];
     }
+    final rows = HomeOption.ordered(home.optionOrder);
     return [
-      if (home.optionLock)
-        option(
-          home.locked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-          home.locked ? l10n.homeOptionUnlock : l10n.homeOptionLock,
-          () => ref
-              .read(shellSettingsProvider.notifier)
-              .setHome(home.copyWith(locked: !home.locked)),
-        ),
-      option(
-        Icons.palette_outlined,
-        l10n.homeOptionWallpaper,
-        () => openSettings('style'),
-      ),
-      if (!home.locked)
-        option(Icons.widgets_outlined, l10n.homeOptionWidgets, _openPicker),
-      if (!home.locked && !gridController.hasClock)
-        option(
-          Icons.schedule_rounded,
-          l10n.homeOptionGlance,
-          home.layout.glance
-              ? gridController.restoreClock
-              : () => ref
+      for (final row in rows)
+        ...switch (row) {
+          HomeOption.lock => [
+            if (home.optionLock)
+              option(
+                home.locked
+                    ? Icons.lock_open_rounded
+                    : Icons.lock_outline_rounded,
+                home.locked ? l10n.homeOptionUnlock : l10n.homeOptionLock,
+                () => ref
                     .read(shellSettingsProvider.notifier)
-                    .setHome(
-                      home.copyWith(layout: home.layout.withGlance(true)),
-                    ),
-        ),
-      option(Icons.apps_rounded, l10n.homeOptionApps, () => _settleDrawer(1)),
-      option(
-        Icons.home_outlined,
-        l10n.homeOptionSettings,
-        () => openSettings('launcher'),
-      ),
-      if (home.optionSystemSettings)
-        option(
-          Icons.settings_outlined,
-          l10n.homeOptionSystemSettings,
-          () => ref.read(larksBridgeProvider).launchApplication(const <String>[
-            'larks-phone-settings',
-          ]),
-        ),
+                    .setHome(home.copyWith(locked: !home.locked)),
+              ),
+          ],
+          HomeOption.wallpaper => [
+            if (home.optionStyle)
+              option(
+                Icons.palette_outlined,
+                l10n.homeOptionWallpaper,
+                () => openSettings('style'),
+              ),
+          ],
+          HomeOption.widgets => [
+            if (!home.locked && home.optionWidgets)
+              option(
+                Icons.widgets_outlined,
+                l10n.homeOptionWidgets,
+                _openPicker,
+              ),
+            if (!home.locked && !gridController.hasClock)
+              option(
+                Icons.schedule_rounded,
+                l10n.homeOptionGlance,
+                home.layout.glance
+                    ? gridController.restoreClock
+                    : () => ref
+                          .read(shellSettingsProvider.notifier)
+                          .setHome(
+                            home.copyWith(layout: home.layout.withGlance(true)),
+                          ),
+              ),
+          ],
+          HomeOption.apps => [
+            if (home.optionApps)
+              option(
+                Icons.apps_rounded,
+                l10n.homeOptionApps,
+                () => _settleDrawer(1),
+              ),
+          ],
+          HomeOption.home => [
+            option(
+              Icons.home_outlined,
+              l10n.homeOptionSettings,
+              () => openSettings('launcher'),
+            ),
+          ],
+          HomeOption.system => [
+            if (home.optionSystemSettings)
+              option(
+                Icons.settings_outlined,
+                l10n.homeOptionSystemSettings,
+                () => ref.read(larksBridgeProvider).launchApplication(
+                  const <String>['larks-phone-settings'],
+                ),
+              ),
+          ],
+        },
     ];
   }
 
@@ -1461,10 +1512,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
               right: 0,
               top: phone.dockTop,
               bottom: 0,
-              child: _DockPlate(
-                opacity: phone.profile.layout.dockOpacity,
-                radius: phone.profile.layout.dockRadius * phone.dp,
-              ),
+              child: _DockPlate(layout: phone.profile.layout, dp: phone.dp),
             ),
           _springLoaded(
             phone,
@@ -1852,21 +1900,40 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
 }
 
 /// The plate behind the dock.
-class _DockPlate extends StatelessWidget {
-  const _DockPlate({required this.opacity, required this.radius});
+class _DockPlate extends ConsumerWidget {
+  const _DockPlate({required this.layout, required this.dp});
 
-  final double opacity;
-  final double radius;
+  final ShellHomeLayoutSettings layout;
+  final double dp;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: LauncherTones.of(context).drawerSheet.withValues(alpha: opacity),
-        borderRadius: BorderRadius.circular(radius),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tones = LauncherTones.of(context);
+    final color = switch (layout.dockColor) {
+      1 => tones.dockAccent,
+      2 => ref.watch(wallpaperAccentProvider).color,
+      3 => Color(layout.dockColorCustom),
+      _ => tones.drawerSheet,
+    };
+    // Lawnchair's margins are pixels of the panel.
+    final pixel = 1 / MediaQuery.devicePixelRatioOf(context);
+    return IgnorePointer(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          layout.dockMarginLeft * pixel,
+          layout.dockMarginTop * pixel,
+          layout.dockMarginRight * pixel,
+          layout.dockMarginBottom * pixel,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: layout.dockOpacity),
+            borderRadius: BorderRadius.circular(layout.dockRadius * dp),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A double tap on home's empty background locks the device and blanks the

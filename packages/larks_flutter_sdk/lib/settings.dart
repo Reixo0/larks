@@ -64,6 +64,7 @@ export 'src/settings/day_schedule.dart'
 export 'src/settings/display_settings.dart' show ShellDisplaySettings;
 export 'src/settings/shell_settings.dart'
     show
+        HomeOption,
         ClipboardTrayEdge,
         PhoneRingerMode,
         DesktopColorSchemePreference,

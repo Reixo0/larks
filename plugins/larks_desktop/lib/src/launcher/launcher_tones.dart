@@ -82,6 +82,9 @@ class LauncherTones {
       // Accent1_100 dark, Accent1_600 light (RecyclerViewFastScroller).
       // Sampled #D9E2FF.
       accent = _tone(scheme.primaryPalette, dark ? 90 : 40),
+      // The dock's background in the accent: Lawnchair takes its light
+      // theme's (ColorOption.SystemAccent) in both.
+      dockAccent = _tone(scheme.primaryPalette, 40),
       // The widget picker: its sheet surfaceContainer, its rows and search
       // box Lawnchair's Surface (Neutral1 at L* 6 dark, 98 light).
       pickerSheet = _tone(scheme.neutralPalette, dark ? 12 : 94),
@@ -112,6 +115,7 @@ class LauncherTones {
   final Color searchIcon;
   final Color searchText;
   final Color accent;
+  final Color dockAccent;
   final Color pickerSheet;
   final Color pickerRow;
   final Color pickerButton;

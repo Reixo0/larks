@@ -23,7 +23,14 @@ void main() {
     expect(drawer.toJson()['hiddenApps'], ['a.desktop', 'b.desktop']);
     const folder = ShellFolderSettings(columns: 3, rows: 5, opacity: 0.5);
     expect(ShellFolderSettings.fromJson(folder.toJson()), folder);
-    const layout = ShellHomeLayoutSettings(dockBackground: true, sideFactor: 0);
+    const layout = ShellHomeLayoutSettings(
+      dockBackground: true,
+      sideFactor: 0,
+      dockColor: 3,
+      dockColorCustom: 0xff336699,
+      dockMarginLeft: 5,
+      dockMarginBottom: 0,
+    );
     expect(ShellHomeLayoutSettings.fromJson(layout.toJson()), layout);
   });
 
@@ -46,5 +53,19 @@ void main() {
           const ShellDrawerSettings(hiddenApps: {'b'}),
       isFalse,
     );
+  });
+
+  test('the home options keep their order and gain what is missing', () {
+    expect(HomeOption.ordered(const []), HomeOption.values);
+    expect(HomeOption.ordered(const ['apps', 'nonsense', 'apps', 'lock']), [
+      HomeOption.apps,
+      HomeOption.home,
+      HomeOption.system,
+      HomeOption.lock,
+      HomeOption.wallpaper,
+      HomeOption.widgets,
+    ]);
+    final turned = [for (final row in HomeOption.values.reversed) row.name];
+    expect([for (final row in HomeOption.ordered(turned)) row.name], turned);
   });
 }

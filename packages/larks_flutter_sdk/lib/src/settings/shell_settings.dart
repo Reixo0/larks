@@ -598,6 +598,10 @@ class ShellHomeSettings {
     this.optionWallpapers = true,
     this.optionLock = false,
     this.optionSystemSettings = false,
+    this.optionStyle = true,
+    this.optionWidgets = true,
+    this.optionApps = true,
+    this.optionOrder = const <String>[],
     this.wrapIcons = false,
     this.iconSizeFactor = 1,
     this.labelSizeFactor = 1,
@@ -654,6 +658,14 @@ class ShellHomeSettings {
   /// System settings, among the home options.
   final bool optionSystemSettings;
 
+  /// Wallpaper and style, Widgets and the apps list, among the home options.
+  final bool optionStyle;
+  final bool optionWidgets;
+  final bool optionApps;
+
+  /// The home options' rows from the top; see [HomeOption.ordered].
+  final List<String> optionOrder;
+
   /// Lawnchair's "Auto-adapt icons" (prefs_wrapAdaptive): icons without an
   /// adaptive version on a white circle. Off: drawn as they are.
   final bool wrapIcons;
@@ -686,6 +698,10 @@ class ShellHomeSettings {
     bool? optionWallpapers,
     bool? optionLock,
     bool? optionSystemSettings,
+    bool? optionStyle,
+    bool? optionWidgets,
+    bool? optionApps,
+    List<String>? optionOrder,
     bool? wrapIcons,
     double? iconSizeFactor,
     double? labelSizeFactor,
@@ -708,6 +724,10 @@ class ShellHomeSettings {
     optionWallpapers: optionWallpapers ?? this.optionWallpapers,
     optionLock: optionLock ?? this.optionLock,
     optionSystemSettings: optionSystemSettings ?? this.optionSystemSettings,
+    optionStyle: optionStyle ?? this.optionStyle,
+    optionWidgets: optionWidgets ?? this.optionWidgets,
+    optionApps: optionApps ?? this.optionApps,
+    optionOrder: optionOrder ?? this.optionOrder,
     wrapIcons: wrapIcons ?? this.wrapIcons,
     iconSizeFactor: iconSizeFactor ?? this.iconSizeFactor,
     labelSizeFactor: labelSizeFactor ?? this.labelSizeFactor,
@@ -732,6 +752,10 @@ class ShellHomeSettings {
     'optionWallpapers': optionWallpapers,
     'optionLock': optionLock,
     'optionSystemSettings': optionSystemSettings,
+    'optionStyle': optionStyle,
+    'optionWidgets': optionWidgets,
+    'optionApps': optionApps,
+    'optionOrder': optionOrder,
     'wrapIcons': wrapIcons,
     'iconSizeFactor': iconSizeFactor,
     'labelSizeFactor': labelSizeFactor,
@@ -758,6 +782,10 @@ class ShellHomeSettings {
       other.optionWallpapers == optionWallpapers &&
       other.optionLock == optionLock &&
       other.optionSystemSettings == optionSystemSettings &&
+      other.optionStyle == optionStyle &&
+      other.optionWidgets == optionWidgets &&
+      other.optionApps == optionApps &&
+      listEquals(other.optionOrder, optionOrder) &&
       other.wrapIcons == wrapIcons &&
       other.iconSizeFactor == iconSizeFactor &&
       other.labelSizeFactor == labelSizeFactor &&
@@ -782,6 +810,10 @@ class ShellHomeSettings {
     optionWallpapers,
     optionLock,
     optionSystemSettings,
+    optionStyle,
+    optionWidgets,
+    optionApps,
+    Object.hashAll(optionOrder),
     wrapIcons,
     iconSizeFactor,
     labelSizeFactor,
@@ -3038,6 +3070,20 @@ class ShellSettings {
         optionSystemSettings: homeJson['optionSystemSettings'] is bool
             ? homeJson['optionSystemSettings'] as bool
             : defaults.home.optionSystemSettings,
+        optionStyle: homeJson['optionStyle'] is bool
+            ? homeJson['optionStyle'] as bool
+            : defaults.home.optionStyle,
+        optionWidgets: homeJson['optionWidgets'] is bool
+            ? homeJson['optionWidgets'] as bool
+            : defaults.home.optionWidgets,
+        optionApps: homeJson['optionApps'] is bool
+            ? homeJson['optionApps'] as bool
+            : defaults.home.optionApps,
+        optionOrder: homeJson['optionOrder'] is List
+            ? List<String>.unmodifiable(
+                (homeJson['optionOrder'] as List).whereType<String>(),
+              )
+            : defaults.home.optionOrder,
         wrapIcons: homeJson['wrapIcons'] is bool
             ? homeJson['wrapIcons'] as bool
             : defaults.home.wrapIcons,

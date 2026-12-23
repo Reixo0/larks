@@ -133,6 +133,26 @@ fn mobile_bar_insets(output: Rectangle<i32, Logical>) -> (i32, i32) {
 
 struct SelfManagedInsets;
 
+/// The client draws behind the navigation bar (larks-insets-v1
+/// set_behind_navigation).
+struct BehindNavigation;
+
+fn behind_navigation(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        states.data_map.get::<BehindNavigation>().is_some()
+    })
+}
+
+/// The (top, bottom) bars left free of a window: none of one that manages
+/// them itself or is fullscreen.
+fn reserved_bars((top, bottom): (i32, i32), whole: bool, behind_navigation: bool) -> (i32, i32) {
+    match (whole, behind_navigation) {
+        (true, _) => (0, 0),
+        (false, true) => (top, 0),
+        (false, false) => (top, bottom),
+    }
+}
+
 /// An xdg client asked for fullscreen (set_fullscreen). On the phone it then
 /// covers the whole screen and the shell hides its bars while it is in front,
 /// as Android's immersive mode. X11 clients keep this in _NET_WM_STATE.
@@ -213,7 +233,7 @@ struct KeyboardInset {
 }
 
 pub(super) fn init(display: &DisplayHandle) {
-    display.create_global::<RuntimeState, LarksInsetsManagerV1, _>(3, ());
+    display.create_global::<RuntimeState, LarksInsetsManagerV1, _>(4, ());
 }
 
 impl GlobalDispatch<LarksInsetsManagerV1, ()> for RuntimeState {
@@ -295,6 +315,22 @@ impl Dispatch<LarksInsetsManagerV1, ()> for RuntimeState {
                     // The shell hides or shows its bars for the window.
                     state.scene_sync.mark_dirty();
                 }
+            }
+            larks_insets_manager_v1::Request::SetBehindNavigation { surface } => {
+                if behind_navigation(&surface) {
+                    return;
+                }
+                with_states(&surface, |states| {
+                    states
+                        .data_map
+                        .insert_if_missing_threadsafe(|| BehindNavigation);
+                });
+                if let Some(frontend) = state.wayland.as_mut()
+                    && let Some(window) = frontend.window_for_root_surface(&surface)
+                {
+                    frontend.configure_mobile_window(&window);
+                }
+                state.scene_sync.mark_dirty();
             }
             larks_insets_manager_v1::Request::Destroy => {}
         }
@@ -510,11 +546,11 @@ impl WaylandFrontend {
             .or_else(|| self.fallback_output_geometry())?;
         // As on an Android phone the bars show in both orientations, except
         // over a fullscreen window, which covers the whole screen.
-        let (top, bottom) = if self_managed(&root) || self.mobile_window_fullscreen(window) {
-            (0, 0)
-        } else {
-            mobile_bar_insets(geometry)
-        };
+        let (top, bottom) = reserved_bars(
+            mobile_bar_insets(geometry),
+            self_managed(&root) || self.mobile_window_fullscreen(window),
+            behind_navigation(&root),
+        );
         geometry.loc.y += top;
         geometry.size.h -= top + bottom;
         Some(geometry)

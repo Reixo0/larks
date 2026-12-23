@@ -47,7 +47,7 @@ class HomeDock extends ConsumerWidget {
           ]),
           builder: (context, _) => Stack(
             clipBehavior: Clip.none,
-            children: _icons(dock, geometry, interactions),
+            children: _icons(dock, geometry, interactions, context),
           ),
         );
       },
@@ -58,6 +58,7 @@ class HomeDock extends ConsumerWidget {
     List<HomeGridItem> dock,
     HomeDockGeometry geometry,
     HomeInteractions interactions,
+    BuildContext context,
   ) {
     final drag = interactions.drag.drag.value;
     final places = <HomeGridItem?>[...dock];
@@ -91,7 +92,9 @@ class HomeDock extends ConsumerWidget {
             key: ValueKey(app.id),
             rect: geometry.iconRect(place, places.length),
             // CellLayout.REORDER_ANIMATION_DURATION = 150 ms.
-            duration: androidDuration(150),
+            duration: TickerMode.valuesOf(context).enabled
+                ? androidDuration(150)
+                : Duration.zero,
             curve: AndroidInterpolators.accelerateDecelerate,
             child: _DockIcon(
               app: app,

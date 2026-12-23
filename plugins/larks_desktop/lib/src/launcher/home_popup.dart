@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/state/reference_shell_metrics.dart';
 import '../core/motion/android_motion.dart';
 import 'home_grid_geometry.dart';
 import 'home_popup_layout.dart';
@@ -245,10 +246,7 @@ class HomeItemPopup extends StatelessWidget {
     final height =
         groups.fold(0.0, (sum, group) => sum + group.height) +
         (groups.length - 1) * HomePopupMetrics.gap;
-    final top = math.max(
-      HomePopupMetrics.margin,
-      MediaQuery.viewPaddingOf(context).top,
-    );
+    final top = _topOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final place = placeHomePopup(
@@ -295,6 +293,13 @@ class HomeItemPopup extends StatelessWidget {
   );
 }
 
+/// How high a popup may reach: the status bar stays free.
+double _topOf(BuildContext context) => math.max(
+  HomePopupMetrics.margin,
+  MediaQuery.viewPaddingOf(context).top +
+      ReferenceShellMetrics.appStatusInset(MediaQuery.sizeOf(context)),
+);
+
 /// Lawnchair's menu for a long press on home's background
 /// (OptionsPopupView): separate rows, under the wallpapers when [header]
 /// has them.
@@ -317,6 +322,7 @@ class HomeOptionsPopup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final header = this.header;
+    final highest = _topOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final carousel = constraints.maxWidth * 0.5;
@@ -336,8 +342,8 @@ class HomeOptionsPopup extends StatelessWidget {
             math.max(0, rows - 1) * HomePopupMetrics.gap;
         const margin = HomePopupMetrics.margin;
         final top = (at.dy - HomePopupMetrics.optionsAbove - height).clamp(
-          margin,
-          math.max(margin, constraints.maxHeight - height - margin),
+          highest,
+          math.max(highest, constraints.maxHeight - height - margin),
         );
         final left = (at.dx - HomePopupMetrics.arrowInset).clamp(
           margin,
