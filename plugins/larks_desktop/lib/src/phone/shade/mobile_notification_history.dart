@@ -1,4 +1,5 @@
 import 'dart:async' show Timer;
+import 'dart:ui' show lerpDouble;
 
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
@@ -16,8 +17,7 @@ import 'package:larks_flutter_sdk/models.dart'
         DesktopNotification,
         DesktopNotificationUrgency,
         NotificationPreviewMode;
-import 'package:larks_flutter_sdk/settings.dart'
-    show shellSettingsProvider;
+import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/rendering.dart'
     show WindowBackdropCache, WindowBackdropMotion;
@@ -31,6 +31,8 @@ import '../theme/phone_scheme.dart';
 import 'notification_footer.dart';
 import 'notification_shade_list.dart';
 import 'notification_shelf.dart';
+import 'notification_turn.dart';
+import 'leaving_rows.dart';
 import 'magnetic_notification_swipe.dart';
 import 'shade_card_blur.dart';
 import 'quick_settings_panel.dart' show PixelShadeViewport;
@@ -114,6 +116,29 @@ class _MobileNotificationHistoryState
   late final AnimationController _keyguardEnd = AnimationController(
     vsync: this,
   );
+
+  /// The alerting and silent rows, with those that still close their place.
+  final _alerting = _shadeRows();
+  final _silent = _shadeRows();
+  static LeavingRows<NotificationHistoryRow> _shadeRows() =>
+      LeavingRows<NotificationHistoryRow>(
+        keyOf: (row) => row.key,
+        idsOf: (row) => switch (row) {
+          NotificationRow(:final record) => <Object>[record.notification.id],
+          NotificationGroupRow(:final group) ||
+          NotificationGroupHeaderRow(
+            :final group,
+          ) => group.members.map((record) => record.notification.id),
+        },
+      );
+  NotificationPreviewMode? _shownPreview;
+  int _shownGeneration = 0;
+  bool _settlesArrivals = false;
+
+  void _gone(Object key) {
+    if (!mounted) return;
+    if (_alerting.drop(key) | _silent.drop(key)) setState(() {});
+  }
 
   /// The rows and groups of the last build.
   List<NotificationHistoryRow> _rows = const <NotificationHistoryRow>[];
@@ -315,14 +340,62 @@ class _MobileNotificationHistoryState
       (record) => record.notification.urgency == DesktopNotificationUrgency.low,
     );
     // An open group stays one row, drawn as Android's one card.
-    final alertingRows = notificationHistoryRows(
+    final liveAlerting = notificationHistoryRows(
       groups.where((group) => !silent(group)).toList(),
       const <String>{},
     );
-    final silentRows = notificationHistoryRows(
+    final liveSilent = notificationHistoryRows(
       groups.where(silent).toList(),
       const <String>{},
     );
+    // A row whose notification goes while the shade shows it stays until its
+    // place has closed; one that comes opens its place.
+    final live = [...liveAlerting, ...liveSilent];
+    final moves =
+        widget.progress.value > 0 &&
+        !_clearAll.swept &&
+        _shownPreview == preview &&
+        _shownGeneration == _generation &&
+        !MediaQuery.disableAnimationsOf(context);
+    _shownPreview = preview;
+    _shownGeneration = _generation;
+    // The rows that are laid out, with their heights.
+    final laidOut = <Object, double>{
+      if (moves)
+        for (final (index, box) in _clearAll.boxes)
+          if (index < _rows.length && box.hasSize)
+            _rows[index].key: box.size.height,
+    };
+    final liveKeys = <Object>{for (final row in live) row.key};
+    final liveIds = <Object>{for (final row in live) ..._alerting.idsOf(row)};
+    final knownIds = <Object>{..._alerting.shownIds, ..._silent.shownIds};
+    List<NotificationHistoryRow> shown(
+      LeavingRows<NotificationHistoryRow> section,
+      List<NotificationHistoryRow> rows,
+    ) => section.update(
+      rows,
+      animate: moves,
+      canLeave: laidOut.containsKey,
+      allKeys: liveKeys,
+      allIds: liveIds,
+      knownIds: knownIds,
+    );
+    final alertingRows = shown(_alerting, liveAlerting);
+    final silentRows = shown(_silent, liveSilent);
+    bool leaving(NotificationHistoryRow row) =>
+        _alerting.isLeaving(row) || _silent.isLeaving(row);
+    bool arriving(NotificationHistoryRow row) =>
+        _alerting.isArriving(row) || _silent.isArriving(row);
+    double? turnsFrom(NotificationHistoryRow row) =>
+        laidOut[_alerting.turnedFrom(row) ?? _silent.turnedFrom(row)];
+    if (!_settlesArrivals) {
+      _settlesArrivals = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _settlesArrivals = false;
+        _alerting.settleArrivals();
+        _silent.settleArrivals();
+      });
+    }
     // The app grows out of the row (startActivityDismissingKeyguard with
     // the row's launch animation, after the unlock on a locked phone).
     void open(DesktopNotificationRecord record) => unlockThen.run(
@@ -376,17 +449,24 @@ class _MobileNotificationHistoryState
     final silentStart = silentRows.isEmpty ? -1 : alertingRows.length;
     _rows = rows;
     _groups = groups;
-    _magnetic.syncSections([
+    _magnetic.syncRows([
       for (var i = 0; i < rows.length; i++)
-        if (rows[i] is! NotificationGroupHeaderRow)
-          (i, silentStart >= 0 && i >= silentStart ? 1 : 0),
+        (
+          (rows[i].key, _generation),
+          silentStart >= 0 && i >= silentStart ? 1 : 0,
+        ),
     ]);
+    // The first that stays: it opens as soon as the one over it leaves.
+    final first = alertingRows.indexWhere((row) => !leaving(row));
     final silentAllClearable = groups
         .where(silent)
         .every((group) => group.clearable);
     _rowCount = rows.length;
+    // The rows' own keys, so that a card keeps what it shows when others
+    // come or go around it.
     final indices = <Object, int>{
-      for (var i = 0; i < rows.length; i++) rows[i].key: i,
+      for (var i = 0; i < rows.length; i++) (rows[i].key, _generation): i,
+      const ('footer', 0): rows.length,
     };
     _scheduleAcknowledgement();
     // Clamping physics only installs a scroll drag recognizer when content
@@ -424,16 +504,17 @@ class _MobileNotificationHistoryState
                       SliverPadding(
                         padding: EdgeInsets.only(
                           top: widget.topPadding,
-                          bottom: ref.watch(
+                          bottom:
+                              ref.watch(
                                 referenceShellProvider.select(
                                   (s) => s.edgePanelVisible,
                                 ),
                               )
                               ? ReferenceShellMetrics.edgePanelHeight(
-                                      MediaQuery.sizeOf(context),
-                                    ) /
-                                    PixelShadeViewport.scaleOf(context) +
-                                24
+                                          MediaQuery.sizeOf(context),
+                                        ) /
+                                        PixelShadeViewport.scaleOf(context) +
+                                    24
                               : 0,
                         ),
                         sliver: NotificationShadeList(
@@ -446,6 +527,7 @@ class _MobileNotificationHistoryState
                             (context, index) {
                               if (index == rows.length) {
                                 return Padding(
+                                  key: const ValueKey<Object>(('footer', 0)),
                                   // EvolutionX: the pill starts 18 dp below the last
                                   // row, whose own gap is 8 dp; 4 dp are the pill's.
                                   padding: const EdgeInsets.only(
@@ -485,14 +567,25 @@ class _MobileNotificationHistoryState
                                 _generation,
                               ));
                               // Neighbouring cards form one stack, as Android's do.
-                              bool card(int i) =>
-                                  i >= 0 &&
-                                  i < rows.length &&
-                                  rows[i] is! NotificationGroupHeaderRow;
-                              final roundTop =
-                                  !card(index - 1) || index == silentStart;
-                              final roundBottom =
-                                  !card(index + 1) || index + 1 == silentStart;
+                              // One that leaves no longer counts for the rest.
+                              final (
+                                start,
+                                end,
+                              ) = silentStart >= 0 && index >= silentStart
+                                  ? (silentStart, rows.length)
+                                  : (0, alertingRows.length);
+                              bool card(int i, int step) {
+                                while (i >= start && i < end) {
+                                  if (!leaving(rows[i])) return true;
+                                  i += step;
+                                }
+                                return false;
+                              }
+
+                              final roundTop = !card(index - 1, -1);
+                              final roundBottom = !card(index + 1, 1);
+                              final leaves = leaving(row);
+                              final arrives = arriving(row);
                               final Widget entry = switch (row) {
                                 NotificationGroupHeaderRow(:final group) =>
                                   _HistoryGroupHeader(
@@ -523,6 +616,12 @@ class _MobileNotificationHistoryState
                                     roundBottom: roundBottom,
                                     preview: preview,
                                     interactive: true,
+                                    systemExpanded:
+                                        index < alertingRows.length &&
+                                        (first < 0 || index <= first),
+                                    leaving: leaves,
+                                    arriving: arrives,
+                                    onGone: () => _gone(row.key),
                                     onDismiss: () => controller
                                         .dismissGroupFromHistory(group.key),
                                     expanded: expandedGroups.contains(
@@ -563,6 +662,12 @@ class _MobileNotificationHistoryState
                                     roundBottom: roundBottom,
                                     preview: preview,
                                     interactive: true,
+                                    systemExpanded:
+                                        index < alertingRows.length &&
+                                        (first < 0 || index <= first),
+                                    leaving: leaves,
+                                    arriving: arrives,
+                                    onGone: () => _gone(row.key),
                                     onDismiss: () =>
                                         controller.dismissFromHistory(
                                           record.notification.id,
@@ -595,27 +700,31 @@ class _MobileNotificationHistoryState
                                 clearAll: _clearAll,
                                 index: index,
                                 clearable: clearable,
-                                child: entry,
+                                child: NotificationTurn(
+                                  from: turnsFrom(row),
+                                  child: entry,
+                                ),
                               );
-                              final item = index == silentStart
-                                  ? Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: <Widget>[
-                                        // Leaves with the section when all of it goes.
-                                        NotificationClearFade(
-                                          clearAll: _clearAll,
-                                          fades: silentAllClearable,
-                                          child: const _SilentSectionHeader(),
-                                        ),
-                                        slide,
-                                      ],
-                                    )
-                                  : slide;
+                              // Always a column: the row that becomes the
+                              // section's first keeps its state.
+                              final item = Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  if (index == silentStart)
+                                    // Leaves with the section when all of it goes.
+                                    NotificationClearFade(
+                                      clearAll: _clearAll,
+                                      fades: silentAllClearable,
+                                      child: const _SilentSectionHeader(),
+                                    ),
+                                  slide,
+                                ],
+                              );
                               // A dismissed row's place closing past its
                               // end pulls the rows after it up.
                               return _FillShift(
+                                key: key,
                                 manager: _magnetic,
                                 index: index,
                                 child: item,
@@ -688,6 +797,10 @@ class _HistoryNotification extends StatelessWidget {
     required this.preview,
     required this.interactive,
     required this.onDismiss,
+    this.systemExpanded = false,
+    this.leaving = false,
+    this.arriving = false,
+    this.onGone,
     this.roundTop = true,
     this.roundBottom = true,
     this.onOpen,
@@ -719,6 +832,14 @@ class _HistoryNotification extends StatelessWidget {
   final NotificationPreviewMode preview;
   final bool interactive;
   final bool Function() onDismiss;
+
+  /// The shade's first alerting card, which opens by itself.
+  final bool systemExpanded;
+
+  /// See [MagneticSwipeRow.leaving] and [MagneticSwipeRow.arriving].
+  final bool leaving;
+  final bool arriving;
+  final VoidCallback? onGone;
   final VoidCallback? onOpen;
   final ValueChanged<String>? onAction;
   final ValueChanged<String>? onControl;
@@ -774,41 +895,59 @@ class _HistoryNotification extends StatelessWidget {
             // pulled over the lock screen; lock screen rows start collapsed
             // and expand progressively with the finger via RemoteNotificationPull.
             systemExpanded:
-                index == 0 &&
-                section == 0 &&
+                systemExpanded &&
                 !LockShadeHandover.locked &&
                 !LockShadeHandover.active,
           );
     final clearable =
         interactive && (group?.clearable ?? notification.clearable);
-    final clipper = _SquishClipper(
-      expansion,
-      BorderRadius.vertical(
-        top: Radius.circular(
-          roundTop
-              ? PixelNotificationMetrics.radius
-              : PixelNotificationMetrics.innerRadius,
-        ),
-        bottom: Radius.circular(
-          roundBottom
-              ? PixelNotificationMetrics.radius
-              : PixelNotificationMetrics.innerRadius,
-        ),
-      ),
-      shelf,
-      index,
-      magnetic: magnetic,
-      motion: motion,
-    );
     return MagneticSwipeRow(
       manager: magnetic,
       index: index,
       section: section,
       clearable: clearable,
       onDismiss: onDismiss,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: roundBottom ? 8 : PixelNotificationMetrics.divider,
+      leaving: leaving,
+      arriving: arriving,
+      onGone: onGone,
+      // The corners and the gap follow when the row's neighbours change.
+      child: _EdgeMotion(
+        value: roundTop ? 1 : 0,
+        builder: (context, top, child) => _EdgeMotion(
+          value: roundBottom ? 1 : 0,
+          child: child,
+          builder: (context, bottom, child) {
+            double corner(double round) => lerpDouble(
+              PixelNotificationMetrics.innerRadius,
+              PixelNotificationMetrics.radius,
+              round,
+            )!;
+            final clipper = _SquishClipper(
+              expansion,
+              BorderRadius.vertical(
+                top: Radius.circular(corner(top)),
+                bottom: Radius.circular(corner(bottom)),
+              ),
+              shelf,
+              index,
+              magnetic: magnetic,
+              motion: motion,
+            );
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: lerpDouble(
+                  PixelNotificationMetrics.divider,
+                  8,
+                  bottom,
+                )!,
+              ),
+              child: ShadeCard(
+                shape: clipper.getClip,
+                motion: motion,
+                child: ClipRRect(clipper: clipper, child: child),
+              ),
+            );
+          },
         ),
         child: Semantics(
           onDismiss: clearable
@@ -816,15 +955,33 @@ class _HistoryNotification extends StatelessWidget {
                   onDismiss();
                 }
               : null,
-          child: ShadeCard(
-            shape: clipper.getClip,
-            motion: motion,
-            child: ClipRRect(clipper: clipper, child: content),
-          ),
+          child: content,
         ),
       ),
     );
   }
+}
+
+/// An edge going from joined to its neighbour (0) to the stack's end (1).
+class _EdgeMotion extends StatelessWidget {
+  const _EdgeMotion({
+    required this.value,
+    required this.builder,
+    required this.child,
+  });
+
+  final double value;
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(end: value),
+    duration: androidDuration(200),
+    curve: Curves.fastOutSlowIn,
+    builder: builder,
+    child: child,
+  );
 }
 
 /// A card cut to [AndroidStackExpansion.squish] of its height, keeping its
@@ -835,6 +992,7 @@ class _FillShift extends StatelessWidget {
     required this.manager,
     required this.index,
     required this.child,
+    super.key,
   });
 
   final MagneticNotificationSwipeManager manager;

@@ -942,9 +942,8 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         layout: layout,
       ),
     );
-    if (contentAlpha < 1) {
-      inner = Opacity(opacity: contentAlpha, child: inner);
-    }
+    // Always there, so that the content keeps its state as a swipe starts.
+    inner = Opacity(opacity: contentAlpha.clamp(0.0, 1.0), child: inner);
     Widget card = AnimatedContainer(
       duration: androidDuration(120),
       decoration: BoxDecoration(color: background, borderRadius: radius),
@@ -2638,6 +2637,22 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
   late final MagneticNotificationSwipeManager _childMagnetic =
       MagneticNotificationSwipeManager(this);
 
+  /// Its open rows, with those that still close their place.
+  final _members = LeavingRows<DesktopNotificationRecord>(
+    keyOf: (record) => record.notification.id,
+    idsOf: (record) => [record.notification.id],
+  );
+  bool _settling = false;
+
+  void _settleArrivals() {
+    if (_settling) return;
+    _settling = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settling = false;
+      _members.settleArrivals();
+    });
+  }
+
   @override
   void dispose() {
     _childMagnetic.dispose();
@@ -2680,7 +2695,7 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
             final toggle = widget.interactive
                 ? () => widget.onOpen(!motion.open)
                 : null;
-            final members = widget.group.members
+            final live = widget.group.members
                 .take(
                   motion.showsExpanded
                       ? PixelNotificationGroupCard.most
@@ -2688,8 +2703,15 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
                 )
                 .toList();
             final openAtRest = motion.open && !motion.active;
-            _childMagnetic.syncSections(<(int, int)>[
-              for (var i = 0; i <= members.length; i++) (i, 0),
+            final members = _members.update(
+              live,
+              animate:
+                  openAtRest && !MediaQuery.disableAnimationsOf(context),
+            );
+            _settleArrivals();
+            _childMagnetic.syncRows(<(Object, int)>[
+              ('header', 0),
+              for (final record in members) (record.notification.id, 0),
             ]);
             _childMagnetic.registerRow(0, 0, clearable: false);
             for (var i = 0; i < members.length; i++) {
@@ -2702,9 +2724,10 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
             }
 
             Widget headerItem(Widget child) {
-              final faded = outerAlpha < 1
-                  ? Opacity(opacity: outerAlpha, child: child)
-                  : child;
+              final faded = Opacity(
+                opacity: outerAlpha.clamp(0.0, 1.0),
+                child: child,
+              );
               if (!openAtRest) return faded;
               return AnimatedBuilder(
                 animation: _childMagnetic,
@@ -2809,6 +2832,14 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
                                 record.notification.clearable,
                             onDismiss: () =>
                                 widget.onDismissMember?.call(record) ?? false,
+                            leaving: _members.isLeaving(record),
+                            arriving: _members.isArriving(record),
+                            onGone: () {
+                              if (mounted &&
+                                  _members.drop(record.notification.id)) {
+                                setState(() {});
+                              }
+                            },
                             child: AnimatedBuilder(
                               animation: _childMagnetic,
                               child: widget.row(record),
@@ -2849,9 +2880,11 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
                   ),
               ],
             );
-            if (!openAtRest && outerAlpha < 1) {
-              body = Opacity(opacity: outerAlpha, child: body);
-            }
+            // Open, the header and the rows fade by themselves.
+            body = Opacity(
+              opacity: openAtRest ? 1 : outerAlpha.clamp(0.0, 1.0),
+              child: body,
+            );
             return DecoratedBox(
               decoration: BoxDecoration(
                 color: openAtRest

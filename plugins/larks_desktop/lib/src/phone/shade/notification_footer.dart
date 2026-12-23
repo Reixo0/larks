@@ -31,6 +31,11 @@ class NotificationClearAll {
   int _totalMs = 0;
   bool _running = false;
 
+  /// The rows have just slid out: the list drops them without closing
+  /// their places one by one.
+  bool get swept => _swept;
+  bool _swept = false;
+
   /// The rows that are laid out, with their index.
   Iterable<(int, RenderBox)> get boxes sync* {
     for (final row in _rows) {
@@ -64,7 +69,11 @@ class NotificationClearAll {
     _running = true;
     try {
       await _time.forward(from: 0).orCancel;
+      _swept = true;
       onCleared();
+      // The list has rebuilt without them.
+      await WidgetsBinding.instance.endOfFrame;
+      _swept = false;
     } on TickerCanceled {
       // The list is gone.
       return;
