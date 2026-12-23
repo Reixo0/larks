@@ -15,6 +15,8 @@ class ShellDisplaySettings {
     this.darkSchedule = const DaySchedule(),
     this.adaptiveBrightness,
     this.adaptiveOneShot = false,
+    this.minimumRefreshRate = 60,
+    this.extremeRefreshRate = false,
   });
 
   /// config_nightDisplayColorTemperature{Min,Max}, and where the default of
@@ -33,6 +35,11 @@ class ShellDisplaySettings {
 
   /// EvolutionX's one shot auto-brightness: only as the screen turns on.
   final bool adaptiveOneShot;
+
+  /// The rate in Hz an idle screen drops to at most, and whether it never
+  /// drops. larksd's refresh_policy.rs reads both.
+  final int minimumRefreshRate;
+  final bool extremeRefreshRate;
 
   /// How much red, green and blue Night Light leaves while it is on
   /// (config_nightDisplayColorTemperatureCoefficientsNative).
@@ -55,6 +62,8 @@ class ShellDisplaySettings {
         darkSchedule: darkSchedule,
         adaptiveBrightness: adaptiveBrightness ?? this.adaptiveBrightness,
         adaptiveOneShot: adaptiveOneShot,
+        minimumRefreshRate: minimumRefreshRate,
+        extremeRefreshRate: extremeRefreshRate,
       );
 
   Map<String, Object> toJson() => <String, Object>{
@@ -64,12 +73,15 @@ class ShellDisplaySettings {
     ...darkSchedule.toJson('dark'),
     'adaptiveBrightness': ?adaptiveBrightness,
     'adaptiveOneShot': adaptiveOneShot,
+    'minimumRefreshRate': minimumRefreshRate,
+    'extremeRefreshRate': extremeRefreshRate,
   };
 
   factory ShellDisplaySettings.fromJson(Object? value) {
     final json = value is Map ? value : const <Object?, Object?>{};
     final intensity = json['nightLightIntensity'];
     final adaptive = json['adaptiveBrightness'];
+    final minimum = json['minimumRefreshRate'];
     return ShellDisplaySettings(
       nightLight: json['nightLight'] == true,
       nightLightSchedule: DaySchedule.fromJson(json, 'nightLight'),
@@ -79,6 +91,8 @@ class ShellDisplaySettings {
       darkSchedule: DaySchedule.fromJson(json, 'dark'),
       adaptiveBrightness: adaptive is bool ? adaptive : null,
       adaptiveOneShot: json['adaptiveOneShot'] == true,
+      minimumRefreshRate: minimum is num ? minimum.round().clamp(60, 1000) : 60,
+      extremeRefreshRate: json['extremeRefreshRate'] == true,
     );
   }
 
@@ -90,7 +104,9 @@ class ShellDisplaySettings {
       other.nightLightIntensity == nightLightIntensity &&
       other.darkSchedule == darkSchedule &&
       other.adaptiveBrightness == adaptiveBrightness &&
-      other.adaptiveOneShot == adaptiveOneShot;
+      other.adaptiveOneShot == adaptiveOneShot &&
+      other.minimumRefreshRate == minimumRefreshRate &&
+      other.extremeRefreshRate == extremeRefreshRate;
 
   @override
   int get hashCode => Object.hash(
@@ -100,5 +116,7 @@ class ShellDisplaySettings {
     darkSchedule,
     adaptiveBrightness,
     adaptiveOneShot,
+    minimumRefreshRate,
+    extremeRefreshRate,
   );
 }

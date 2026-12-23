@@ -758,6 +758,7 @@ impl SettingsManager {
         manager.application_theming =
             super::application_theming::ApplicationTheming::start(&manager.document);
         crate::system_sound::follow(&manager.document);
+        crate::refresh_policy::follow(&manager.document);
         crate::notification_history::follow(&manager.document);
         Ok(manager)
     }
@@ -1260,6 +1261,7 @@ impl SettingsManager {
             theming.apply(&self.document);
         }
         crate::system_sound::follow(&self.document);
+        crate::refresh_policy::follow(&self.document);
         crate::notification_history::follow(&self.document);
         Ok(())
     }

@@ -38,6 +38,45 @@ const VERIFY_INTERVAL: Duration = Duration::from_secs(1);
 const PENDING_RETRY: Duration = Duration::from_millis(250);
 const PENDING_ATTEMPTS: u32 = 20;
 
+/// What the display settings say of the rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Wanted {
+    /// The rate an idle output drops to at most ("Minimum refresh rate").
+    minimum_millihz: i32,
+    /// Always the configured rate ("Extreme refresh rate").
+    extreme: bool,
+}
+
+static WANTED: Mutex<Wanted> = Mutex::new(Wanted {
+    minimum_millihz: LOW_REFRESH_MILLIHZ,
+    extreme: false,
+});
+
+/// Takes the settings as they are now.
+pub(super) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
+    let display = document.get("display");
+    let minimum = display
+        .and_then(|display| display.get("minimumRefreshRate"))
+        .and_then(serde_json::Value::as_u64)
+        .map_or(LOW_REFRESH_MILLIHZ, |hertz| hertz.min(1_000) as i32 * 1_000);
+    let extreme = display
+        .and_then(|display| display.get("extremeRefreshRate"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    *WANTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Wanted {
+        minimum_millihz: minimum.max(LOW_REFRESH_MILLIHZ),
+        extreme,
+    };
+}
+
+fn wanted() -> Wanted {
+    *WANTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 static LAST_INTERACTION: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// The user produced an input event.
@@ -105,6 +144,7 @@ struct AdaptiveOutput {
 
 pub(super) struct RefreshPolicy {
     enabled: bool,
+    wanted: Wanted,
     outputs: Vec<AdaptiveOutput>,
     /// Configured mode and power of every scanout at the last evaluation.
     observed: Vec<(OutputId, Mode, bool)>,
@@ -128,6 +168,7 @@ impl RefreshPolicy {
         }
         Self {
             enabled,
+            wanted: wanted(),
             outputs: Vec::new(),
             observed: Vec::new(),
             frames: VecDeque::new(),
@@ -155,7 +196,7 @@ impl RefreshPolicy {
             if !scanout.powered {
                 continue;
             }
-            match adaptive_output(drm, scanout) {
+            match adaptive_output(drm, scanout, self.wanted.minimum_millihz) {
                 Ok(Some(output)) => {
                     info!(
                         output = scanout.output.name,
@@ -188,7 +229,21 @@ impl RefreshPolicy {
         if !self.enabled || !drm.is_active() {
             return;
         }
-        let changed = self.observed.len() != scanouts.len()
+        let wanted = wanted();
+        let another_minimum = wanted.minimum_millihz != self.wanted.minimum_millihz;
+        self.wanted = wanted;
+        if another_minimum {
+            // The outputs are looked at again from their configured rate.
+            for output in self.outputs.iter().filter(|output| output.low_active) {
+                if let Err(error) =
+                    commit_mode(drm, output.crtc, output.mode_id, output.high, false)
+                {
+                    warn!(%error, "could not leave the low refresh rate");
+                }
+            }
+        }
+        let changed = another_minimum
+            || self.observed.len() != scanouts.len()
             || scanouts
                 .iter()
                 .zip(&self.observed)
@@ -261,7 +316,8 @@ impl RefreshPolicy {
         }
         self.retry_at = None;
 
-        let want_low = self.boost_until.is_none_or(|boost| now >= boost);
+        let want_low =
+            !self.wanted.extreme && self.boost_until.is_none_or(|boost| now >= boost);
         for output in &mut self.outputs {
             if !output.live || output.low_active == want_low {
                 continue;
@@ -345,7 +401,9 @@ impl RefreshPolicy {
         if let Some(retry) = self.retry_at {
             timeout = timeout.min(retry.saturating_duration_since(now));
         }
-        if self.outputs.iter().any(|output| !output.low_active)
+        // Nothing drops when the boost ends if the rate is held.
+        if !self.wanted.extreme
+            && self.outputs.iter().any(|output| !output.low_active)
             && let Some(boost) = self.boost_until
         {
             timeout = timeout.min(boost.saturating_duration_since(now));
@@ -382,9 +440,10 @@ impl From<Box<dyn Error>> for Eligibility {
 fn adaptive_output(
     drm: &DrmDevice,
     scanout: &Scanout,
+    minimum_millihz: i32,
 ) -> Result<Option<AdaptiveOutput>, Eligibility> {
     let high = scanout.output.mode;
-    if refresh_millihz(high) <= LOW_REFRESH_MILLIHZ + 500 {
+    if refresh_millihz(high) <= minimum_millihz + 500 {
         return Ok(None);
     }
     // A mode change on a CRTC that is off needs a modeset: test only once
@@ -399,7 +458,10 @@ fn adaptive_output(
         .iter()
         .copied()
         .filter(|mode| same_link(high, *mode))
-        .find(|mode| (refresh_millihz(*mode) - LOW_REFRESH_MILLIHZ).abs() <= 500)
+        .filter(|mode| {
+            (minimum_millihz - 500..refresh_millihz(high) - 500).contains(&refresh_millihz(*mode))
+        })
+        .min_by_key(|mode| refresh_millihz(*mode))
     else {
         return Ok(None);
     };

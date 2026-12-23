@@ -1319,7 +1319,7 @@ class ShellPowerSettings {
   });
 
   /// Idle timeouts are whole seconds, from half a minute to two hours.
-  static const int minimumIdleTimeoutSeconds = 30;
+  static const int minimumIdleTimeoutSeconds = 15;
   static const int maximumIdleTimeoutSeconds = 2 * 60 * 60;
 
   /// The longest a dark screen may stay unlocked.

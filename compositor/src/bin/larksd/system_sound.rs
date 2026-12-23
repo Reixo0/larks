@@ -53,6 +53,8 @@ pub(crate) struct Policy {
     lock: bool,
     /// "Charging sounds and vibration".
     charging: bool,
+    /// Its "Vibrate".
+    charging_vibration: bool,
     screenshot: bool,
 }
 
@@ -64,6 +66,7 @@ impl Policy {
         touch: true,
         lock: true,
         charging: true,
+        charging_vibration: true,
         screenshot: true,
     };
 
@@ -86,6 +89,7 @@ impl Policy {
             touch: on("touchVibration"),
             lock: on("lockSounds"),
             charging: on("chargingSounds"),
+            charging_vibration: on("chargingVibration"),
             screenshot: on("screenshotSound"),
         }
     }
@@ -101,7 +105,11 @@ impl Policy {
     }
 
     fn charging_vibrates(&self) -> bool {
-        self.vibration && self.charging && !self.quiet && self.ringer != RingerMode::Silent
+        self.vibration
+            && self.charging
+            && self.charging_vibration
+            && !self.quiet
+            && self.ringer != RingerMode::Silent
     }
 }
 
