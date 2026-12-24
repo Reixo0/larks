@@ -275,9 +275,10 @@ class ReferenceShellState {
   }
 
   /// The foreground app lays itself out around the on-screen keyboard
-  /// (larks-insets-v1 keyboard inset), so the shell does not lift it.
+  /// (larks-insets-v1 keyboard inset), so the shell does not lift it. A
+  /// dialog over it is what is typed in.
   bool get primaryWindowHandlesKeyboard =>
-      primaryWindow?.keyboardInset ?? false;
+      (primaryDialogs.lastOrNull ?? primaryWindow)?.keyboardInset ?? false;
 
   LarksWindow? get inputWindow {
     if (lockLayerVisible || launchTransitionActive || overviewVisible) {

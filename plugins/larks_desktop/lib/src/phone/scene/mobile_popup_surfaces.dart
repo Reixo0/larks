@@ -94,14 +94,17 @@ Widget? mobilePositionedDialog({
     topInset: topInset,
   );
   if (frame == null || content == null) return null;
+  // One made for the phone fills it as an app does, with the strips behind
+  // the system's bars, which are in its frame.
+  final area = dialog.keyboardInset ? frame : content;
   return Positioned.fromRect(
     key: ValueKey<int>(dialog.objectId),
-    rect: content,
+    rect: area,
     child: IgnorePointer(
       child: MobileDialogSurface(
         dialog: dialog,
         frame: frame,
-        content: content,
+        content: area,
       ),
     ),
   );

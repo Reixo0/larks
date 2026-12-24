@@ -1024,12 +1024,13 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
         if (window == null) return false;
         // Back cancels the dialog on top, as on Android. Desktop dialogs
         // ignore the Back key, so it is asked to close, as its close
-        // button would.
+        // button would. One that lays itself out around the keyboard is made
+        // for the phone, and goes back by itself, as the file window does.
         final dialog = state.primaryDialogs.lastOrNull;
-        if (dialog != null) {
+        if (dialog != null && !dialog.keyboardInset) {
           _platform.closeWindow(dialog);
         } else {
-          _platform.navigateBack(window);
+          _platform.navigateBack(dialog ?? window);
         }
     }
     return true;

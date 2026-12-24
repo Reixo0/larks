@@ -19,8 +19,9 @@ import 'mobile_popup_surfaces.dart';
 import 'mobile_primary_window_stage.dart';
 import '../../core/output/phone_desk.dart';
 
-/// LarksDroid's window for Android's share sheet (IntentResolver).
-const _androidShareSheet = 'com.android.intentresolver';
+/// Sheets that dim the app under them by themselves: Android's share sheet
+/// (LarksDroid's window for IntentResolver) and Files' window for choosing.
+const _ownDim = {'com.android.intentresolver', 'org.larks.FilePicker'};
 
 /// The app in front at rest. While the deck presents, it draws the apps.
 class MobilePrimaryWindowLayer extends ConsumerWidget {
@@ -77,11 +78,11 @@ class MobilePrimaryWindowLayer extends ConsumerWidget {
                   ),
                   // The app's dialogs sit centred over it, which Android's
                   // dim (Material's 32 %) sets apart; the input layout gives
-                  // them the touches. Android's share sheet brings its own
-                  // dim, which fades with the sheet's slide.
+                  // them the touches. Android's share sheet and the file window
+                  // bring their own dim, which fades with their slide.
                   if (!hidden && visual.dialogs.isNotEmpty) ...[
                     if (visual.dialogs.any(
-                      (dialog) => dialog.appId != _androidShareSheet,
+                      (dialog) => !_ownDim.contains(dialog.appId),
                     ))
                       const Positioned.fill(
                         child: IgnorePointer(
