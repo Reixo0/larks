@@ -363,6 +363,15 @@ pub(super) fn synchronize_power_button(scanouts: &[Scanout], events: &mut Runtim
         info!("power button held: power menu");
         return;
     }
+    // A lit screen going dark also locks, so with a double press for the
+    // camera it first waits to see that no second press comes.
+    if mobile
+        && lit
+        && crate::button_actions::double_press_camera()
+        && events.power_button.awaits_second_press(Instant::now())
+    {
+        return;
+    }
     if !events.power_button.take_toggle(mobile && (lit || torch)) {
         return;
     }

@@ -910,13 +910,7 @@ class _KeyguardShortcutButtonState
                   : PhoneRingerMode.silent,
             );
       case 'camera':
-        ref
-            .read(unlockThenProvider.notifier)
-            .run(
-              () => ref.read(larksBridgeProvider).launchApplication(
-                const <String>['larks-camera'],
-              ),
-            );
+        ref.read(unlockThenProvider.notifier).run(cameraOpener(ref));
     }
   }
 

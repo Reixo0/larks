@@ -7,6 +7,7 @@ import 'package:larks_flutter_sdk/state.dart'
     show larksBridgeProvider, screenshotSelectionProvider;
 
 import '../state/unlock_then.dart';
+import 'open_camera.dart';
 
 /// What the phone does when larksd says its buttons asked for something.
 ///
@@ -32,11 +33,7 @@ class _PhoneButtonActionsState extends ConsumerState<PhoneButtonActions> {
       final selection = ref.read(screenshotSelectionProvider.notifier);
       switch (event.action) {
         case LarksShellAction.openCamera:
-          ref
-              .read(unlockThenProvider.notifier)
-              .run(
-                () => bridge.launchApplication(const <String>['larks-camera']),
-              );
+          ref.read(unlockThenProvider.notifier).run(cameraOpener(ref));
         case LarksShellAction.screenshotPrepare:
           if (selection.prepare(event.requestId)) {
             bridge.screenshotPrepared(event.requestId);

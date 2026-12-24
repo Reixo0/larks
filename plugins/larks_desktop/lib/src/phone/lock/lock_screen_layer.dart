@@ -74,6 +74,7 @@ import '../shade/dynamic_bar_panel.dart' show DynamicBarKeyguardCard;
 import '../shade/shade_progress.dart'
     show shadeExpansionProvider, shadeProgressProvider;
 import '../shade/status_bar.dart' show KeyguardStatusBar;
+import '../launch/open_camera.dart';
 import '../state/unlock_then.dart';
 
 import 'package:larks_flutter_sdk/rendering.dart';

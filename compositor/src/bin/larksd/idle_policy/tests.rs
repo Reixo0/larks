@@ -1125,3 +1125,38 @@ fn a_second_press_soon_after_is_a_double_press() {
     button.note_key("pmic", true, true);
     assert!(!button.take_double_press());
 }
+
+#[test]
+fn a_press_let_go_waits_for_a_second_one() {
+    let mut button = PowerButton::default();
+    button.note_key("pmic", true, true);
+    button.note_key("pmic", false, true);
+    let now = Instant::now();
+    assert!(button.awaits_second_press(now), "the screen stays lit");
+    let deadline = button.hold_deadline().expect("wakes the loop when none comes");
+    assert!(!button.awaits_second_press(deadline));
+
+    // The second press: the first never turns the screen off.
+    button.note_key("pmic", true, true);
+    assert!(button.take_double_press());
+    button.swallow();
+    button.note_key("pmic", false, true);
+    assert!(!button.take_toggle(true));
+    assert_eq!(button.hold_deadline(), None);
+
+    // None comes: the press is an ordinary one, and nothing waits after it.
+    button.note_key("pmic", true, true);
+    button.note_key("pmic", false, true);
+    assert!(button.take_toggle(true));
+    assert_eq!(button.hold_deadline(), None);
+}
+
+#[test]
+fn a_slow_first_press_leaves_time_for_the_second() {
+    let mut button = PowerButton::default();
+    button.note_key("pmic", true, true);
+    std::thread::sleep(super::DOUBLE_PRESS);
+    button.note_key("pmic", false, true);
+    button.note_key("pmic", true, true);
+    assert!(button.take_double_press());
+}

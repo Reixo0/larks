@@ -384,6 +384,8 @@ pub(super) struct PowerButton {
     held_since: Option<Instant>,
     /// When Power last went down, for a second press soon after.
     last_press: Option<Instant>,
+    /// When that press ended, once it has.
+    last_release: Option<Instant>,
     double_pressed: bool,
     /// Power went down since this was last asked.
     pressed: bool,
@@ -392,6 +394,9 @@ pub(super) struct PowerButton {
 /// How soon a second press of Power makes a double press
 /// (GestureLauncherService's CAMERA_POWER_DOUBLE_TAP_MAX_TIME_MS).
 const DOUBLE_PRESS: Duration = Duration::from_millis(300);
+/// How soon it may also come after the first press ends, however long that
+/// one took.
+const DOUBLE_PRESS_GAP: Duration = Duration::from_millis(200);
 
 /// What Power and Volume Down together ask for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -429,11 +434,13 @@ impl PowerButton {
                     self.last_press = None;
                 } else {
                     let now = Instant::now();
-                    let last = self.last_press.replace(now);
-                    if chords && last.is_some_and(|last| now - last <= DOUBLE_PRESS) {
+                    if chords && self.second_press_until().is_some_and(|until| now <= until) {
                         self.double_pressed = true;
                         self.last_press = None;
+                    } else {
+                        self.last_press = Some(now);
                     }
+                    self.last_release = None;
                     self.pressed = true;
                     self.toggle_pending = !self.toggle_pending;
                     self.held_since = chords.then_some(now);
@@ -443,6 +450,7 @@ impl PowerButton {
             self.held_devices.remove(device);
             if self.held_devices.is_empty() {
                 self.held_since = None;
+                self.last_release = Some(Instant::now());
             }
         }
     }
@@ -452,13 +460,32 @@ impl PowerButton {
         self.chord_since = Some(Instant::now());
     }
 
-    /// When keys that are held down come to mean something else.
+    /// Until when another press makes the last one a double press.
+    fn second_press_until(&self) -> Option<Instant> {
+        let pressed = self.last_press? + DOUBLE_PRESS;
+        Some(
+            self.last_release
+                .map_or(pressed, |released| pressed.max(released + DOUBLE_PRESS_GAP)),
+        )
+    }
+
+    /// When the keys come to mean something else without another event: held
+    /// long enough, or let go with no second press after.
     pub(super) fn hold_deadline(&self) -> Option<Instant> {
+        let waiting = (self.toggle_pending && self.held_devices.is_empty())
+            .then(|| self.second_press_until())
+            .flatten();
         [self.held_since, self.chord_since]
             .into_iter()
             .flatten()
-            .min()
             .map(|since| since + POWER_MENU_HOLD)
+            .chain(waiting)
+            .min()
+    }
+
+    /// Whether the press that was let go may still become a double press.
+    pub(super) fn awaits_second_press(&self, now: Instant) -> bool {
+        self.toggle_pending && self.second_press_until().is_some_and(|until| now < until)
     }
 
     /// Whether Power has been held long enough for the power menu: once per
@@ -471,6 +498,7 @@ impl PowerButton {
             return false;
         }
         self.held_since = None;
+        self.last_press = None;
         self.toggle_pending = false;
         true
     }

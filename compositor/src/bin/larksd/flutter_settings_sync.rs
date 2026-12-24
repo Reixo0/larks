@@ -31,9 +31,13 @@ pub(super) fn synchronize_flutter_window_management(
     if events.secure_session_locked() {
         events.plugin_actions.pending.clear();
         // PowerMenu is allowed through so the shell can enforce
-        // lockScreen.powerMenuOnLockScreen on the lock screen.
+        // lockScreen.powerMenuOnLockScreen on the lock screen, and
+        // OpenCamera so it can ask for the unlock first.
         while let Some(action) = events.pending_shell_actions.pop_front() {
-            if matches!(action.action, crate::wire::ShellAction::PowerMenu) {
+            if matches!(
+                action.action,
+                crate::wire::ShellAction::PowerMenu | crate::wire::ShellAction::OpenCamera
+            ) {
                 runtime.send_shell_action(action.action, action.monitor_id, action.workspace_id)?;
             }
         }
