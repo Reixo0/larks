@@ -161,28 +161,11 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
     if (provider == null) {
       art = const SizedBox.shrink(key: ValueKey<String>('no-art'));
     } else {
-      Widget image = Image(
+      final image = _LockArt(
         image: provider,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        blurSigma: blurSigma > 0.1 ? blurSigma : 0,
+        colorFilter: colorFilter,
       );
-      if (colorFilter != null) {
-        image = ColorFiltered(colorFilter: colorFilter, child: image);
-      }
-      if (blurSigma > 0.1) {
-        image = ClipRect(
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: blurSigma,
-              sigmaY: blurSigma,
-              tileMode: TileMode.clamp,
-            ),
-            child: image,
-          ),
-        );
-      }
       art = Stack(
         key: ValueKey<String>(artUrl),
         fit: StackFit.expand,
@@ -212,6 +195,150 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The album art over the whole screen, blurred once instead of in every
+/// frame. The blur is the image's own: as a layer's ([ImageFiltered]) Impeller
+/// fades it out towards the edges, clamped or not, and shows what is below.
+class _LockArt extends StatefulWidget {
+  const _LockArt({
+    required this.image,
+    required this.blurSigma,
+    required this.colorFilter,
+  });
+
+  final ImageProvider<Object> image;
+  final double blurSigma;
+  final ColorFilter? colorFilter;
+
+  @override
+  State<_LockArt> createState() => _LockArtState();
+}
+
+class _LockArtState extends State<_LockArt> {
+  late final _listener = ImageStreamListener(_came, onError: (_, _) {});
+  ImageStream? _stream;
+  ImageInfo? _art;
+
+  /// The art as it is shown, at one pixel to a logical one if blurred.
+  ui.Image? _drawn;
+  Size _drawnSize = Size.zero;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(_LockArt old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) _resolve();
+    if (old.blurSigma != widget.blurSigma ||
+        old.colorFilter != widget.colorFilter) {
+      _forget();
+    }
+  }
+
+  void _resolve() {
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = stream..addListener(_listener);
+  }
+
+  void _came(ImageInfo art, bool synchronous) {
+    void take() {
+      _art?.dispose();
+      _art = art;
+      _forget();
+    }
+
+    synchronous ? take() : setState(take);
+  }
+
+  void _forget() {
+    _drawn?.dispose();
+    _drawn = null;
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _art?.dispose();
+    _forget();
+    super.dispose();
+  }
+
+  void _paint(Canvas canvas, ui.Image art, Size size) {
+    final whole = Size(art.width.toDouble(), art.height.toDouble());
+    final fitted = applyBoxFit(BoxFit.cover, whole, size);
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..colorFilter = widget.colorFilter;
+    if (widget.blurSigma > 0) {
+      paint.imageFilter = ImageFilter.blur(
+        sigmaX: widget.blurSigma,
+        sigmaY: widget.blurSigma,
+        tileMode: TileMode.clamp,
+      );
+    }
+    canvas.drawImageRect(
+      art,
+      Alignment.center.inscribe(fitted.source, Offset.zero & whole),
+      Offset.zero & size,
+      paint,
+    );
+  }
+
+  ui.Image _draw(ui.Image art, Size size) {
+    final drawn = _drawn;
+    if (drawn != null && _drawnSize == size) return drawn;
+    _forget();
+    final recorder = ui.PictureRecorder();
+    _paint(Canvas(recorder), art, size);
+    final picture = recorder.endRecording();
+    _drawnSize = size;
+    final image = picture.toImageSync(size.width.ceil(), size.height.ceil());
+    picture.dispose();
+    return _drawn = image;
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final art = _art?.image;
+      final size = constraints.biggest;
+      if (art == null || size.isEmpty) return const SizedBox.shrink();
+      if (widget.blurSigma <= 0) {
+        return CustomPaint(
+          painter: _LockArtPainter(art, (canvas, size) {
+            _paint(canvas, art, size);
+          }),
+        );
+      }
+      return RawImage(
+        image: _draw(art, size),
+        width: size.width,
+        height: size.height,
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.medium,
+      );
+    },
+  );
+}
+
+class _LockArtPainter extends CustomPainter {
+  const _LockArtPainter(this.art, this.draw);
+
+  final ui.Image art;
+  final void Function(Canvas canvas, Size size) draw;
+
+  @override
+  void paint(Canvas canvas, Size size) => draw(canvas, size);
+
+  @override
+  bool shouldRepaint(_LockArtPainter old) => true;
 }
 
 class _PaintedBoundary extends SingleChildRenderObjectWidget {
