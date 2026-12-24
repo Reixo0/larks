@@ -30,6 +30,9 @@ enum LarksShellAction {
   /// frame shown before, and [LarksShellActionEvent.quarterTurns] the
   /// clockwise quarter turns that stand the new layout as the old one stood.
   rotationStarted,
+
+  /// The power button was pressed twice (Android's camera gesture).
+  openCamera,
 }
 
 class LarksShellActionEvent {

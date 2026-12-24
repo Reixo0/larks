@@ -179,11 +179,14 @@ fn power_then_volume_down_takes_a_screenshot_instead_of_the_toggle() {
     button.note_key("pmic", true, true);
     assert!(!button.take_toggle(true), "waits for the release");
     assert_eq!(button.note_volume_down(true, true), VolumeDownRoute::Take);
-    assert!(button.take_screenshot());
+    assert_eq!(
+        button.take_screenshot(false, Instant::now()),
+        Some(ChordScreenshot::Whole)
+    );
     button.note_key("pmic", false, true);
     assert!(!button.take_toggle(true));
     assert_eq!(button.note_volume_down(false, true), VolumeDownRoute::Take);
-    assert!(!button.take_screenshot());
+    assert_eq!(button.take_screenshot(false, Instant::now()), None);
 }
 
 #[test]
@@ -194,7 +197,10 @@ fn volume_down_then_power_takes_a_screenshot_and_no_volume_step() {
         VolumeDownRoute::HoldBack
     );
     button.note_key("pmic", true, true);
-    assert!(button.take_screenshot());
+    assert_eq!(
+        button.take_screenshot(false, Instant::now()),
+        Some(ChordScreenshot::Whole)
+    );
     assert!(
         !button.take_held_volume_down(),
         "the press never reaches the seat"
@@ -235,7 +241,10 @@ fn held_back_volume_down_is_delivered_when_power_does_not_follow() {
     );
     assert!(button.take_held_volume_down());
     button.note_key("pmic", true, true);
-    assert!(button.take_screenshot());
+    assert_eq!(
+        button.take_screenshot(false, Instant::now()),
+        Some(ChordScreenshot::Whole)
+    );
     button.note_key("pmic", false, true);
     assert_eq!(
         button.note_volume_down(false, true),
@@ -249,7 +258,7 @@ fn power_alone_toggles_on_release_with_chords_and_volume_stays_volume() {
     button.note_key("pmic", true, true);
     button.note_key("pmic", false, true);
     assert!(button.take_toggle(true));
-    assert!(!button.take_screenshot());
+    assert_eq!(button.take_screenshot(false, Instant::now()), None);
 
     // Without chords, Volume Down never waits or joins Power.
     button.note_key("pmic", true, false);
@@ -258,7 +267,7 @@ fn power_alone_toggles_on_release_with_chords_and_volume_stays_volume() {
         VolumeDownRoute::Deliver
     );
     assert!(button.take_toggle(false));
-    assert!(!button.take_screenshot());
+    assert_eq!(button.take_screenshot(false, Instant::now()), None);
     assert_eq!(
         button.note_volume_down(false, false),
         VolumeDownRoute::Deliver
@@ -1069,4 +1078,50 @@ fn beside_a_desk_only_the_phone_goes_dark_face_down() {
             .power_requests
             .is_empty()
     );
+}
+
+#[test]
+fn a_short_chord_takes_a_part_and_a_held_one_the_whole_screen() {
+    let mut button = PowerButton::default();
+    let now = Instant::now();
+    button.note_key("pmic", true, true);
+    button.note_volume_down(true, true);
+    assert_eq!(button.take_screenshot(true, now), None, "still down");
+    assert!(button.hold_deadline().is_some(), "wakes the loop for the hold");
+    button.note_volume_down(false, true);
+    assert_eq!(
+        button.take_screenshot(true, now),
+        Some(ChordScreenshot::Part)
+    );
+    button.note_key("pmic", false, true);
+    assert!(!button.take_toggle(true));
+    assert_eq!(button.hold_deadline(), None);
+
+    button.note_volume_down(true, true);
+    button.note_key("pmic", true, true);
+    let held = Instant::now() + POWER_MENU_HOLD;
+    assert_eq!(
+        button.take_screenshot(true, held),
+        Some(ChordScreenshot::Whole)
+    );
+    assert!(!button.take_hold(held), "and never the power menu");
+}
+
+#[test]
+fn a_second_press_soon_after_is_a_double_press() {
+    let mut button = PowerButton::default();
+    button.note_key("pmic", true, true);
+    button.note_key("pmic", false, true);
+    assert!(button.take_press());
+    assert!(button.take_toggle(true));
+    assert!(!button.take_double_press());
+    button.note_key("pmic", true, true);
+    assert!(button.take_double_press());
+    button.swallow();
+    button.note_key("pmic", false, true);
+    assert!(!button.take_toggle(true), "the screen stays as it is");
+
+    // A third press starts over.
+    button.note_key("pmic", true, true);
+    assert!(!button.take_double_press());
 }

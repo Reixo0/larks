@@ -27,6 +27,8 @@ pub(super) enum MediaCommand {
     Previous,
     Stop,
     HeadsetHook,
+    /// Changes the track only while something plays: true for the next one.
+    Seek(bool),
     StopWorker,
 }
 
@@ -70,6 +72,15 @@ pub(super) fn run_media_worker(receiver: Receiver<MediaCommand>) {
                 MediaCommand::Next => MediaAction::Next,
                 MediaCommand::Previous => MediaAction::Previous,
                 MediaCommand::Stop => MediaAction::Stop,
+                MediaCommand::Seek(next) => {
+                    let action = if next {
+                        MediaAction::Next
+                    } else {
+                        MediaAction::Previous
+                    };
+                    dispatch_mpris(&mut conn, action, PLAYING);
+                    continue;
+                }
                 MediaCommand::HeadsetHook => {
                     let (taps, next) = collect_headset_taps(&receiver);
                     pending_next = next;
@@ -81,7 +92,7 @@ pub(super) fn run_media_worker(receiver: Receiver<MediaCommand>) {
                 }
             };
 
-            if !dispatch_mpris(&mut conn, action) {
+            if !dispatch_mpris(&mut conn, action, 0) {
                 dispatch_fallback(action);
             }
         }
@@ -108,7 +119,15 @@ fn collect_headset_taps(receiver: &Receiver<MediaCommand>) -> (u8, Option<MediaC
     (taps, None)
 }
 
-fn dispatch_mpris(conn_slot: &mut Option<Connection>, action: MediaAction) -> bool {
+/// [`player_rank`] of a player that plays.
+const PLAYING: u8 = 3;
+
+/// Tells the best player there is, if it ranks at least `least`.
+fn dispatch_mpris(
+    conn_slot: &mut Option<Connection>,
+    action: MediaAction,
+    least: u8,
+) -> bool {
     let conn = match conn_slot.as_ref() {
         Some(existing) => existing,
         None => match Connection::session() {
@@ -147,7 +166,7 @@ fn dispatch_mpris(conn_slot: &mut Option<Connection>, action: MediaAction) -> bo
         }
     }
 
-    let Some((_, target)) = best else {
+    let Some((_, target)) = best.filter(|(rank, _)| *rank >= least) else {
         return false;
     };
 
@@ -180,7 +199,7 @@ fn player_rank(conn: &Connection, name: &str) -> u8 {
     };
     let status: Result<OwnedValue, _> = props.call("Get", &(MPRIS_PLAYER_IFACE, "PlaybackStatus"));
     match status.ok().and_then(|v| String::try_from(v).ok()).as_deref() {
-        Some("Playing") => 3,
+        Some("Playing") => PLAYING,
         Some("Paused") => 2,
         _ => 1,
     }

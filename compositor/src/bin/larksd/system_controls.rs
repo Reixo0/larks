@@ -684,6 +684,12 @@ impl SystemControls {
         let _ = self.media_commands.try_send(MediaCommand::Previous);
     }
 
+    /// The next track, or the one before, if something plays.
+    #[cfg(feature = "flutter")]
+    pub(super) fn media_seek(&self, next: bool) {
+        let _ = self.media_commands.try_send(MediaCommand::Seek(next));
+    }
+
     #[cfg(feature = "flutter")]
     pub(super) fn media_stop(&self) {
         let _ = self.media_commands.try_send(MediaCommand::Stop);

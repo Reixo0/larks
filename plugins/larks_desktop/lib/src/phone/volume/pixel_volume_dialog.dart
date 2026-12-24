@@ -567,7 +567,13 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
       view.height - 2 * _Dimens.sliderVerticalMargin,
     );
     final sliderTop = (view.height - sliderHeight) / 2;
-    final sliderRight = view.width - _Dimens.windowMargin;
+    // EvolutionX's Volume panel position: at the left edge it is mirrored.
+    final onLeft = ref.watch(
+      shellSettingsProvider.select((s) => s.sound.volumePanelLeft),
+    );
+    final sliderRight = onLeft
+        ? _Dimens.windowMargin + _Dimens.sliderWidth
+        : view.width - _Dimens.windowMargin;
     final slider = Rect.fromLTWH(
       sliderRight - _Dimens.sliderWidth,
       sliderTop,
@@ -638,17 +644,21 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
     final sideways =
         view.width > view.height &&
         atDefaultDisplaySize(view.shortestSide) < 600;
-    Rect sideBackground(double open) => Rect.fromLTRB(
-      rest.right -
-          (_Dimens.width +
-              open *
-                  (buttons * _Dimens.button +
-                      2 * _Dimens.backgroundBottom -
-                      _Dimens.width)),
-      rest.top,
-      rest.right,
-      drawerBottom + _Dimens.backgroundBottom,
-    );
+    Rect sideBackground(double open) {
+      final width =
+          _Dimens.width +
+          open *
+              (buttons * _Dimens.button +
+                  2 * _Dimens.backgroundBottom -
+                  _Dimens.width);
+      return Rect.fromLTWH(
+        onLeft ? rest.left : rest.right - width,
+        rest.top,
+        width,
+        drawerBottom + _Dimens.backgroundBottom - rest.top,
+      );
+    }
+
     final hits = <Rect>[
       if (sideways && _drawerOpen) sideBackground(1),
       if (sideways || !_drawerOpen) rest else open,
@@ -708,7 +718,7 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
             // where they meet. The column's top-left corner squares off as
             // the drawer leaves it.
             final side = sideBackground(t);
-            final grown = rest.left - side.left;
+            final grown = side.width - rest.width;
             const full = Radius.circular(_Dimens.radius);
             final joint = Radius.circular(
               _Dimens.radius * (1 - (grown / _Dimens.radius).clamp(0.0, 1.0)),
@@ -718,14 +728,22 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
               children: [
                 if (grown > 0)
                   background(
-                    Rect.fromLTRB(side.left, side.top, rest.left, side.bottom),
-                    const BorderRadius.horizontal(left: full),
+                    Rect.fromLTRB(
+                      onLeft ? rest.right : side.left,
+                      side.top,
+                      onLeft ? side.right : rest.left,
+                      side.bottom,
+                    ),
+                    BorderRadius.horizontal(
+                      left: onLeft ? Radius.zero : full,
+                      right: onLeft ? full : Radius.zero,
+                    ),
                   ),
                 background(
                   rest,
                   BorderRadius.only(
-                    topLeft: joint,
-                    topRight: full,
+                    topLeft: onLeft ? full : joint,
+                    topRight: onLeft ? joint : full,
                     bottomLeft: full,
                     bottomRight: full,
                   ),
@@ -745,9 +763,10 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
                 : drawerBottom - index * _Dimens.button,
             closedBottom: drawerBottom,
             openCenterX: sideways
-                ? slider.center.dx - index * _Dimens.button
+                ? slider.center.dx + (onLeft ? index : -index) * _Dimens.button
                 : slider.center.dx,
             sideways: sideways,
+            onLeft: onLeft,
             centerX: slider.center.dx,
             drawer: _drawer,
             curve: _drawerCurve,
@@ -864,7 +883,7 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
               opacity: f > 0 ? 1 : 0,
               child: Transform.translate(
                 offset: Offset(
-                  _Dimens.windowWidth * (1 - f),
+                  (onLeft ? -1 : 1) * _Dimens.windowWidth * (1 - f),
                   _overscroll.value,
                 ),
                 child: IgnorePointer(ignoring: !_shown, child: child),
@@ -1219,6 +1238,7 @@ class _RingerButton extends StatelessWidget {
     required this.closedBottom,
     required this.openCenterX,
     required this.sideways,
+    required this.onLeft,
     required this.centerX,
     required this.drawer,
     required this.curve,
@@ -1232,6 +1252,7 @@ class _RingerButton extends StatelessWidget {
   final double closedBottom;
   final double openCenterX;
   final bool sideways;
+  final bool onLeft;
   final double centerX;
   final AnimationController drawer;
   final Curve curve;
@@ -1268,7 +1289,7 @@ class _RingerButton extends StatelessWidget {
         final opacity = selected ? 1.0 : t;
         final interactive = selected || drawer.value >= 1;
         return Positioned(
-          left: x + _size / 2 - width,
+          left: onLeft ? x - _size / 2 : x + _size / 2 - width,
           top: bottom - height,
           width: width,
           height: height,

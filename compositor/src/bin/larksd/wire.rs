@@ -400,6 +400,7 @@ pub enum ShellAction {
     ScreenshotCaptured,
     PowerMenu,
     RotationStarted,
+    OpenCamera,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -444,6 +445,7 @@ impl ShellAction {
             Self::ScreenshotCaptured => fb::ShellActionKind::ScreenshotCaptured,
             Self::PowerMenu => fb::ShellActionKind::PowerMenu,
             Self::RotationStarted => fb::ShellActionKind::RotationStarted,
+            Self::OpenCamera => fb::ShellActionKind::OpenCamera,
         }
     }
 }

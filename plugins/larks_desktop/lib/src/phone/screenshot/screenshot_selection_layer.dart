@@ -112,6 +112,9 @@ class _ScreenshotSelectionSurfaceState
     controller.update(_clamp(event.localPosition, size));
     final selection = controller.complete();
     if (selection == null) {
+      // A finger has no Escape: a plain tap leaves, as on Android
+      // (ScreenshotSelectorView).
+      if (event.kind == PointerDeviceKind.touch) _cancel();
       return;
     }
     setState(() => _takenSelection = selection);

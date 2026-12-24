@@ -377,8 +377,27 @@ pub(super) struct PowerButton {
     /// Volume Down's press went to a screenshot, so its release does too.
     volume_down_taken: bool,
     screenshot_requested: bool,
+    /// When a screenshot was asked for, while its keys are down: with
+    /// "Click to partial screenshot" a short one takes a part.
+    chord_since: Option<Instant>,
     /// When Power went down, while a hold can still ask for the menu.
     held_since: Option<Instant>,
+    /// When Power last went down, for a second press soon after.
+    last_press: Option<Instant>,
+    double_pressed: bool,
+    /// Power went down since this was last asked.
+    pressed: bool,
+}
+
+/// How soon a second press of Power makes a double press
+/// (GestureLauncherService's CAMERA_POWER_DOUBLE_TAP_MAX_TIME_MS).
+const DOUBLE_PRESS: Duration = Duration::from_millis(300);
+
+/// What Power and Volume Down together ask for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ChordScreenshot {
+    Whole,
+    Part,
 }
 
 /// How long Power is held for the power menu, as on Android.
@@ -403,13 +422,21 @@ impl PowerButton {
         if pressed {
             if self.held_devices.insert(device.to_owned()) {
                 if chords && self.volume_down_held {
-                    self.screenshot_requested = true;
+                    self.ask_for_screenshot();
                     // A press that still waits never reaches the seat.
                     self.volume_down_taken = std::mem::take(&mut self.volume_down_held_back);
                     self.held_since = None;
+                    self.last_press = None;
                 } else {
+                    let now = Instant::now();
+                    let last = self.last_press.replace(now);
+                    if chords && last.is_some_and(|last| now - last <= DOUBLE_PRESS) {
+                        self.double_pressed = true;
+                        self.last_press = None;
+                    }
+                    self.pressed = true;
                     self.toggle_pending = !self.toggle_pending;
-                    self.held_since = chords.then(Instant::now);
+                    self.held_since = chords.then_some(now);
                 }
             }
         } else {
@@ -420,15 +447,27 @@ impl PowerButton {
         }
     }
 
-    /// When a held Power asks for the power menu, while it can.
+    fn ask_for_screenshot(&mut self) {
+        self.screenshot_requested = true;
+        self.chord_since = Some(Instant::now());
+    }
+
+    /// When keys that are held down come to mean something else.
     pub(super) fn hold_deadline(&self) -> Option<Instant> {
-        self.held_since.map(|since| since + POWER_MENU_HOLD)
+        [self.held_since, self.chord_since]
+            .into_iter()
+            .flatten()
+            .min()
+            .map(|since| since + POWER_MENU_HOLD)
     }
 
     /// Whether Power has been held long enough for the power menu: once per
     /// press, and the press then leaves the screen as it is.
     pub(super) fn take_hold(&mut self, now: Instant) -> bool {
-        if self.hold_deadline().is_none_or(|deadline| now < deadline) {
+        if self
+            .held_since
+            .is_none_or(|since| now < since + POWER_MENU_HOLD)
+        {
             return false;
         }
         self.held_since = None;
@@ -459,7 +498,9 @@ impl PowerButton {
         if !self.held_devices.is_empty() {
             // Power's toggle waits for its release; the chord cancels it.
             self.toggle_pending = false;
-            self.screenshot_requested = true;
+            self.held_since = None;
+            self.last_press = None;
+            self.ask_for_screenshot();
             self.volume_down_taken = true;
             return VolumeDownRoute::Take;
         }
@@ -487,8 +528,52 @@ impl PowerButton {
         std::mem::take(&mut self.toggle_pending)
     }
 
-    pub(super) fn take_screenshot(&mut self) -> bool {
-        std::mem::take(&mut self.screenshot_requested)
+    /// The screenshot asked for. With `parts` it waits to see whether the
+    /// keys are let go at once, for a part, or held.
+    pub(super) fn take_screenshot(
+        &mut self,
+        parts: bool,
+        now: Instant,
+    ) -> Option<ChordScreenshot> {
+        if !self.screenshot_requested {
+            return None;
+        }
+        let mut taken = ChordScreenshot::Whole;
+        if parts {
+            let held = !self.held_devices.is_empty() && self.volume_down_held;
+            if !held {
+                taken = ChordScreenshot::Part;
+            } else if self
+                .chord_since
+                .is_some_and(|since| now < since + POWER_MENU_HOLD)
+            {
+                return None;
+            }
+        }
+        self.screenshot_requested = false;
+        self.chord_since = None;
+        Some(taken)
+    }
+
+    /// Whether Power went down since this was last asked.
+    pub(super) fn take_press(&mut self) -> bool {
+        std::mem::take(&mut self.pressed)
+    }
+
+    /// Whether Power was pressed twice in a row since this was last asked.
+    pub(super) fn take_double_press(&mut self) -> bool {
+        std::mem::take(&mut self.double_pressed)
+    }
+
+    /// Whether Power is down and may still become a long press.
+    pub(super) fn holding(&self) -> bool {
+        self.held_since.is_some()
+    }
+
+    /// The press did something of its own: it leaves the screen as it is.
+    pub(super) fn swallow(&mut self) {
+        self.toggle_pending = false;
+        self.held_since = None;
     }
 }
 

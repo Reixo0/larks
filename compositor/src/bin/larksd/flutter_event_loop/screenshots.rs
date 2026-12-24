@@ -182,10 +182,17 @@ impl Session<'_, '_> {
         if manager.request_id() != Some(request_id) {
             return Ok(());
         }
-        if let Err(error) = manager.finish_selection(renderer, runtime, request) {
-            warn!(%error, request_id, "frozen screenshot capture failed");
-        }
+        let captured = manager
+            .finish_selection(renderer, runtime, request)
+            .unwrap_or_else(|error| {
+                warn!(%error, request_id, "frozen screenshot capture failed");
+                false
+            });
         runtime.send_screenshot_action(wire::ShellAction::ScreenshotDone, request_id, None)?;
+        if captured {
+            crate::system_sound::play(crate::system_sound::SystemSound::Screenshot);
+            runtime.send_shell_action(wire::ShellAction::ScreenshotCaptured, None, None)?;
+        }
         Ok(())
     }
 

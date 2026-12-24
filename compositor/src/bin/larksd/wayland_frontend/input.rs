@@ -1355,6 +1355,111 @@ fn process_keyboard_transition(
     key_state: KeyState,
     time: InputTime,
 ) -> bool {
+    #[cfg(feature = "flutter")]
+    {
+        use crate::button_actions::VolumeRoute;
+        let as_key = |key: u32| Keycode::new(key + 8);
+        match route_volume_key(state, keycode, key_state) {
+            None => {}
+            Some(VolumeRoute::Deliver(key)) => {
+                return deliver_keyboard_transition(state, as_key(key), key_state, time);
+            }
+            Some(VolumeRoute::Tap(key)) => {
+                let key = as_key(key);
+                let pressed = deliver_keyboard_transition(state, key, KeyState::Pressed, time);
+                return deliver_keyboard_transition(state, key, KeyState::Released, time)
+                    || pressed;
+            }
+            Some(VolumeRoute::Take) => return false,
+            Some(VolumeRoute::Wake) => {
+                state.wake_key_pressed = true;
+                return false;
+            }
+            Some(VolumeRoute::Answer) => {
+                crate::button_actions::answer_call();
+                return false;
+            }
+            Some(VolumeRoute::Wait(press)) => {
+                wait_for_seek(state, press);
+                return false;
+            }
+        }
+    }
+    deliver_keyboard_transition(state, keycode, key_state, time)
+}
+
+/// Where a volume key goes on the phone; None for any other key.
+#[cfg(feature = "flutter")]
+fn route_volume_key(
+    state: &mut RuntimeState,
+    keycode: Keycode,
+    key_state: KeyState,
+) -> Option<crate::button_actions::VolumeRoute> {
+    use crate::button_actions::{KEY_VOLUMEDOWN, KEY_VOLUMEUP, Surroundings, VolumeKeys};
+    let key = keycode.raw().checked_sub(8)?;
+    if !matches!(key, KEY_VOLUMEDOWN | KEY_VOLUMEUP)
+        || !state
+            .wayland
+            .as_ref()
+            .is_some_and(|frontend| frontend.mobile_shell)
+    {
+        return None;
+    }
+    let mut keys: VolumeKeys = std::mem::take(&mut state.volume_keys);
+    let route = keys.note(key, key_state == KeyState::Pressed, || {
+        let frontend = state.frontend();
+        // Seen from the front the buttons are on the right edge; with it up,
+        // or the phone upside down, volume up is the lower or left one.
+        let turned = frontend.outputs.iter().any(|output| {
+            crate::output_policy::is_internal_panel(&output.connector)
+                && matches!(
+                    output.transform,
+                    OutputTransform::Rotate180 | OutputTransform::Rotate270
+                )
+        });
+        let keyboard = !state.secure_session_locked()
+            && frontend.software_keyboard_state().input_panel_visible;
+        // At the ear in a call the keys are the call's volume.
+        let dark = all_outputs_powered_off(state) && !held_dark_by_call(state);
+        Surroundings::now(turned, dark, keyboard)
+    });
+    state.volume_keys = keys;
+    Some(route)
+}
+
+/// Whether calls-ringer holds the screen dark, the phone being at an ear.
+#[cfg(feature = "flutter")]
+fn held_dark_by_call(state: &RuntimeState) -> bool {
+    !state.ambient_display.client_off.is_empty()
+}
+
+/// Changes the track if the press numbered `press` is still down after a
+/// long press.
+#[cfg(feature = "flutter")]
+fn wait_for_seek(state: &mut RuntimeState, press: u64) {
+    let loop_handle = state.frontend().loop_handle.clone();
+    let scheduled = loop_handle.insert_source(
+        Timer::from_duration(crate::button_actions::SEEK_HOLD),
+        move |_, _, state| {
+            if let Some(next) = state.volume_keys.take_hold(press)
+                && let Some(controls) = state.system_controls.as_ref()
+            {
+                controls.media_seek(next);
+            }
+            TimeoutAction::Drop
+        },
+    );
+    if let Err(error) = scheduled {
+        warn!(%error, "a held volume key cannot change the track");
+    }
+}
+
+fn deliver_keyboard_transition(
+    state: &mut RuntimeState,
+    keycode: Keycode,
+    key_state: KeyState,
+    time: InputTime,
+) -> bool {
     if !(is_volume_or_media_key(keycode) && all_outputs_powered_off(state)) {
         state.note_user_activity();
     }
@@ -2064,6 +2169,7 @@ pub(in super::super) fn reset_all_input_devices(state: &mut RuntimeState) {
     #[cfg(feature = "flutter")]
     {
         state.power_button = Default::default();
+        state.volume_keys = Default::default();
     }
     reset_input_devices(state, InputDeviceReset::ALL);
 }
@@ -2601,6 +2707,7 @@ fn is_volume_or_media_key(keycode: Keycode) -> bool {
 #[cfg(feature = "flutter")]
 fn volume_key_allowed(state: &RuntimeState) -> bool {
     !all_outputs_powered_off(state)
+        || held_dark_by_call(state)
         || state
             .system_controls
             .as_ref()

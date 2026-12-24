@@ -29,6 +29,7 @@ import 'package:larks_flutter_sdk/wallpaper.dart';
 import 'output/input_layout_publisher.dart';
 import '../phone/screenshot/mobile_screenshot_flash.dart';
 import '../phone/clipboard/clipboard_overlay.dart';
+import '../phone/launch/phone_button_actions.dart';
 import '../phone/launch/screen_rotation_animation.dart';
 import '../phone/lock/screen_power_animation.dart';
 import 'session/power_session_surface.dart';
@@ -391,8 +392,10 @@ class _ProfileScene extends StatelessWidget {
                       // Android's clipboard overlay, in the screenshot window layer.
                       const ClipboardOverlay(),
                       // Above everything, the lock screen included.
+                      const ScreenshotSelectionLayer(),
                       const MobileScreenshotFlash(),
                       const PowerMenuShortcut(),
+                      const PhoneButtonActions(),
                     ],
                   ),
                 ),

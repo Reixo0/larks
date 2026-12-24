@@ -298,8 +298,19 @@ fn synchronize_phone_with_desk(events: &mut RuntimeState, now: Instant) {
 }
 
 pub(super) fn synchronize_power_button(scanouts: &[Scanout], events: &mut RuntimeState) {
-    if events.power_button.take_screenshot() {
-        events.screenshot_requested = true;
+    match events.power_button.take_screenshot(
+        crate::button_actions::partial_screenshot(),
+        Instant::now(),
+    ) {
+        Some(idle_policy::ChordScreenshot::Whole) => events.screenshot_requested = true,
+        Some(idle_policy::ChordScreenshot::Part) => {
+            let panel = scanouts
+                .iter()
+                .find(|scanout| output_policy::is_internal_panel(&scanout.output.name))
+                .and_then(|scanout| i64::try_from(scanout.output.id.0).ok());
+            events.request_screenshot_selection(panel);
+        }
+        None => {}
     }
     #[cfg(feature = "flutter")]
     synchronize_phone_with_desk(events, Instant::now());
@@ -311,6 +322,38 @@ pub(super) fn synchronize_power_button(scanouts: &[Scanout], events: &mut Runtim
         .as_ref()
         .is_some_and(|frontend| frontend.mobile_shell());
     let lit = power_button_screen_lit(phone, scanouts, events);
+    let (pressed, twice) = (
+        events.power_button.take_press(),
+        events.power_button.take_double_press(),
+    );
+    if mobile && twice && crate::button_actions::double_press_camera() {
+        // The first press may have turned the screen off already.
+        events.power_button.swallow();
+        if !lit {
+            toggle_screen(scanouts, events);
+        }
+        events.queue_shell_action(wire::ShellAction::OpenCamera, None);
+        info!("power button pressed twice: camera");
+        return;
+    }
+    if mobile && lit && pressed && crate::button_actions::end_call() {
+        events.power_button.swallow();
+        info!("power button ends the call");
+        return;
+    }
+    // "Long press for torch": with the screen dark, or the torch on, a long
+    // press is the torch's, so a short one waits for its release.
+    let torch = mobile
+        && events.power_button.holding()
+        && crate::button_actions::torch_long_press()
+        && (!lit || crate::button_actions::torch_lit());
+    if torch && events.power_button.take_hold(Instant::now()) {
+        crate::button_actions::toggle_torch();
+        if let Some(authentication) = events.authentication.as_ref() {
+            authentication.haptic_feedback(crate::haptics::Kind::Tick);
+        }
+        return;
+    }
     // Held on a lit phone, Power asks for the shell's power menu instead of
     // turning the screen off. The shell decides whether to show it while
     // locked (lockScreen.powerMenuOnLockScreen).
@@ -320,7 +363,7 @@ pub(super) fn synchronize_power_button(scanouts: &[Scanout], events: &mut Runtim
         info!("power button held: power menu");
         return;
     }
-    if !events.power_button.take_toggle(mobile && lit) {
+    if !events.power_button.take_toggle(mobile && (lit || torch)) {
         return;
     }
     let action = events.idle_policy.power_button_action();

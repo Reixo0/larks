@@ -112,7 +112,10 @@ enum ShellActionKind : ubyte {
   // the new layout back to how the old one stood. The shell keeps the frame
   // over the new layout until it is drawn, then animates the turn as Android
   // does. larksd releases the texture a few seconds later.
-  RotationStarted = 20
+  RotationStarted = 20,
+  // The power button was pressed twice: the shell opens the camera, over the
+  // lock screen once it is unlocked.
+  OpenCamera = 21
 }
 
 enum KeyboardCommandKind : ubyte {

@@ -1499,6 +1499,7 @@ class ShellSoundSettings {
     this.keyboardVibration = true,
     this.ringerMode = PhoneRingerMode.normal,
     this.appVolume = false,
+    this.volumePanelLeft = false,
   });
 
   /// The on-screen keyboard's keys pulse the vibration motor.
@@ -1511,15 +1512,21 @@ class ShellSoundSettings {
   /// dialog when apps are playing audio.
   final bool appVolume;
 
+  /// EvolutionX's volume_panel_on_left, stored as its list's place: 0 left,
+  /// 1 right.
+  final bool volumePanelLeft;
+
   ShellSoundSettings copyWith({
     bool? keyboardVibration,
     PhoneRingerMode? ringerMode,
     bool? appVolume,
+    bool? volumePanelLeft,
   }) {
     return ShellSoundSettings(
       keyboardVibration: keyboardVibration ?? this.keyboardVibration,
       ringerMode: ringerMode ?? this.ringerMode,
       appVolume: appVolume ?? this.appVolume,
+      volumePanelLeft: volumePanelLeft ?? this.volumePanelLeft,
     );
   }
 
@@ -1527,6 +1534,7 @@ class ShellSoundSettings {
     'keyboardVibration': keyboardVibration,
     'ringerMode': ringerMode.name,
     'appVolume': appVolume,
+    'volumePanelPosition': volumePanelLeft ? 0 : 1,
   };
 
   factory ShellSoundSettings.fromJson(Object? value) {
@@ -1540,6 +1548,7 @@ class ShellSoundSettings {
       appVolume: json['appVolume'] is bool
           ? json['appVolume'] as bool
           : defaults.appVolume,
+      volumePanelLeft: json['volumePanelPosition'] == 0,
     );
   }
 
@@ -1548,11 +1557,13 @@ class ShellSoundSettings {
     return other is ShellSoundSettings &&
         other.keyboardVibration == keyboardVibration &&
         other.ringerMode == ringerMode &&
-        other.appVolume == appVolume;
+        other.appVolume == appVolume &&
+        other.volumePanelLeft == volumePanelLeft;
   }
 
   @override
-  int get hashCode => Object.hash(keyboardVibration, ringerMode, appVolume);
+  int get hashCode =>
+      Object.hash(keyboardVibration, ringerMode, appVolume, volumePanelLeft);
 }
 
 /// The software keyboard. Its own section: larksd owns `keyboard`, the

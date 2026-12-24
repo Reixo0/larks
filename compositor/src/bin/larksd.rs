@@ -11,6 +11,9 @@ mod application_theming;
 mod authentication;
 #[path = "larksd/bus.rs"]
 mod bus;
+#[cfg(feature = "flutter")]
+#[path = "larksd/button_actions.rs"]
+mod button_actions;
 #[path = "larksd/client_release.rs"]
 mod client_release;
 #[path = "larksd/clipboard.rs"]

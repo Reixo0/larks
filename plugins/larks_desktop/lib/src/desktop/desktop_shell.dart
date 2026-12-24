@@ -147,6 +147,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         ref.read(screenshotSelectionProvider.notifier).done(event.requestId);
       case LarksShellAction.screenshotCaptured:
       case LarksShellAction.powerMenu:
+      case LarksShellAction.openCamera:
       case LarksShellAction.rotationStarted:
         // The mobile shell's flash, power menu and rotation; the desktop
         // shows nothing.

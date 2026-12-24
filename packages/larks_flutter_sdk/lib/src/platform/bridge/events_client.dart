@@ -127,6 +127,7 @@ final class BridgeEventsClient {
           wire.ShellActionKind.PowerMenu => LarksShellAction.powerMenu,
           wire.ShellActionKind.RotationStarted =>
             LarksShellAction.rotationStarted,
+          wire.ShellActionKind.OpenCamera => LarksShellAction.openCamera,
         };
         if (!_shellActions.isClosed) {
           _shellActions.add(
