@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
-import 'package:larks_flutter_sdk/tokens.dart';
 import 'package:larks_flutter_sdk/motion.dart' show SelectedListenable;
 
 import 'home_grid_geometry.dart';
 import 'home_interactions.dart';
+import 'home_page_wrap.dart';
 import 'launcher_profile.dart';
 import 'widgets/home_empty_state.dart';
 import 'widgets/home_grid_page.dart';
@@ -88,6 +88,24 @@ class _HomePagerState extends State<HomePager> {
     super.dispose();
   }
 
+  /// Past an end the pages go on at the other: once they rest there.
+  bool _rested(ScrollEndNotification end) {
+    if (end.depth == 0 && LauncherProfile.current.layout.infiniteScroll) {
+      // The position is still changing what it does.
+      scheduleMicrotask(() {
+        if (!mounted || !widget.controller.hasClients) return;
+        final position = widget.controller.position;
+        final place = wrappedPlace(
+          position.pixels,
+          position.maxScrollExtent,
+          position.viewportDimension,
+        );
+        if (place != null) widget.controller.jumpTo(place);
+      });
+    }
+    return false;
+  }
+
   Widget _page(int page, List<HomeGridItem?> slots, HomeGridGeometry geometry) {
     final profile = LauncherProfile.current;
     if (!identical(slots, _pagesSlots) ||
@@ -147,7 +165,9 @@ class _HomePagerState extends State<HomePager> {
             slots,
             geometry.pageSize,
           );
-          content = ValueListenableBuilder<_PagerMode>(
+          final wraps =
+              pageCount > 1 && LauncherProfile.current.layout.infiniteScroll;
+          final pages = ValueListenableBuilder<_PagerMode>(
             valueListenable: _mode!,
             builder: (context, mode, _) => ScrollConfiguration(
               behavior: const ScrollBehavior().copyWith(
@@ -158,8 +178,11 @@ class _HomePagerState extends State<HomePager> {
                 axisDirection: AxisDirection.right,
                 child: PageView.builder(
                   controller: widget.controller,
+                  pageSnapping: !wraps,
                   physics: mode.locked
                       ? const NeverScrollableScrollPhysics()
+                      : wraps
+                      ? const _WrappingPhysics()
                       : null,
                   // Keep the neighbors built, and every visited page alive: a
                   // swipe would otherwise build its incoming page's tiles, and
@@ -170,6 +193,29 @@ class _HomePagerState extends State<HomePager> {
                   itemBuilder: (context, page) => _page(page, slots, geometry),
                 ),
               ),
+            ),
+          );
+          // The same around the pages either way: built anew, two page views
+          // would share the controller for a frame.
+          content = NotificationListener<ScrollEndNotification>(
+            onNotification: _rested,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                pages,
+                if (wraps)
+                  for (final last in const [false, true])
+                    _PageBeyond(
+                      key: ValueKey(last),
+                      controller: widget.controller,
+                      before: last,
+                      child: HomeGridPage(
+                        slots: slots,
+                        page: last ? pageCount - 1 : 0,
+                        geometry: geometry,
+                      ),
+                    ),
+              ],
             ),
           );
         }
@@ -229,6 +275,94 @@ class _HomePagerState extends State<HomePager> {
       },
     );
   }
+}
+
+/// Lets the pages slide one page past either end.
+class _WrappingPhysics extends ScrollPhysics {
+  const _WrappingPhysics({super.parent});
+
+  @override
+  _WrappingPhysics applyTo(ScrollPhysics? ancestor) =>
+      _WrappingPhysics(parent: buildParent(ancestor));
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) =>
+      wrappingExcess(
+        position.pixels,
+        value,
+        position.maxScrollExtent,
+        position.viewportDimension,
+      );
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (position.viewportDimension <= 0) return null;
+    final tolerance = toleranceFor(position);
+    final target = wrappingTarget(
+      pixels: position.pixels,
+      velocity: velocity,
+      end: position.maxScrollExtent,
+      width: position.viewportDimension,
+      flingAt: tolerance.velocity,
+    );
+    if ((target - position.pixels).abs() < tolerance.distance) return null;
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: tolerance,
+    );
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
+}
+
+/// The page from the other end, beside the last page or [before] the first,
+/// while the pages slide past there. Kept built: a swipe would otherwise
+/// build it on its first frame.
+class _PageBeyond extends StatelessWidget {
+  const _PageBeyond({
+    super.key,
+    required this.controller,
+    required this.before,
+    required this.child,
+  });
+
+  final PageController controller;
+  final bool before;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (context, child) {
+          final position = controller.hasClients ? controller.position : null;
+          final width = position != null && position.haveDimensions
+              ? position.viewportDimension
+              : 0.0;
+          final past = position == null || width == 0
+              ? 0.0
+              : pagesPastEnd(position.pixels, position.maxScrollExtent, width);
+          final shown = before ? past < 0 : past > 0;
+          return Offstage(
+            offstage: !shown,
+            child: Transform.translate(
+              offset: Offset((before ? -1 - past : 1 - past) * width, 0),
+              child: child,
+            ),
+          );
+        },
+        child: RepaintBoundary(child: child),
+      ),
+    ),
+  );
 }
 
 class _HomePageDots extends ConsumerWidget {
@@ -338,11 +472,20 @@ class _WorkspaceDotsState extends State<_WorkspaceDots> {
       child: AnimatedBuilder(
         animation: widget.controller,
         builder: (context, _) {
-          final position =
-              widget.controller.hasClients &&
-                  widget.controller.position.haveDimensions
-              ? widget.controller.page ?? 0
+          final pages = widget.controller.hasClients
+              ? widget.controller.position
+              : null;
+          final ready = pages != null && pages.haveDimensions;
+          final position = ready ? widget.controller.page ?? 0 : 0.0;
+          // Past an end the pill goes over to the other one.
+          final past = ready
+              ? pagesPastEnd(
+                  pages.pixels,
+                  pages.maxScrollExtent,
+                  pages.viewportDimension,
+                ).clamp(-1.0, 1.0)
               : 0.0;
+          final beyond = past > 0 ? 0 : widget.count - 1;
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -350,15 +493,15 @@ class _WorkspaceDotsState extends State<_WorkspaceDots> {
                 if (index > 0) SizedBox(width: 4 * dp),
                 Builder(
                   builder: (context) {
-                    final active = (1 - (position - index).abs()).clamp(
-                      0.0,
-                      1.0,
-                    );
+                    final near = (1 - (position - index).abs()).clamp(0.0, 1.0);
+                    final active =
+                        near * (1 - past.abs()) +
+                        (index == beyond ? past.abs() : 0);
                     return Container(
                       width: diameter * (1 + active),
                       height: diameter,
                       decoration: BoxDecoration(
-                        color: ShellMediaColors.lightForeground.withValues(
+                        color: LauncherProfile.current.textColor.withValues(
                           alpha: 0.5 + 0.5 * active,
                         ),
                         borderRadius: BorderRadius.circular(diameter / 2),

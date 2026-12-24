@@ -21,10 +21,10 @@ import 'package:larks_flutter_sdk/system_services.dart'
 import 'package:larks_flutter_sdk/shell_color_scheme.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
-import 'package:larks_flutter_sdk/wallpaper.dart' show wallpaperSeedsProvider;
 
 import '../../core/output/phone_desk.dart'
     show ShellPart, sceneDisplayLayoutProvider;
+import '../../launcher/launcher_profile.dart' show homeDarkTextProvider;
 import '../notifications/notification_media.dart'
     show NotificationAppIcon, NotificationSmallIcon;
 import 'shade_drag_detector.dart';
@@ -446,9 +446,13 @@ Color _statusForeground(BuildContext context, WidgetRef ref) {
   );
   if (forceWhiteForeground) return ShellMediaColors.contrastLight;
   if (!foreground.hasWindow) {
-    final darkOnWallpaper = ref.watch(
-      wallpaperSeedsProvider.select((seeds) => seeds.homeSupportsDarkText),
-    );
+    final darkOnWallpaper =
+        ref.watch(homeDarkTextProvider) ||
+        ref.watch(
+          shellSettingsProvider.select(
+            (settings) => settings.home.layout.darkStatusBar,
+          ),
+        );
     return darkOnWallpaper ? _iconsOverLight : _iconsOverDark;
   }
   if (foreground.statusColorArgb == null) {
@@ -529,6 +533,14 @@ class _ShadeStatusBarState extends ConsumerState<ShadeStatusBar> {
             !state.lockLayerVisible,
       ),
     );
+    // Lawnchair's Show status bar: off, home has none.
+    final hiddenOnHome =
+        homeShown &&
+        !ref.watch(
+          shellSettingsProvider.select(
+            (settings) => settings.home.layout.statusBar,
+          ),
+        );
     final locked = ref.watch(
       referenceShellProvider.select((state) => state.lockLayerVisible),
     );
@@ -652,7 +664,7 @@ class _ShadeStatusBarState extends ConsumerState<ShadeStatusBar> {
                   return Opacity(opacity: 1 - covered, child: row);
                 },
                 child: _SystemBarSlide(
-                  hidden: bars.hidden,
+                  hidden: bars.hidden || hiddenOnHome,
                   from: const Offset(0, -1),
                   child: Stack(
                     fit: StackFit.expand,

@@ -263,6 +263,14 @@ class ShellHomeLayoutSettings {
     this.indicatorFactor = 1,
     this.notificationDots = true,
     this.notificationCount = false,
+    this.doubleTap = 0,
+    this.infiniteScroll = false,
+    this.textColor = 0,
+    this.topShadow = false,
+    this.statusBar = true,
+    this.darkStatusBar = false,
+    this.widgetAnySize = false,
+    this.widgetForceResize = false,
   });
 
   factory ShellHomeLayoutSettings.fromJson(Object? json) {
@@ -308,6 +316,14 @@ class ShellHomeLayoutSettings {
       indicatorFactor: read.number('indicatorFactor', 1, 0, 1),
       notificationDots: read.flag('notificationDots', base.notificationDots),
       notificationCount: read.flag('notificationCount', base.notificationCount),
+      doubleTap: read.count('doubleTap', base.doubleTap, 0, 6),
+      infiniteScroll: read.flag('infiniteScroll', base.infiniteScroll),
+      textColor: read.count('textColor', base.textColor, 0, 2),
+      topShadow: read.flag('topShadow', base.topShadow),
+      statusBar: read.flag('statusBar', base.statusBar),
+      darkStatusBar: read.flag('darkStatusBar', base.darkStatusBar),
+      widgetAnySize: read.flag('widgetAnySize', base.widgetAnySize),
+      widgetForceResize: read.flag('widgetForceResize', base.widgetForceResize),
     );
   }
 
@@ -355,6 +371,26 @@ class ShellHomeLayoutSettings {
   final bool notificationDots;
   final bool notificationCount;
 
+  /// `double_tap_gesture_handler`, an index of [HomeGesture].
+  final int doubleTap;
+
+  /// `pref_infiniteScrolling`: the last page leads on to the first.
+  final bool infiniteScroll;
+
+  /// `workspace_text_color`: 0 by the wallpaper, 1 light, 2 dark.
+  final int textColor;
+
+  /// `show_top_shadow`.
+  final bool topShadow;
+
+  /// `show_status_bar` and `dark_status_bar`, over home only.
+  final bool statusBar;
+  final bool darkStatusBar;
+
+  /// `widget_unlimited_size` and `force_widget_resize`.
+  final bool widgetAnySize;
+  final bool widgetForceResize;
+
   /// These with At a Glance shown or not.
   ShellHomeLayoutSettings withGlance(bool glance) =>
       ShellHomeLayoutSettings.fromJson({...toJson(), 'glance': glance});
@@ -379,6 +415,14 @@ class ShellHomeLayoutSettings {
     'indicatorFactor': indicatorFactor,
     'notificationDots': notificationDots,
     'notificationCount': notificationCount,
+    'doubleTap': doubleTap,
+    'infiniteScroll': infiniteScroll,
+    'textColor': textColor,
+    'topShadow': topShadow,
+    'statusBar': statusBar,
+    'darkStatusBar': darkStatusBar,
+    'widgetAnySize': widgetAnySize,
+    'widgetForceResize': widgetForceResize,
   };
 
   List<Object> get _values => [
@@ -401,6 +445,14 @@ class ShellHomeLayoutSettings {
     indicatorFactor,
     notificationDots,
     notificationCount,
+    doubleTap,
+    infiniteScroll,
+    textColor,
+    topShadow,
+    statusBar,
+    darkStatusBar,
+    widgetAnySize,
+    widgetForceResize,
   ];
 
   @override
@@ -416,6 +468,18 @@ bool _same(List<Object> a, List<Object> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// What a double tap on home does, in Lawnchair's order
+/// (GestureHandlerOption).
+enum HomeGesture {
+  nothing,
+  sleep,
+  recents,
+  notifications,
+  quickSettings,
+  drawer,
+  drawerSearch,
 }
 
 /// The rows of the menu a long press on home opens, in Lawnchair's order

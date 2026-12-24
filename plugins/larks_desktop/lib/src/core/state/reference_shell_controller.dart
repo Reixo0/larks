@@ -337,13 +337,14 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
   /// The shade continues its settle spring from it.
   double get quickSettingsReleaseVelocity => _quickSettingsReleaseVelocity;
 
-  bool _shadeOpensNotifications = false;
+  double? _shadeOpensAt;
 
-  /// Whether the shade opening now asked for its notification page; asking
-  /// clears it.
-  bool takeNotificationPageRequest() {
-    final requested = _shadeOpensNotifications;
-    _shadeOpensNotifications = false;
+  /// How far down the shade opening now wants its quick settings: 0 for the
+  /// notification page, 1 for all of them, null as they are. Asking clears
+  /// it.
+  double? takeShadePageRequest() {
+    final requested = _shadeOpensAt;
+    _shadeOpensAt = null;
     return requested;
   }
 
@@ -1532,7 +1533,13 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
 
   /// Opens the shade on its notification page.
   void openNotificationShade() {
-    _shadeOpensNotifications = true;
+    _shadeOpensAt = 0;
+    openQuickSettings();
+  }
+
+  /// Opens the shade on all of its quick settings.
+  void openFullQuickSettings() {
+    _shadeOpensAt = 1;
     openQuickSettings();
   }
 

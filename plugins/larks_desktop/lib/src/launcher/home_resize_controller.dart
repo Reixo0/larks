@@ -1,6 +1,10 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:larks_flutter_sdk/applications.dart' show HomeGridItem;
+
 import 'home_interactions.dart';
+import 'launcher_profile.dart';
+import 'widget_spans.dart';
 
 enum HomeResizeEdge { left, top, right, bottom }
 
@@ -26,6 +30,26 @@ class HomeResizeController {
   int _startRow = 0;
   int _startColSpan = 1;
   int _startRowSpan = 1;
+
+  /// The cells [item] may take, as home's settings have it.
+  static WidgetSpans spansOf(HomeGridItem item, int columns, int rows) {
+    final own = (
+      minColumns: item.minColSpan,
+      maxColumns: item.maxColSpan,
+      minRows: item.minRowSpan,
+      maxRows: item.maxRowSpan,
+    );
+    final layout = LauncherProfile.current.layout;
+    return item.widget == null
+        ? own
+        : resizeSpans(
+            own,
+            columns: columns,
+            rows: rows,
+            anySize: layout.widgetAnySize,
+            force: layout.widgetForceResize,
+          );
+  }
 
   bool get active => target.value != null;
   bool get handleHeld => _edge != null;
@@ -67,6 +91,7 @@ class HomeResizeController {
       return;
     }
 
+    final spans = spansOf(item, geometry.columns, geometry.rows);
     double span(int cells, double tile) =>
         cells * tile + (cells - 1) * geometry.gap;
     final delta = global - _start;
@@ -80,10 +105,10 @@ class HomeResizeController {
         rect.left,
         rect.top,
         (rect.right + delta.dx).clamp(
-          rect.left + span(item.minColSpan, geometry.tileSize.width),
+          rect.left + span(spans.minColumns, geometry.tileSize.width),
           rect.left +
               span(
-                (geometry.columns - _startColumn).clamp(1, item.maxColSpan),
+                (geometry.columns - _startColumn).clamp(1, spans.maxColumns),
                 geometry.tileSize.width,
               ),
         ),
@@ -93,10 +118,10 @@ class HomeResizeController {
         (rect.left + delta.dx).clamp(
           rect.right -
               span(
-                (lastColumn + 1).clamp(1, item.maxColSpan),
+                (lastColumn + 1).clamp(1, spans.maxColumns),
                 geometry.tileSize.width,
               ),
-          rect.right - span(item.minColSpan, geometry.tileSize.width),
+          rect.right - span(spans.minColumns, geometry.tileSize.width),
         ),
         rect.top,
         rect.right,
@@ -107,10 +132,10 @@ class HomeResizeController {
         rect.top,
         rect.right,
         (rect.bottom + delta.dy).clamp(
-          rect.top + span(item.minRowSpan, geometry.tileSize.height),
+          rect.top + span(spans.minRows, geometry.tileSize.height),
           rect.top +
               span(
-                (geometry.rows - _startRow).clamp(1, item.maxRowSpan),
+                (geometry.rows - _startRow).clamp(1, spans.maxRows),
                 geometry.tileSize.height,
               ),
         ),
@@ -120,10 +145,10 @@ class HomeResizeController {
         (rect.top + delta.dy).clamp(
           rect.bottom -
               span(
-                (lastRow + 1).clamp(1, item.maxRowSpan),
+                (lastRow + 1).clamp(1, spans.maxRows),
                 geometry.tileSize.height,
               ),
-          rect.bottom - span(item.minRowSpan, geometry.tileSize.height),
+          rect.bottom - span(spans.minRows, geometry.tileSize.height),
         ),
         rect.right,
         rect.bottom,
@@ -133,10 +158,10 @@ class HomeResizeController {
 
     final colSpan = ((next.width + geometry.gap) / geometry.stepX)
         .round()
-        .clamp(item.minColSpan, item.maxColSpan);
+        .clamp(spans.minColumns, spans.maxColumns);
     final rowSpan = ((next.height + geometry.gap) / geometry.stepY)
         .round()
-        .clamp(item.minRowSpan, item.maxRowSpan);
+        .clamp(spans.minRows, spans.maxRows);
     final column = edge == HomeResizeEdge.left
         ? lastColumn - colSpan + 1
         : _startColumn;

@@ -232,17 +232,18 @@ class _GlancePagerState extends State<_GlancePager> {
     final dp = widget.dp;
     final top = widget.top;
     final cards = widget.cards;
+    final profile = LauncherProfile.current;
     final title = TextStyle(
       fontFamily: ShellText.clockFontFamily,
       fontSize: 18 * dp,
       height: 1.25,
-      color: ShellMediaColors.lightForeground,
-      shadows: _shadows,
+      color: profile.textColor,
+      shadows: profile.shadows(_shadows),
     );
     final subtitle = title.copyWith(
       fontSize: 14 * dp,
       height: 20 / 14,
-      color: ShellMediaColors.lightForeground.withValues(alpha: 0.9),
+      color: profile.textColor.withValues(alpha: 0.9),
     );
     // Larger text than this would leave the card's place on home.
     return MediaQuery.withClampedTextScaling(
@@ -393,7 +394,7 @@ class _Dots extends StatelessWidget {
             width: index == active ? diameter * 2 : diameter,
             height: diameter,
             decoration: BoxDecoration(
-              color: ShellMediaColors.lightForeground.withValues(
+              color: LauncherProfile.current.textColor.withValues(
                 alpha: index == active ? 1 : 0.5,
               ),
               borderRadius: BorderRadius.circular(diameter / 2),

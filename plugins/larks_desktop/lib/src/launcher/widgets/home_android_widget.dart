@@ -191,6 +191,11 @@ class _WidgetTouch extends OneSequenceGestureRecognizer {
       }
       onTouch(_move, _last);
     } else if (event is PointerUpEvent) {
+      // Lifted far from where it went down, with no move told of: no tap.
+      if (!_won && (event.localPosition - _start).distance > kTouchSlop) {
+        resolve(GestureDisposition.rejected);
+        return;
+      }
       _pointer = null;
       onTouch(_up, event.localPosition);
       if (!_won) resolve(GestureDisposition.accepted);

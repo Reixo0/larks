@@ -48,12 +48,12 @@ class HomeAppTile extends StatelessWidget {
   /// Lawnchair's home label: 13 sp (iconTextSize) at 1.4625 logical px per
   /// dp, regular weight, one line.
   static TextStyle get labelStyle => TextStyle(
-    color: ShellMediaColors.lightForeground,
+    color: LauncherProfile.current.textColor,
     fontSize: 19 * LauncherProfile.current.labelSizeFactor,
     height: 1.06,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
-    shadows: labelShadows,
+    shadows: LauncherProfile.current.shadows(labelShadows),
   );
 
   @override
@@ -103,6 +103,8 @@ class HomeAppTile extends StatelessWidget {
           dimension: HomeTileMetrics.iconBox,
           child: Stack(
             alignment: Alignment.center,
+            // A counted dot reaches over the box.
+            clipBehavior: Clip.none,
             children: [
               if (item.isApp) _MergePlate(visible: merging),
               if (!iconHidden)
@@ -148,6 +150,9 @@ class HomeAppTile extends StatelessWidget {
               builder: (context, fade, _) {
                 final alpha = fade.clamp(0.0, 1.0);
                 final base = labelStyle.copyWith(
+                  // On the folder's own card, whatever home writes in.
+                  color: ShellMediaColors.lightForeground,
+                  shadows: labelShadows,
                   fontSize: 19 * profile.folder.labelSizeFactor,
                 );
                 final style = alpha >= 1

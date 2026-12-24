@@ -86,10 +86,13 @@ class HomePictureRequest {
 /// folder is the user's alone and goes with the session: home can show
 /// private things.
 class HomePicture {
-  HomePicture({required this.moves});
+  HomePicture({required this.moves, required this.clear});
 
   /// Where home's items would go on another grid.
   final List<HomeMove>? Function(int columns, int rows) moves;
+
+  /// Settings' Clear home screen, asked for by a file named `clear`.
+  final void Function() clear;
 
   /// Around what the picture shows.
   final GlobalKey boundary = GlobalKey(debugLabel: 'Home picture');
@@ -109,13 +112,35 @@ class HomePicture {
     try {
       await folder.create(recursive: true);
       if (_disposed) return;
+      // One left from before this shell is not for now.
+      await _takeClear(folder);
+      if (_disposed) return;
       _requests = folder
           .watch(events: FileSystemEvent.create | FileSystemEvent.modify)
-          .where((event) => event.path.endsWith('/request'))
-          .listen((_) => unawaited(_answer(folder)), onError: (Object _) {});
+          .listen((event) {
+            if (event.path.endsWith('/request')) {
+              unawaited(_answer(folder));
+            } else if (event.path.endsWith('/clear')) {
+              unawaited(_clear(folder));
+            }
+          }, onError: (Object _) {});
     } on FileSystemException {
       // The page then shows the wallpaper alone.
     }
+  }
+
+  /// Whether a request to clear home was there; it is gone now.
+  Future<bool> _takeClear(Directory folder) async {
+    try {
+      await File('${folder.path}/clear').delete();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<void> _clear(Directory folder) async {
+    if (await _takeClear(folder) && !_disposed) clear();
   }
 
   /// Draws what the request says now, and once more if it changed meanwhile.

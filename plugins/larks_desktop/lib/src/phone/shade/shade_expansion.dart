@@ -539,6 +539,17 @@ class ShadeExpansion {
     return velocity > 0;
   }
 
+  /// Opens the closed shade on all of its quick settings, the two moving
+  /// together as under two fingers.
+  void openFullQs() {
+    settlePanel(true);
+    if (panel.isAnimating) {
+      _pullBoth();
+    } else {
+      qs.value = 1;
+    }
+  }
+
   /// Settles the panel to [open], continuing [velocity] (logical px/s).
   TickerFuture settlePanel(bool open, {double velocity = 0}) {
     final target = open ? 1.0 : 0.0;

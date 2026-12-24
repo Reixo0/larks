@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/settings.dart';
+import 'package:larks_flutter_sdk/tokens.dart';
+import 'package:larks_flutter_sdk/wallpaper.dart' show wallpaperSeedsProvider;
 
 import '../core/android_text_scaler.dart';
 import '../core/state/reference_shell_metrics.dart';
@@ -31,10 +34,14 @@ class LauncherProfile {
     this.drawer = const ShellDrawerSettings(),
     this.folder = const ShellFolderSettings(),
     this.layout = const ShellHomeLayoutSettings(),
+    this.darkText = false,
   });
 
   /// The profile [settings] describe.
-  factory LauncherProfile.of(ShellHomeSettings settings) => LauncherProfile(
+  factory LauncherProfile.of(
+    ShellHomeSettings settings, {
+    bool darkText = false,
+  }) => LauncherProfile(
     columns: settings.columns,
     rows: settings.rows,
     dockIcons: settings.dockIcons,
@@ -51,6 +58,7 @@ class LauncherProfile {
     drawer: settings.drawer,
     folder: settings.folder,
     layout: settings.layout,
+    darkText: darkText,
   );
 
   /// Lawnchair `pref_workspaceColumns`.
@@ -94,6 +102,17 @@ class LauncherProfile {
   final ShellFolderSettings folder;
   final ShellHomeLayoutSettings layout;
 
+  /// Launcher3's isWorkspaceDarkText: black names over a light wallpaper, or
+  /// by Lawnchair's `workspace_text_color`.
+  final bool darkText;
+
+  /// What home writes with (workspace_text_color_light and _dark), and its
+  /// shadows, which dark text has none of.
+  Color get textColor =>
+      darkText ? const Color(0xff000000) : ShellMediaColors.lightForeground;
+
+  List<Shadow> shadows(List<Shadow> light) => darkText ? const [] : light;
+
   @override
   bool operator ==(Object other) =>
       other is LauncherProfile &&
@@ -112,7 +131,8 @@ class LauncherProfile {
       other.wrapIcons == wrapIcons &&
       other.drawer == drawer &&
       other.folder == folder &&
-      other.layout == layout;
+      other.layout == layout &&
+      other.darkText == darkText;
 
   @override
   int get hashCode => Object.hash(
@@ -132,11 +152,26 @@ class LauncherProfile {
     drawer,
     folder,
     layout,
+    darkText,
   );
 
   /// The profile home uses. Settings will replace it.
   static LauncherProfile current = const LauncherProfile();
 }
+
+/// Whether home writes in black ([LauncherProfile.darkText]).
+final homeDarkTextProvider = Provider<bool>((ref) {
+  final chosen = ref.watch(
+    shellSettingsProvider.select((settings) => settings.home.layout.textColor),
+  );
+  return switch (chosen) {
+    1 => false,
+    2 => true,
+    _ => ref.watch(
+      wallpaperSeedsProvider.select((seeds) => seeds.homeSupportsDarkText),
+    ),
+  };
+});
 
 /// Where Lawnchair's home puts its parts on an upright phone (Launcher3
 /// DeviceProfile, non-scalable grid, dock search bar off), in the logical

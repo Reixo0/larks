@@ -155,12 +155,18 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
     // Held under a launch out of it.
     if (!visible && !dragActive && _held) return;
     final shell = ref.read(referenceShellProvider.notifier);
-    if (visible && shell.takeNotificationPageRequest()) {
-      // Opened for its notifications: the quick tiles, not the full QS.
-      if (_panel.value <= 0) {
-        _expansion.qs.value = 0;
-      } else {
-        _expansion.flingQs(0);
+    if (visible) {
+      // Opened for its notifications, the quick tiles; or for the full QS.
+      if (shell.takeShadePageRequest() case final page?) {
+        if (_panel.value <= 0) {
+          if (page > 0 && !dragActive && !_expansion.dragging) {
+            _expansion.openFullQs();
+            return;
+          }
+          _expansion.qs.value = 0;
+        } else {
+          _expansion.flingQs(page);
+        }
       }
     }
     // A drag moves the panel itself; the shell only follows.

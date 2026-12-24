@@ -47,6 +47,28 @@ void main() {
     expect(drawer.hiddenApps, {'a.desktop'});
   });
 
+  test('the home screen options come back and stay in range', () {
+    const layout = ShellHomeLayoutSettings(
+      doubleTap: 5,
+      infiniteScroll: true,
+      textColor: 2,
+      topShadow: true,
+      statusBar: false,
+      darkStatusBar: true,
+      widgetAnySize: true,
+      widgetForceResize: true,
+    );
+    expect(ShellHomeLayoutSettings.fromJson(layout.toJson()), layout);
+    final wild = ShellHomeLayoutSettings.fromJson(const {
+      'doubleTap': 99,
+      'textColor': -4,
+      'statusBar': 'no',
+    });
+    expect(wild.doubleTap, HomeGesture.values.length - 1);
+    expect(wild.textColor, 0);
+    expect(wild.statusBar, isTrue);
+  });
+
   test('hidden apps count in equality', () {
     expect(
       const ShellDrawerSettings(hiddenApps: {'a'}) ==

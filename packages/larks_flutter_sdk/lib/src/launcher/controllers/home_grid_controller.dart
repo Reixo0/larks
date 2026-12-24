@@ -773,6 +773,18 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
     _save(next.slots, next.dock, hidden);
   }
 
+  /// Takes everything off home's pages. The apps stay in the drawer.
+  void clearPages() {
+    final current = state.asData?.value;
+    if (current == null) return;
+    final next = HomeGridLayout.clearPages(current.slots);
+    final hidden = {...current.hidden, ...next.removed};
+    state = AsyncData(
+      current.copyWith(slots: next.slots, hidden: hidden, page: 0),
+    );
+    _save(next.slots, current.dock, hidden);
+  }
+
   /// The grid the slots are laid out for. Files from before the grid was
   /// saved were all written for Lawnchair's 5 x 6.
   int _gridColumns = 5;

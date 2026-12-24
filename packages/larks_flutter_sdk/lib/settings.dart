@@ -86,6 +86,7 @@ export 'src/settings/shell_settings.dart'
         ShellDrawerSettings,
         ShellFolderSettings,
         ShellHomeLayoutSettings,
+        HomeGesture,
         ShellHomeSettings,
         ShellLockScreenSettings,
         ShellStatusBarSettings,

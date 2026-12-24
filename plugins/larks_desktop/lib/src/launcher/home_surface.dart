@@ -30,7 +30,6 @@ import '../core/state/reference_shell_presentation.dart';
 import '../core/state/reference_shell_profile.dart';
 import '../phone/shade/shade_drag_detector.dart';
 import '../phone/shade/shade_progress.dart';
-import '../phone/shade/quick_settings_panel.dart' show PixelShadeViewport;
 import 'home_drag_controller.dart';
 import 'home_grid_geometry.dart';
 import 'home_grid_moves.dart';
@@ -149,6 +148,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   late final _homeMotion = Listenable.merge([_drawerOrPages, _picker]);
   bool _moving = false;
 
+  /// The drawer opens at its search, once.
+  bool _searchInDrawer = false;
+
   /// Before the frame that takes home's picture for the drawer, so that the
   /// icon an app was flying to is in it.
   void _homeMoved() {
@@ -160,8 +162,9 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   }
 
   void _pagesMoved() {
+    // Not PageController.page, which stops at the last page.
     final page = _pages.hasClients && _pages.position.haveDimensions
-        ? _pages.page ?? 0
+        ? _pages.position.pixels / _pages.position.viewportDimension
         : 0.0;
     widget.turning.value = (page - page.round()).abs() > 0.002;
   }
@@ -211,7 +214,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// The grid's columns upright: the dock takes as many apps either way.
   int _uprightColumns = HomeGridLayout.columns;
   late final HomeIconLocator _locator = ref.read(homeIconLocatorProvider);
-  late final _taps = _BackgroundTaps(onDoubleTap: _sleepFromDoubleTap);
+  late final _taps = _BackgroundTaps(onDoubleTap: _doubleTapped);
 
   @override
   final folders = HomeFolderController();
@@ -231,7 +234,10 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   bool _swallowTap = false;
 
   /// For the Colours page in Phone Settings.
-  late final HomePicture _picture = HomePicture(moves: _triedGrid);
+  late final HomePicture _picture = HomePicture(
+    moves: _triedGrid,
+    clear: () => gridController.clearPages(),
+  );
 
   @override
   void initState() {
@@ -1256,14 +1262,26 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
   /// with its setting, and never in the top band (At a Glance and the
   /// status bar, 160 dp but at most a fifth of the screen) or the bottom
   /// one (search bar and dock, 200 dp but at most a quarter).
-  void _sleepFromDoubleTap(Offset position) {
-    if (!ref.read(shellSettingsProvider).statusBar.tapToSleep) return;
-    final size = MediaQuery.sizeOf(context);
-    final dp = PixelShadeViewport.scaleFor(size);
-    final top = math.min(160 * dp, 0.20 * size.height);
-    final bottom = size.height - math.min(200 * dp, 0.25 * size.height);
-    if (position.dy <= top || position.dy >= bottom) return;
-    ref.read(referenceShellProvider.notifier).blankDisplays();
+  /// Lawnchair's `double_tap_gesture_handler`.
+  void _doubleTapped() {
+    final shell = ref.read(referenceShellProvider.notifier);
+    switch (HomeGesture.values[LauncherProfile.current.layout.doubleTap]) {
+      case HomeGesture.nothing:
+        break;
+      case HomeGesture.sleep:
+        shell.blankDisplays();
+      case HomeGesture.recents:
+        shell.openOverview();
+      case HomeGesture.notifications:
+        shell.openNotificationShade();
+      case HomeGesture.quickSettings:
+        shell.openFullQuickSettings();
+      case HomeGesture.drawer:
+        _settleDrawer(1);
+      case HomeGesture.drawerSearch:
+        _searchInDrawer = true;
+        _settleDrawer(1);
+    }
   }
 
   void _pageChanged(int page) {
@@ -1803,6 +1821,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     // Lawnchair's Home screen settings, from the Settings app.
     LauncherProfile.current = LauncherProfile.of(
       ref.watch(shellSettingsProvider.select((settings) => settings.home)),
+      darkText: ref.watch(homeDarkTextProvider),
     );
     final content = RepaintBoundary(
       key: _picture.boundary,
@@ -1830,6 +1849,13 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
               fit: StackFit.expand,
               children: [
                 CustomPaint(painter: HomeBackdropPainter(opacity: opacity)),
+                if (LauncherProfile.current.layout.topShadow)
+                  CustomPaint(
+                    painter: HomeTopShadowPainter(
+                      height: 70 * PhoneHomeMetrics(size).dp,
+                      opacity: opacity,
+                    ),
+                  ),
                 // A swipe up anywhere on home pulls up the app drawer.
                 ShadeDragDetector(
                   behavior: HitTestBehavior.translucent,
@@ -1852,6 +1878,11 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
                       _releaseDrawer(velocity, opening: false),
                   onLaunch: _launchFromDrawer,
                   onHold: _holdInDrawer,
+                  takeSearch: () {
+                    final search = _searchInDrawer;
+                    _searchInDrawer = false;
+                    return search;
+                  },
                 ),
                 HomeWidgetPicker(
                   progress: _picker,
@@ -1936,13 +1967,11 @@ class _DockPlate extends ConsumerWidget {
   }
 }
 
-/// A double tap on home's empty background locks the device and blanks the
-/// screen.
+/// Tells a double tap on home's empty background.
 class _BackgroundTaps {
   _BackgroundTaps({required this.onDoubleTap});
 
-  /// Where the second tap went up.
-  final ValueChanged<Offset> onDoubleTap;
+  final VoidCallback onDoubleTap;
 
   static const Duration _maxTapDuration = Duration(milliseconds: 260);
   static const Duration _maxInterval = Duration(milliseconds: 360);
@@ -1994,7 +2023,7 @@ class _BackgroundTaps {
       final now = DateTime.now();
       if (now.difference(_lastFired) >= const Duration(seconds: 1)) {
         _lastFired = now;
-        onDoubleTap(event.position);
+        onDoubleTap();
       }
       return;
     }

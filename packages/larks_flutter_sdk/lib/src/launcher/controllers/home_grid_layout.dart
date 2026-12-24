@@ -461,11 +461,12 @@ class HomeGridLayout {
     final index = slots.indexWhere((item) => item?.widget?.id == id);
     if (index < 0) return null;
     final old = slots[index]!;
-    return [...slots]..[index] = HomeGridItem.widget(
-      widget,
-      colSpan: old.colSpan,
-      rowSpan: old.rowSpan,
-    );
+    return [...slots]
+      ..[index] = HomeGridItem.widget(
+        widget,
+        colSpan: old.colSpan,
+        rowSpan: old.rowSpan,
+      );
   }
 
   /// The first free cell for a single-cell item at or after [index] on its
@@ -793,7 +794,11 @@ class HomeGridLayout {
     // Fallback 1: relocate each colliding item to the nearest free area on page.
     final grid = Map<int, String>.from(occupied);
     for (final id in colliding) {
-      for (final c in cellsFor(items[id]!.anchor, items[id]!.item, columns: cols)) {
+      for (final c in cellsFor(
+        items[id]!.anchor,
+        items[id]!.item,
+        columns: cols,
+      )) {
         if (grid[c] == id) grid.remove(c);
       }
     }
@@ -814,7 +819,8 @@ class HomeGridLayout {
           final cand = pageStart + r * cols + c;
           final candCells = cellsFor(cand, cur.item, columns: cols);
           if (candCells.any(grid.containsKey)) continue;
-          final dist = (c - origCol) * (c - origCol) + (r - origRow) * (r - origRow);
+          final dist =
+              (c - origCol) * (c - origCol) + (r - origRow) * (r - origRow);
           if (dist < bestDist) {
             bestDist = dist;
             bestAnchor = cand;
@@ -1330,6 +1336,22 @@ class HomeGridLayout {
     }
     return null;
   }
+
+  /// Lawnchair's Clear home screen: every page's items go, the dock stays.
+  /// At a Glance is a setting of its own, not an item.
+  static ({List<HomeGridItem?> slots, Set<String> removed}) clearPages(
+    List<HomeGridItem?> slots,
+  ) => (
+    slots: [
+      for (final item in slots)
+        item?.type == HomeGridItemType.clock ? item : null,
+    ],
+    removed: {
+      for (final item in slots.nonNulls)
+        if (item.type != HomeGridItemType.clock)
+          for (final app in item.apps) app.id,
+    },
+  );
 
   static double rectOverlapArea(Rect a, Rect b) {
     final left = math.max(a.left, b.left);

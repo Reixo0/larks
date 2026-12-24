@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
-import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
 import '../home_resize_controller.dart';
+import '../launcher_profile.dart';
 import '../launcher_tones.dart';
+import 'home_android_widget.dart';
 
 /// The frame around a widget being resized, with a handle on each edge it
 /// can move.
@@ -30,7 +32,13 @@ class HomeResizeFrame extends ConsumerStatefulWidget {
 
   /// Touch target of a handle; the dot drawn in it is much smaller.
   static const double handleExtent = 56;
-  static const double _dot = 16;
+
+  /// ic_widget_resize_handle's disc and widget_resize_frame's line, in dp.
+  static const double _dotDp = 16;
+  static const double _strokeDp = 2;
+
+  /// EvolutionX's system_app_widget_background_radius, in dp.
+  static const double _radiusDp = 24;
 
   @override
   ConsumerState<HomeResizeFrame> createState() => _HomeResizeFrameState();
@@ -40,7 +48,9 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
     with TickerProviderStateMixin {
   late final _settle = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    // AppWidgetResizeFrame.SNAP_DURATION_MS.
+    duration: androidDuration(150),
+    value: 1,
   );
 
   /// The frame and its handles fade in around the held widget and out
@@ -57,6 +67,14 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
   );
   late final _appearOpacity = _appear.drive(CurveTween(curve: Curves.easeOut));
   late final _fillOpacity = _fill.drive(CurveTween(curve: Curves.easeOut));
+
+  /// The handles a finger does not hold: gone while one is, back as the
+  /// frame settles.
+  late final _others = CurvedAnimation(
+    parent: _settle,
+    curve: AndroidInterpolators.accelerateDecelerate,
+  );
+  HomeResizeEdge? _heldEdge;
   HomeResizeController? _resize;
   Rect? _released;
 
@@ -87,6 +105,7 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
   @override
   void dispose() {
     _resize?.target.removeListener(_targetChanged);
+    _others.dispose();
     _settle.dispose();
     _appear.dispose();
     _fill.dispose();
@@ -104,7 +123,7 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
     }
   }
 
-  Widget _handle(HomeResizeEdge edge, Rect frame) {
+  Widget _handle(HomeResizeEdge edge, Rect frame, double dp) {
     final center = switch (edge) {
       HomeResizeEdge.left => frame.centerLeft,
       HomeResizeEdge.top => frame.topCenter,
@@ -117,7 +136,8 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (event) {
-          _settle.stop();
+          setState(() => _heldEdge = edge);
+          _settle.value = 0;
           _fill.forward();
           _resize!.beginHandle(edge, event.position);
         },
@@ -127,18 +147,14 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
         child: Semantics(
           label: context.l10n.homeResizeWidget,
           child: Center(
-            child: Container(
-              width: HomeResizeFrame._dot,
-              height: HomeResizeFrame._dot,
-              decoration: BoxDecoration(
-                color: ShellMediaColors.contrastLight,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: ShellMediaColors.darkSurface.withValues(alpha: 0.4),
+            child: FadeTransition(
+              opacity: edge == _heldEdge ? kAlwaysCompleteAnimation : _others,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: LauncherTones.of(context).workspaceAccent,
+                  shape: BoxShape.circle,
                 ),
-                boxShadow: const [
-                  BoxShadow(color: ShellMediaColors.shadow, blurRadius: 6),
-                ],
+                child: SizedBox.square(dimension: HomeResizeFrame._dotDp * dp),
               ),
             ),
           ),
@@ -205,9 +221,14 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
           return const SizedBox.shrink();
         }
         final span = widget.gridToLocal(geometry.itemRect(index, item));
+        final spans = HomeResizeController.spansOf(
+          item,
+          geometry.columns,
+          geometry.rows,
+        );
         final held = _resize!.frame.value;
         final released = _released;
-        final frame = held != null
+        final cells = held != null
             ? widget.gridToLocal(held)
             : released != null && _settle.isAnimating
             ? Rect.lerp(
@@ -216,7 +237,15 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
                 Curves.easeOutCubic.transform(_settle.value),
               )!
             : span;
-        final radius = context.shellTheme.scaledRadius(18);
+        final screen = MediaQuery.sizeOf(context);
+        // Around the widget as it is drawn in its cells.
+        final frame = item.widget == null
+            ? cells
+            : cells.deflate(HomeAndroidWidget.paddingFor(screen));
+        final dp = PhoneHomeMetrics.applies(screen)
+            ? PhoneHomeMetrics(screen).dp
+            : 1.0;
+        final radius = HomeResizeFrame._radiusDp * dp;
         return IgnorePointer(
           // Fading out, the handles no longer take touches.
           ignoring: !ready,
@@ -251,10 +280,9 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(radius),
                         border: Border.all(
-                          color: ShellMediaColors.contrastLight.withValues(
-                            alpha: 0.92,
-                          ),
-                          width: 2.5,
+                          color: LauncherTones.of(context).workspaceAccent,
+                          width: HomeResizeFrame._strokeDp * dp,
+                          strokeAlign: BorderSide.strokeAlignCenter,
                         ),
                       ),
                     ),
@@ -262,13 +290,13 @@ class _HomeResizeFrameState extends ConsumerState<HomeResizeFrame>
                 ),
                 if (item.widget case final widget? when widget.adjustable)
                   _adjust(widget, frame),
-                if (item.minColSpan < item.maxColSpan) ...[
-                  _handle(HomeResizeEdge.left, frame),
-                  _handle(HomeResizeEdge.right, frame),
+                if (spans.minColumns < spans.maxColumns) ...[
+                  _handle(HomeResizeEdge.left, frame, dp),
+                  _handle(HomeResizeEdge.right, frame, dp),
                 ],
-                if (item.minRowSpan < item.maxRowSpan) ...[
-                  _handle(HomeResizeEdge.top, frame),
-                  _handle(HomeResizeEdge.bottom, frame),
+                if (spans.minRows < spans.maxRows) ...[
+                  _handle(HomeResizeEdge.top, frame, dp),
+                  _handle(HomeResizeEdge.bottom, frame, dp),
                 ],
               ],
             ),

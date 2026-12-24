@@ -18,6 +18,23 @@ List<String?> _ids(List<HomeGridItem?> slots) => [
 ];
 
 void main() {
+  test('clearing home takes its apps and folders, not At a Glance', () {
+    final clock = HomeGridItem.clock(colSpan: 5, rowSpan: 1);
+    final folder = HomeGridItem.folder(
+      id: 'f',
+      name: 'F',
+      apps: [_item('b'), _item('c')],
+    );
+    final cleared = HomeGridLayout.clearPages([
+      clock,
+      null,
+      _item('a'),
+      folder,
+    ]);
+    expect(cleared.slots, [clock, null, null, null]);
+    expect(cleared.removed, {'a', 'b', 'c'});
+  });
+
   const pageSize = 16;
 
   setUp(() => HomeGridLayout.columns = 4);

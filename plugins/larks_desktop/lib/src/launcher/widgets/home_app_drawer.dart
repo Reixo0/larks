@@ -34,6 +34,7 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
     required this.onRelease,
     required this.onLaunch,
     required this.onHold,
+    required this.takeSearch,
   });
 
   /// 0 put away, 1 open.
@@ -49,12 +50,14 @@ class HomeAppDrawer extends ConsumerStatefulWidget {
   final void Function(HomeGridItem app, Rect iconRect) onLaunch;
   final void Function(HomeGridItem app, Rect iconRect, Offset pointer) onHold;
 
+  /// Whether this opening goes straight to the search; asked once.
+  final bool Function() takeSearch;
+
   @override
   ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();
 }
 
-class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
-    with SheetPull {
+class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> with SheetPull {
   /// Lawnchair's all apps sheet, sampled on the emulator: rgb(36, 41, 54)
   /// ([LauncherTones.drawerSheet]) at [drawerSheetAlpha] over home, from
   /// under the status bar, with 28 dp corners. Its labels and divider are
@@ -130,7 +133,10 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
   /// All the way up, once each time it opens.
   void _opened() {
     final drawer = LauncherProfile.current.drawer;
-    if (drawer.searchBar && drawer.showKeyboard) _searchFocus.requestFocus();
+    final search = widget.takeSearch();
+    if (drawer.searchBar && (search || drawer.showKeyboard)) {
+      _searchFocus.requestFocus();
+    }
   }
 
   /// Put away, it opens fresh next time: without a search, and at the top
@@ -257,30 +263,30 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                       if (drawer.searchBar) const SizedBox(height: 29),
                       if (drawer.searchBar)
                         _SearchField(
-                        background: drawer.searchBackground,
-                        controller: _search,
-                        focus: _searchFocus,
-                        hasQuery: _query.isNotEmpty,
-                        onClear: _search.clear,
-                        onSubmitted: (_) {
-                          if (_query.isEmpty) return;
-                          if (apps.isNotEmpty) {
-                            final box = context.findRenderObject();
-                            final rect = box is RenderBox && box.hasSize
-                                ? Rect.fromCenter(
-                                    center: box.localToGlobal(
-                                      box.size.center(Offset.zero),
-                                    ),
-                                    width: icon,
-                                    height: icon,
-                                  )
-                                : Rect.zero;
-                            widget.onLaunch(apps.first, rect);
-                          } else {
-                            _searchWeb(_query);
-                          }
-                        },
-                      ),
+                          background: drawer.searchBackground,
+                          controller: _search,
+                          focus: _searchFocus,
+                          hasQuery: _query.isNotEmpty,
+                          onClear: _search.clear,
+                          onSubmitted: (_) {
+                            if (_query.isEmpty) return;
+                            if (apps.isNotEmpty) {
+                              final box = context.findRenderObject();
+                              final rect = box is RenderBox && box.hasSize
+                                  ? Rect.fromCenter(
+                                      center: box.localToGlobal(
+                                        box.size.center(Offset.zero),
+                                      ),
+                                      width: icon,
+                                      height: icon,
+                                    )
+                                  : Rect.zero;
+                              widget.onLaunch(apps.first, rect);
+                            } else {
+                              _searchWeb(_query);
+                            }
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -326,123 +332,121 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                                   child: StretchingOverscrollIndicator(
                                     axisDirection: AxisDirection.up,
                                     child: CustomScrollView(
-                                    controller: _scroll,
-                                    physics: PullLockPhysics(
-                                      locked: () => pulling,
-                                      parent:
-                                          const AlwaysScrollableScrollPhysics(
-                                            parent: ClampingScrollPhysics(),
-                                          ),
-                                    ),
-                                    slivers: [
-                                      SliverToBoxAdapter(
-                                        // DeviceProfile adds the icon's size
-                                        // times what is over 1.
-                                        child: SizedBox(
-                                          height:
-                                              HomeTileMetrics.iconBox *
-                                              (drawer.topFactor - 1),
-                                        ),
+                                      controller: _scroll,
+                                      physics: PullLockPhysics(
+                                        locked: () => pulling,
+                                        parent:
+                                            const AlwaysScrollableScrollPhysics(
+                                              parent: ClampingScrollPhysics(),
+                                            ),
                                       ),
-                                      if (suggested.isNotEmpty) ...[
-                                        SliverPadding(
-                                          padding: EdgeInsets.fromLTRB(
-                                            side + 5,
-                                            6,
-                                            side + 5,
-                                            0,
-                                          ),
-                                          sliver: SliverGrid(
-                                            gridDelegate:
-                                                SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount:
-                                                      drawer.columns,
-                                                  mainAxisExtent:
-                                                      rows.suggestedHeight,
-                                                ),
-                                            delegate:
-                                                SliverChildBuilderDelegate(
-                                                  (context, index) =>
-                                                      _DrawerTile(
-                                                        key: ValueKey(
-                                                          'suggested ${suggested[index].id}',
-                                                        ),
-                                                        app: suggested[index],
-                                                        icon: icon,
-                                                        iconTop: rows
-                                                            .suggestedIconTop,
-                                                        onLaunch:
-                                                            widget.onLaunch,
-                                                        onHold: widget.onHold,
-                                                      ),
-                                                  childCount: suggested.length,
-                                                ),
+                                      slivers: [
+                                        SliverToBoxAdapter(
+                                          // DeviceProfile adds the icon's size
+                                          // times what is over 1.
+                                          child: SizedBox(
+                                            height:
+                                                HomeTileMetrics.iconBox *
+                                                (drawer.topFactor - 1),
                                           ),
                                         ),
-                                        SliverToBoxAdapter(
-                                          child: SizedBox(
-                                            height: 63,
-                                            child: Center(
-                                              child: Text(
-                                                'All apps',
-                                                style: TextStyle(
-                                                  color: tones.drawerSecondary,
-                                                  fontSize: 20.5,
+                                        if (suggested.isNotEmpty) ...[
+                                          SliverPadding(
+                                            padding: EdgeInsets.fromLTRB(
+                                              side + 5,
+                                              6,
+                                              side + 5,
+                                              0,
+                                            ),
+                                            sliver: SliverGrid(
+                                              gridDelegate:
+                                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                                    crossAxisCount:
+                                                        drawer.columns,
+                                                    mainAxisExtent:
+                                                        rows.suggestedHeight,
+                                                  ),
+                                              delegate: SliverChildBuilderDelegate(
+                                                (context, index) => _DrawerTile(
+                                                  key: ValueKey(
+                                                    'suggested ${suggested[index].id}',
+                                                  ),
+                                                  app: suggested[index],
+                                                  icon: icon,
+                                                  iconTop:
+                                                      rows.suggestedIconTop,
+                                                  onLaunch: widget.onLaunch,
+                                                  onHold: widget.onHold,
+                                                ),
+                                                childCount: suggested.length,
+                                              ),
+                                            ),
+                                          ),
+                                          SliverToBoxAdapter(
+                                            child: SizedBox(
+                                              height: 63,
+                                              child: Center(
+                                                child: Text(
+                                                  'All apps',
+                                                  style: TextStyle(
+                                                    color:
+                                                        tones.drawerSecondary,
+                                                    fontSize: 20.5,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                      if (apps.isNotEmpty)
-                                        SliverPadding(
-                                          padding: EdgeInsets.fromLTRB(
-                                            side,
-                                            0,
-                                            side,
-                                            _query.isNotEmpty ? 16 : 72,
-                                          ),
-                                          sliver: SliverGrid(
-                                            gridDelegate:
-                                                SliverGridDelegateWithFixedCrossAxisCount(
-                                                  crossAxisCount:
-                                                      drawer.columns,
-                                                  mainAxisExtent: rows.height,
-                                                ),
-                                            delegate:
-                                                SliverChildBuilderDelegate(
-                                                  (context, index) =>
-                                                      _DrawerTile(
-                                                        key: ValueKey(
-                                                          apps[index].id,
+                                        ],
+                                        if (apps.isNotEmpty)
+                                          SliverPadding(
+                                            padding: EdgeInsets.fromLTRB(
+                                              side,
+                                              0,
+                                              side,
+                                              _query.isNotEmpty ? 16 : 72,
+                                            ),
+                                            sliver: SliverGrid(
+                                              gridDelegate:
+                                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                                    crossAxisCount:
+                                                        drawer.columns,
+                                                    mainAxisExtent: rows.height,
+                                                  ),
+                                              delegate:
+                                                  SliverChildBuilderDelegate(
+                                                    (context, index) =>
+                                                        _DrawerTile(
+                                                          key: ValueKey(
+                                                            apps[index].id,
+                                                          ),
+                                                          app: apps[index],
+                                                          icon: icon,
+                                                          iconTop: rows.iconTop,
+                                                          onLaunch:
+                                                              widget.onLaunch,
+                                                          onHold: widget.onHold,
                                                         ),
-                                                        app: apps[index],
-                                                        icon: icon,
-                                                        iconTop: rows.iconTop,
-                                                        onLaunch:
-                                                            widget.onLaunch,
-                                                        onHold: widget.onHold,
-                                                      ),
-                                                  childCount: apps.length,
-                                                ),
-                                          ),
-                                        ),
-                                      if (_query.isNotEmpty)
-                                        SliverPadding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            24,
-                                            8,
-                                            24,
-                                            72,
-                                          ),
-                                          sliver: SliverToBoxAdapter(
-                                            child: _SearchWebRow(
-                                              query: _query,
-                                              onTap: () => _searchWeb(_query),
+                                                    childCount: apps.length,
+                                                  ),
                                             ),
                                           ),
-                                        ),
-                                    ],
+                                        if (_query.isNotEmpty)
+                                          SliverPadding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              24,
+                                              8,
+                                              24,
+                                              72,
+                                            ),
+                                            sliver: SliverToBoxAdapter(
+                                              child: _SearchWebRow(
+                                                query: _query,
+                                                onTap: () => _searchWeb(_query),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -457,12 +461,14 @@ class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer>
                     // tear-drop letter bubble.
                     if (drawer.scrollbar)
                       _FastScroller(
-                      controller: _scroll,
-                      metricsTick: _metricsTick,
-                      color: tones.accent,
-                      trackColor: tones.drawerSecondary.withValues(alpha: 0.18),
-                      names: [for (final entry in shown) entry.key],
-                    ),
+                        controller: _scroll,
+                        metricsTick: _metricsTick,
+                        color: tones.accent,
+                        trackColor: tones.drawerSecondary.withValues(
+                          alpha: 0.18,
+                        ),
+                        names: [for (final entry in shown) entry.key],
+                      ),
                   ],
                 ),
               ),
@@ -732,19 +738,19 @@ class _DrawerTile extends StatelessWidget {
             if (drawer.showLabels) const SizedBox(height: DrawerRows.labelGap),
             if (drawer.showLabels)
               Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                broken ?? name,
-                maxLines: broken == null ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: HomeAppTile.labelStyle.copyWith(
-                  color: LauncherTones.of(context).drawerSecondary,
-                  fontSize: 19 * drawer.labelSizeFactor,
-                  shadows: const [],
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  broken ?? name,
+                  maxLines: broken == null ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: HomeAppTile.labelStyle.copyWith(
+                    color: LauncherTones.of(context).drawerSecondary,
+                    fontSize: 19 * drawer.labelSizeFactor,
+                    shadows: const [],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -800,9 +806,10 @@ class _FastScrollerState extends State<_FastScroller> {
   String _letterAtFraction(double fraction) {
     final names = widget.names;
     if (names.isEmpty) return '';
-    final index = (fraction * (names.length - 1))
-        .round()
-        .clamp(0, names.length - 1);
+    final index = (fraction * (names.length - 1)).round().clamp(
+      0,
+      names.length - 1,
+    );
     final name = names[index];
     return name.isEmpty ? '' : name.characters.first.toUpperCase();
   }
@@ -826,7 +833,12 @@ class _FastScrollerState extends State<_FastScroller> {
     }
   }
 
-  void _engage(double globalY, double thumbTop, double height, {required bool onThumb}) {
+  void _engage(
+    double globalY,
+    double thumbTop,
+    double height, {
+    required bool onThumb,
+  }) {
     final box = context.findRenderObject();
     if (box is! RenderBox) return;
     final localY = box.globalToLocal(Offset(0, globalY)).dy;
