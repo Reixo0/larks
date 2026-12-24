@@ -15,6 +15,7 @@ import 'android_text_scaler.dart';
 import '../desktop/desktop_input_layout_publisher.dart';
 import '../dev/desktop_benchmark_binding.dart';
 import '../desktop/desktop_pet_holds.dart';
+import '../phone/scene/cutout_progress_ring.dart';
 import '../phone/scene/display_cutout_layer.dart';
 import '../phone/scene/mobile_system_overlay_layer.dart';
 import '../phone/theme/phone_material.dart';
@@ -403,6 +404,7 @@ class _ProfileScene extends StatelessWidget {
                 ),
                 const FingerprintUnlockRipple(),
                 const DisplayCutoutLayer(),
+                const CutoutProgressRing(),
               ],
             ),
           ),

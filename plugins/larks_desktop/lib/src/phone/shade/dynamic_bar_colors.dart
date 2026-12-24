@@ -74,65 +74,90 @@ final dynamicBarIconColorProvider = FutureProvider.family<Color?, String>((
   path,
 ) async {
   if (path.isEmpty || path.toLowerCase().endsWith('.svg')) return null;
+  final pixels = await imagePixels(path, 24);
+  if (pixels == null) return null;
+  final palette = SmallPalette(pixels);
+  return palette.darkVibrant ??
+      palette.vibrant ??
+      palette.darkMuted ??
+      palette.dominant;
+});
+
+/// The pixels of the picture at [path] drawn at [side] x [side], as
+/// straight RGBA.
+Future<List<int>?> imagePixels(String path, int side) async {
   try {
     final bytes = await File(path).readAsBytes();
     final codec = await ui.instantiateImageCodec(
       bytes,
-      targetWidth: 24,
-      targetHeight: 24,
+      targetWidth: side,
+      targetHeight: side,
     );
     final frame = await codec.getNextFrame();
     final data = await frame.image.toByteData(
       format: ui.ImageByteFormat.rawStraightRgba,
     );
     frame.image.dispose();
-    if (data == null) return null;
-    return _palette(data.buffer.asUint8List());
+    return data?.buffer.asUint8List();
   } on Object {
     return null;
   }
-});
+}
 
 /// A small version of androidx Palette: colours quantised to 5 bits a
 /// channel, each bucket a swatch of its pixels' mean, scored against the
 /// targets' lightness and saturation ranges and by population.
-Color? _palette(List<int> rgba) {
-  final buckets = <int, List<int>>{};
-  for (var i = 0; i + 3 < rgba.length; i += 4) {
-    if (rgba[i + 3] < 128) continue;
-    final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-    final key = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3);
-    final sum = buckets.putIfAbsent(key, () => [0, 0, 0, 0]);
-    sum[0] += r;
-    sum[1] += g;
-    sum[2] += b;
-    sum[3]++;
-  }
-  if (buckets.isEmpty) return null;
-  final swatches = [
-    for (final sum in buckets.values)
-      (
-        color: Color.fromARGB(
-          255,
-          sum[0] ~/ sum[3],
-          sum[1] ~/ sum[3],
-          sum[2] ~/ sum[3],
+class SmallPalette {
+  factory SmallPalette(List<int> rgba) {
+    final buckets = <int, List<int>>{};
+    for (var i = 0; i + 3 < rgba.length; i += 4) {
+      if (rgba[i + 3] < 128) continue;
+      final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      final key = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3);
+      final sum = buckets.putIfAbsent(key, () => [0, 0, 0, 0]);
+      sum[0] += r;
+      sum[1] += g;
+      sum[2] += b;
+      sum[3]++;
+    }
+    return SmallPalette._([
+      for (final sum in buckets.values)
+        (
+          color: Color.fromARGB(
+            255,
+            sum[0] ~/ sum[3],
+            sum[1] ~/ sum[3],
+            sum[2] ~/ sum[3],
+          ),
+          population: sum[3],
         ),
-        population: sum[3],
-      ),
-  ];
-  final maxPopulation = swatches.map((s) => s.population).reduce(math.max);
-  Color? pick({
-    required double minLight,
-    required double targetLight,
-    required double maxLight,
-    required double minSat,
-    required double targetSat,
-    required double maxSat,
-  }) {
+    ]);
+  }
+
+  SmallPalette._(this._swatches);
+
+  final List<({Color color, int population})> _swatches;
+
+  Color? get vibrant => _pick(dark: false, vivid: true);
+  Color? get muted => _pick(dark: false, vivid: false);
+  Color? get darkVibrant => _pick(dark: true, vivid: true);
+  Color? get darkMuted => _pick(dark: true, vivid: false);
+  Color? get dominant => _swatches.isEmpty
+      ? null
+      : _swatches.reduce((a, b) => a.population >= b.population ? a : b).color;
+
+  Color? _pick({required bool dark, required bool vivid}) {
+    if (_swatches.isEmpty) return null;
+    final (minLight, targetLight, maxLight) = dark
+        ? (0.0, 0.26, 0.45)
+        : (0.3, 0.5, 0.7);
+    final (minSat, targetSat, maxSat) = vivid
+        ? (0.35, 1.0, 1.0)
+        : (0.0, 0.3, 0.4);
+    final maxPopulation = _swatches.map((s) => s.population).reduce(math.max);
     Color? best;
     var bestScore = -1.0;
-    for (final s in swatches) {
+    for (final s in _swatches) {
       final hsl = HSLColor.fromColor(s.color);
       final l = hsl.lightness, sat = hsl.saturation;
       if (l < minLight || l > maxLight || sat < minSat || sat > maxSat) {
@@ -149,30 +174,4 @@ Color? _palette(List<int> rgba) {
     }
     return best;
   }
-
-  return pick(
-        minLight: 0,
-        targetLight: 0.26,
-        maxLight: 0.45,
-        minSat: 0.35,
-        targetSat: 1,
-        maxSat: 1,
-      ) ??
-      pick(
-        minLight: 0.3,
-        targetLight: 0.5,
-        maxLight: 0.7,
-        minSat: 0.35,
-        targetSat: 1,
-        maxSat: 1,
-      ) ??
-      pick(
-        minLight: 0,
-        targetLight: 0.26,
-        maxLight: 0.45,
-        minSat: 0,
-        targetSat: 0.3,
-        maxSat: 0.4,
-      ) ??
-      swatches.reduce((a, b) => a.population >= b.population ? a : b).color;
 }

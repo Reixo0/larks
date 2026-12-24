@@ -56,6 +56,7 @@ class BatteryService {
     return BatteryStatus(
       capacity: (capacityTotal / weightTotal).round().clamp(0, 100),
       charging: charging,
+      full: plugged && !charging,
     );
   }
 

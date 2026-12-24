@@ -367,8 +367,73 @@ class ShellStatusBarSettings {
   /// cutout_progress_ring_offset_y_dp10 (-200..200).
   int get cutoutOffsetY => _int('cutoutOffsetY', 0, -200, 200);
 
-  /// cutout_progress_percent_enabled.
+  /// cutout_progress_error_color.
+  int get cutoutErrorColor =>
+      _int('cutoutErrorColor', 0xFFF44336, 0, 0xFFFFFFFF);
+
+  /// cutout_progress_finish_flash_color.
+  int get cutoutFlashColor =>
+      _int('cutoutFlashColor', 0xFFFFFFFF, 0, 0xFFFFFFFF);
+
+  /// The ring's size against the cutout's, in thousandths.
+  int get cutoutRingGap => _int('cutoutRingGap', 1160, 1000, 2000);
+
+  /// The arc grows out from the bottom again and again while charging.
+  bool get cutoutChargingPulse => _bool('cutoutChargingPulse', true);
+
+  /// 0 = Album icon color, 1 = System accent, 2 = Album art, 3 = Custom.
+  int get cutoutMusicColorMode => _int('cutoutMusicColorMode', 0, 0, 3);
+  int get cutoutMusicColor =>
+      _int('cutoutMusicColor', 0xFF9C27B0, 0, 0xFFFFFFFF);
+  int get cutoutMusicOpacity => _int('cutoutMusicOpacity', 85, 0, 100);
+  int get cutoutMusicStrokeWidth => _int('cutoutMusicStrokeWidth', 20, 5, 80);
+  bool get cutoutMusicClockwise => _bool('cutoutMusicClockwise', true);
+
+  /// The least a download's ring shows for, in ms.
+  bool get cutoutMinimumTime => _bool('cutoutMinimumTime', true);
+  int get cutoutMinimumMs => _int('cutoutMinimumMs', 500, 100, 3000);
+
+  /// 0 = Linear, 1 = Accelerate, 2 = Decelerate, 3 = Ease in-out.
+  int get cutoutEasing => _int('cutoutEasing', 0, 0, 3);
+
+  int get cutoutBgRingColor =>
+      _int('cutoutBgRingColor', 0xFF808080, 0, 0xFFFFFFFF);
+
+  /// In tenths of a dp.
+  int get cutoutGlowRadius => _int('cutoutGlowRadius', 40, 10, 150);
+
+  /// 0 = Pop, 1 = Segmented cascade, 2 = Snap.
+  int get cutoutFinishStyle => _int('cutoutFinishStyle', 0, 0, 2);
+  int get cutoutFinishHoldMs => _int('cutoutFinishHoldMs', 500, 0, 2000);
+  int get cutoutFinishExitMs => _int('cutoutFinishExitMs', 500, 0, 2000);
+  bool get cutoutFinishFlash => _bool('cutoutFinishFlash', true);
+  bool get cutoutFinishPulse => _bool('cutoutFinishPulse', true);
+
+  /// A pill around a long cutout instead of a circle.
+  bool get cutoutPill => _bool('cutoutPill', false);
+
+  /// cutout_progress_percent_enabled; sizes are in tenths of an sp.
+  /// Positions: right, left, top, bottom, top right, top left, bottom
+  /// right, bottom left.
   bool get cutoutShowPercent => _bool('cutoutShowPercent', false);
+  int get cutoutPercentSize => _int('cutoutPercentSize', 80, 60, 200);
+  bool get cutoutPercentBold => _bool('cutoutPercentBold', true);
+  int get cutoutPercentPosition => _int('cutoutPercentPosition', 0, 0, 7);
+
+  bool get cutoutShowFilename => _bool('cutoutShowFilename', false);
+  int get cutoutFilenameSize => _int('cutoutFilenameSize', 70, 50, 180);
+  bool get cutoutFilenameBold => _bool('cutoutFilenameBold', false);
+  int get cutoutFilenamePosition => _int('cutoutFilenamePosition', 4, 0, 7);
+  int get cutoutFilenameLength => _int('cutoutFilenameLength', 20, 5, 60);
+
+  /// 0 = Middle, 1 = Start, 2 = End.
+  int get cutoutFilenameTruncation => _int('cutoutFilenameTruncation', 0, 0, 2);
+
+  /// How many downloads there are, from two on.
+  bool get cutoutBadge => _bool('cutoutBadge', false);
+  int get cutoutBadgeSize => _int('cutoutBadgeSize', 100, 60, 180);
+  int get cutoutBadgeOffsetX => _int('cutoutBadgeOffsetX', 0, -100, 100);
+  int get cutoutBadgeOffsetY => _int('cutoutBadgeOffsetY', 0, -100, 100);
 
   // Extra padding, in dp.
 

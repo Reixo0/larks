@@ -34,7 +34,6 @@ import 'quick_settings_panel.dart' show PixelShadeViewport;
 import 'status_glyphs.dart';
 import 'battery_bar.dart';
 import 'clock_chip.dart';
-import 'cutout_progress_ring.dart';
 import 'dynamic_bar.dart';
 import 'status_bar_lyrics.dart';
 import 'privacy_chip.dart';
@@ -184,12 +183,6 @@ class _StatusGeometry {
             ],
           ),
         ),
-      ),
-      StatusCutoutProgressRing(
-        dp: dp,
-        top: top,
-        barHeight: height,
-        color: color,
       ),
       if (position == StatusClockPosition.center && clock != null)
         Positioned(

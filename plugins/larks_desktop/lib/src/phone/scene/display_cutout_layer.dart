@@ -3,8 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:larks_flutter_sdk/models.dart'
-    show LarksOutputTransform;
+import 'package:larks_flutter_sdk/models.dart' show LarksOutputTransform;
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
@@ -53,20 +52,6 @@ class DisplayCutoutLayer extends ConsumerWidget {
     );
     if (!DisplayCutoutPainter.paints(cutout)) return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
-    // The built-in panel is the output whose turn makes the phone's view
-    // wide; a monitor beside it is not turned.
-    final turn = ref.watch(
-      displayLayoutProvider.select(
-        (layout) =>
-            layout?.outputs
-                .map((output) => output.transform)
-                .firstWhere(
-                  (turn) => turn != LarksOutputTransform.normal,
-                  orElse: () => LarksOutputTransform.normal,
-                ) ??
-            LarksOutputTransform.normal,
-      ),
-    );
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
@@ -74,18 +59,33 @@ class DisplayCutoutLayer extends ConsumerWidget {
           painter: DisplayCutoutPainter(
             cutout,
             dp: math.max(1, androidDp(size.shortestSide)),
-            quarterTurns: switch (turn) {
-              LarksOutputTransform.rotate90 => 3,
-              LarksOutputTransform.rotate180 => 2,
-              LarksOutputTransform.rotate270 => 1,
-              _ => 0,
-            },
+            quarterTurns: phoneQuarterTurns(ref),
           ),
         ),
       ),
     );
   }
 }
+
+/// How the phone's screen is turned. The built-in panel is the output whose
+/// turn makes the phone's view wide; a monitor beside it is not turned.
+int phoneQuarterTurns(WidgetRef ref) => switch (ref.watch(
+  displayLayoutProvider.select(
+    (layout) =>
+        layout?.outputs
+            .map((output) => output.transform)
+            .firstWhere(
+              (turn) => turn != LarksOutputTransform.normal,
+              orElse: () => LarksOutputTransform.normal,
+            ) ??
+        LarksOutputTransform.normal,
+  ),
+)) {
+  LarksOutputTransform.rotate90 => 3,
+  LarksOutputTransform.rotate180 => 2,
+  LarksOutputTransform.rotate270 => 1,
+  _ => 0,
+};
 
 /// AOSP's DisplayCutoutEmulation overlays (config_mainBuiltInDisplayCutout).
 class DisplayCutoutPainter extends CustomPainter {
