@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
-/// Android's schedules for Night Light and the dark theme.
-enum DayScheduleMode { none, custom, sun }
+/// Android's schedules for Night Light and the dark theme, and EvolutionX's
+/// two more for the always-on display: from sunset till [DaySchedule.end],
+/// and from [DaySchedule.start] till sunrise.
+enum DayScheduleMode { none, custom, sun, sunset, sunrise }
 
 /// When something turns itself on and off each day.
 @immutable
@@ -33,7 +35,19 @@ class DaySchedule {
       place == null
           ? DayWindow.between(now, defaultStart, defaultEnd)
           : DayWindow.night(now, place),
+    DayScheduleMode.sunset =>
+      place == null
+          ? DayWindow.between(now, defaultStart, end)
+          : DayWindow.night(now, place, end: end),
+    DayScheduleMode.sunrise =>
+      place == null
+          ? DayWindow.between(now, start, defaultEnd)
+          : DayWindow.night(now, place, start: start),
   };
+
+  /// Whether it goes by the sun, and so needs a place.
+  bool get sun =>
+      mode != DayScheduleMode.none && mode != DayScheduleMode.custom;
 
   Map<String, Object> toJson(String name) => <String, Object>{
     '${name}Schedule': mode.name,
@@ -86,15 +100,31 @@ class DayWindow {
     ]);
   }
 
-  /// On from sunset to sunrise at [place].
-  factory DayWindow.night(DateTime now, GeoPlace place) {
+  /// On from sunset to sunrise at [place]; [start] or [end], minutes from
+  /// midnight, take the place of either.
+  factory DayWindow.night(
+    DateTime now,
+    GeoPlace place, {
+    int? start,
+    int? end,
+  }) {
     final turns = <(DateTime, bool)>[];
     var dark = false;
     for (var day = -2; day <= 2; day++) {
       final sun = place._sun(DateTime.utc(now.year, now.month, now.day + day));
       if (day == 0) dark = sun.dark;
-      if (sun.rise case final rise?) turns.add((rise.toLocal(), false));
-      if (sun.set case final set?) turns.add((set.toLocal(), true));
+      DateTime at(int minutes) =>
+          DateTime(now.year, now.month, now.day + day, 0, minutes);
+      if (end != null) {
+        turns.add((at(end), false));
+      } else if (sun.rise case final rise?) {
+        turns.add((rise.toLocal(), false));
+      }
+      if (start != null) {
+        turns.add((at(start), true));
+      } else if (sun.set case final set?) {
+        turns.add((set.toLocal(), true));
+      }
     }
     // The midnight sun, or a night that lasts for weeks.
     if (!turns.any((turn) => !turn.$1.isAfter(now))) {

@@ -37,6 +37,15 @@
 //! Pixel's ambient display does. A pulse is dark to everything else, like
 //! a refresh: touches stay out, and a wake ends it lit.
 //!
+//! While the output is dark and locked, the always-on display can also become
+//! wanted ("Always show when charging", its schedule): the output lights as
+//! for a pulse and goes dark with the picture kept. No longer wanted, it goes
+//! at the next refresh, which leaves the switch off.
+//!
+//! The panel only keeps a still picture. While the charging animation plays on
+//! it, the output stays lit a few seconds more: the shell says the picture is
+//! ready once the animation has faded away.
+//!
 //! The session must be able to write the switch. An edited profile applies
 //! from the next blank.
 
@@ -45,6 +54,7 @@ use std::ffi::CStr;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use larks_core::topology::OutputId;
@@ -72,6 +82,8 @@ const SCREEN_ON: u8 = 5;
 const SAVER_ENTER: u8 = 6;
 const SAVER_LEAVE: u8 = 7;
 const SAVER_DROP: u8 = 8;
+/// ENTER, with the charging animation for a few seconds first.
+const ENTER_LIVE: u8 = 9;
 const READY: u8 = 1;
 const PULSE: u8 = 2;
 
@@ -80,6 +92,10 @@ const SHELL_FADE: Duration = Duration::from_millis(420);
 
 /// Past this the output turns off anyway.
 const FADE_LIMIT: Duration = Duration::from_millis(1200);
+
+/// The same while the charging animation plays: the shell's
+/// `kAmbientChargingRun` and some.
+const LIVE_LIMIT: Duration = Duration::from_millis(10_000);
 
 /// Safety cap for the screen-off animation (CRT/Scale/PowerButtonReveal) when AOD is off.
 const SCREEN_OFF_LIMIT: Duration = Duration::from_millis(900);
@@ -104,6 +120,53 @@ struct Profile {
     /// How long a pulse shows; None takes no pulses.
     #[serde(default)]
     pulse_ms: Option<u64>,
+}
+
+/// EvolutionX's "Force brightness values": what the picture and a pulse are
+/// lit at instead of the profile's code, of 255; 0 while it is off.
+static FORCED: AtomicU32 = AtomicU32::new(0);
+static FORCED_PULSE: AtomicU32 = AtomicU32::new(0);
+/// Whether the charger decides about the always-on display.
+static ON_CHARGE: AtomicBool = AtomicBool::new(false);
+/// Whether the charging animation shows on the always-on display.
+static CHARGING_SHOWS: AtomicBool = AtomicBool::new(false);
+
+/// config_screenBrightnessDoze's place on Evolver's sliders.
+const FORCED_DEFAULT: u64 = 51;
+
+/// Takes the settings as they are now.
+pub(super) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
+    let lock = document.get("lockScreen");
+    let on = |key: &str| {
+        lock.and_then(|lock| lock.get(key))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let on_aod = lock
+        .and_then(|lock| lock.get("chargingShowOnAod"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    CHARGING_SHOWS.store(on("chargingAnimation") && on_aod, Ordering::Relaxed);
+    let force = on("forceAmbientBrightness");
+    for (key, setting) in [
+        ("alwaysOnBrightness", &FORCED),
+        ("pulseBrightness", &FORCED_PULSE),
+    ] {
+        let level = lock
+            .and_then(|lock| lock.get(key))
+            .and_then(serde_json::Value::as_f64)
+            .map_or(FORCED_DEFAULT, |level| level.round() as u64)
+            .clamp(1, 255) as u32;
+        setting.store(if force { level } else { 0 }, Ordering::Relaxed);
+    }
+    ON_CHARGE.store(on("alwaysOnCharging"), Ordering::Relaxed);
+}
+
+/// The charger came or went; called from its thread.
+pub(super) fn note_charging() {
+    if ON_CHARGE.load(Ordering::Relaxed) {
+        super::loop_wake::wake();
+    }
 }
 
 fn always_on_default() -> bool {
@@ -150,6 +213,10 @@ enum PulseStage {
 struct Pulse {
     output: OutputId,
     stage: PulseStage,
+    /// The picture stays when it ends: the always-on display came on.
+    stays: bool,
+    /// The charging animation plays first.
+    live: bool,
 }
 
 /// An output lit only to draw the next minute.
@@ -159,6 +226,8 @@ struct Refresh {
     started: Instant,
     /// The frame is out and the output's power-off queued.
     shown: bool,
+    /// The always-on display is no longer wanted: the output goes off whole.
+    last: bool,
 }
 
 impl AmbientDisplay {
@@ -272,10 +341,12 @@ impl AmbientDisplay {
         self.refresh.is_some() || self.pulse.is_some()
     }
 
-    /// True while a power-off is held for the non-AOD screen-off animation.
+    /// True while a power-off is held for the screen-off animation or for the
+    /// always-on picture: the screen was turned off already.
     pub(super) fn is_screen_off_holding(&self, output: OutputId) -> bool {
         self.screen_off_held
             .is_some_and(|(held, _, _)| held == output)
+            || self.held.is_some_and(|(held, _)| held == output)
     }
 
     pub(super) fn limit_dispatch_timeout(&self, now: Instant, timeout: Duration) -> Duration {
@@ -318,6 +389,9 @@ pub(super) fn hold_power_off(
             .any(|scanout| scanout.output.id == *output && scanout.powered)
     });
     if pulse(runtime, scheduler, scanouts, events, now, ready, pulse_requested) {
+        return;
+    }
+    if follow_wanted(runtime, scanouts, events, now) {
         return;
     }
     if refresh(runtime, scheduler, scanouts, events, now) {
@@ -396,11 +470,50 @@ pub(super) fn hold_power_off(
         super::synchronize_authentication_boundary(events);
     }
     events.output_power_requests.remove(&output);
-    events.ambient_display.held = Some((output, now + FADE_LIMIT));
+    // Turned off again before a wake's first frame: this starts over.
+    events.ambient_display.dark.remove(&output);
+    let live = charging_plays();
+    let limit = if live { LIVE_LIMIT } else { FADE_LIMIT };
+    events.ambient_display.held = Some((output, now + limit));
     events.ambient_display.entered.insert(output);
-    send(runtime, ENTER);
+    send(runtime, if live { ENTER_LIVE } else { ENTER });
     fade_backlight(events, true);
     info!("always-on display: waiting for the shell's picture");
+}
+
+/// Brings the always-on display to a dark, locked output once it is wanted,
+/// and has the next refresh end one that no longer is. True once it starts.
+fn follow_wanted(
+    runtime: &mut FlutterRuntime,
+    scanouts: &[Scanout],
+    events: &mut RuntimeState,
+    now: Instant,
+) -> bool {
+    let Some(wanted) = events
+        .wayland
+        .as_ref()
+        .filter(|frontend| frontend.mobile_shell() && !frontend.phone_with_desk())
+        .map(|frontend| frontend.settings.always_on_display())
+    else {
+        return false;
+    };
+    let state = &mut events.ambient_display;
+    if !wanted {
+        if !state.dark.is_empty() && state.refresh.is_none() {
+            state.refresh_due = Some(now);
+        }
+        return false;
+    }
+    if state.screen_off_held.is_some()
+        || state.screen_off_released.is_some()
+        || state.pending_lock
+        || !events.secure_session_locked()
+        || !start_pulse(runtime, scanouts, events, now, true)
+    {
+        return false;
+    }
+    info!("always-on display: wanted while dark");
+    true
 }
 
 /// Lights a dark always-on output for each minute's frame, and turns it off
@@ -412,6 +525,10 @@ fn refresh(
     events: &mut RuntimeState,
     now: Instant,
 ) -> bool {
+    let wanted = events
+        .wayland
+        .as_ref()
+        .is_none_or(|frontend| frontend.settings.always_on_display());
     let state = &mut events.ambient_display;
     if let Some(mut refresh) = state.refresh {
         let output = refresh.output;
@@ -429,6 +546,13 @@ fn refresh(
             return false;
         }
         if refresh.shown {
+            if !scanout.powered && refresh.last {
+                state.dark.remove(&output);
+                state.entered.remove(&output);
+                leave(runtime, events);
+                info!("always-on display ended while dark");
+                return false;
+            }
             if !scanout.powered {
                 state.refresh = None;
                 state.refresh_due = Some(next_minute(now));
@@ -440,7 +564,11 @@ fn refresh(
                 warn!("always-on refresh frame did not come in time");
             }
             refresh.shown = true;
+            refresh.last = !wanted;
             state.refresh = Some(refresh);
+            if refresh.last {
+                state.set_switch(false);
+            }
             events.output_power_requests.insert(output, false);
         }
         return true;
@@ -463,6 +591,7 @@ fn refresh(
         output,
         started: now,
         shown: false,
+        last: false,
     });
     events.output_power_requests.insert(output, true);
     true
@@ -503,14 +632,16 @@ fn pulse(
             }
             PulseStage::Lighting { started } => {
                 if scanout.powered && !scheduler.power_on_pending(output) {
-                    let shown = events
-                        .ambient_display
-                        .profile()
-                        .and_then(|profile| profile.pulse_ms)
-                        .unwrap_or(3000);
-                    pulse.stage = PulseStage::Showing {
-                        until: now + Duration::from_millis(shown),
+                    let shown = if pulse.live {
+                        LIVE_LIMIT
+                    } else {
+                        let pulse_ms = events
+                            .ambient_display
+                            .profile()
+                            .and_then(|profile| profile.pulse_ms);
+                        Duration::from_millis(pulse_ms.unwrap_or(3000))
                     };
+                    pulse.stage = PulseStage::Showing { until: now + shown };
                 } else if now >= started + REFRESH_LIMIT {
                     warn!("ambient pulse: the output did not light in time");
                     pulse.stage = PulseStage::Ending;
@@ -520,12 +651,20 @@ fn pulse(
             PulseStage::Showing { until } => {
                 if now >= until {
                     pulse.stage = PulseStage::Ending;
+                    if pulse.stays {
+                        events.ambient_display.set_switch(true);
+                    }
                     events.output_power_requests.insert(output, false);
                 }
             }
             PulseStage::Ending => {
                 if !scanout.powered {
                     events.ambient_display.pulse = None;
+                    if pulse.stays {
+                        // synchronize_wake keeps the minutes from here.
+                        events.ambient_display.entered.insert(output);
+                        return false;
+                    }
                     leave(runtime, events);
                     return false;
                 }
@@ -538,7 +677,7 @@ fn pulse(
     if !requested {
         return false;
     }
-    if !start_pulse(runtime, scanouts, events, now) {
+    if !start_pulse(runtime, scanouts, events, now, false) {
         // No pulse here: the notification wakes the screen as it used to.
         let requests = events.idle_policy.note_activity(now);
         events.queue_idle_power_requests(requests);
@@ -554,6 +693,7 @@ fn start_pulse(
     scanouts: &[Scanout],
     events: &mut RuntimeState,
     now: Instant,
+    stays: bool,
 ) -> bool {
     let state = &mut events.ambient_display;
     if state.held.is_some() || state.refresh.is_some() || !state.entered.is_empty() {
@@ -562,7 +702,7 @@ fn start_pulse(
     }
     let Some(name) = state
         .profile()
-        .filter(|profile| profile.pulse_ms.is_some())
+        .filter(|profile| stays || profile.pulse_ms.is_some())
         .map(|profile| profile.output.clone())
     else {
         return false;
@@ -575,6 +715,9 @@ fn start_pulse(
         // Lit already: the notification shows as usual.
         return false;
     };
+    if stays && events.ambient_display.client_off.contains(&output) {
+        return false;
+    }
     let locked = events
         .authentication
         .as_ref()
@@ -582,16 +725,29 @@ fn start_pulse(
     if !locked || events.output_power_requests.contains_key(&output) {
         return false;
     }
+    let live = stays && charging_plays();
     events.ambient_display.pulse = Some(Pulse {
         output,
+        live,
         stage: PulseStage::Preparing {
             deadline: now + FADE_LIMIT,
         },
+        stays,
     });
+    if stays {
+        send(runtime, if live { ENTER_LIVE } else { ENTER });
+        fade_backlight(events, true);
+        return true;
+    }
     send(runtime, ENTER_PULSE);
-    fade_backlight(events, true);
+    fade_backlight_to(events, &FORCED_PULSE);
     info!("ambient pulse for a notification");
     true
+}
+
+/// The charging animation is to play on the always-on display now.
+fn charging_plays() -> bool {
+    CHARGING_SHOWS.load(Ordering::Relaxed) && super::system_sound::charging()
 }
 
 /// The instant the shell's clock shows the next minute.
@@ -650,9 +806,16 @@ pub(super) fn synchronize_wake(
             if state.released == Some(output) {
                 state.released = None;
             }
-        } else if state.dark.remove(&output) {
-            state.entered.remove(&output);
-            woke = true;
+        } else if state.dark.contains(&output) {
+            if scheduler.power_on_pending(output) {
+                // The panel leaves its always-on state as it lights. The
+                // shell waits until then, or its fade would be half over.
+                state.set_switch(false);
+            } else {
+                state.dark.remove(&output);
+                state.entered.remove(&output);
+                woke = true;
+            }
         }
     }
     if woke {
@@ -836,18 +999,38 @@ fn leave(runtime: &mut FlutterRuntime, events: &mut RuntimeState) {
 
 /// Fades the always-on output's backlight to the picture's code, or back.
 fn fade_backlight(events: &mut RuntimeState, dim: bool) {
+    if dim {
+        return fade_backlight_to(events, &FORCED);
+    }
     let Some(profile) = events.ambient_display.profile() else {
         return;
     };
-    let toward = if dim {
-        BrightnessFade::Dim {
+    let output = profile.output.clone();
+    if let Some(controls) = &events.system_controls {
+        controls.fade_brightness(
+            output,
+            BrightnessFade::Restore {
+                duration: SHELL_FADE,
+            },
+        );
+    }
+}
+
+/// Fades the always-on output's backlight to what `forced` gives, or else to
+/// the picture's code.
+fn fade_backlight_to(events: &mut RuntimeState, forced: &AtomicU32) {
+    let Some(profile) = events.ambient_display.profile() else {
+        return;
+    };
+    let toward = match forced.load(Ordering::Relaxed) {
+        0 => BrightnessFade::Dim {
             raw: profile.brightness,
             duration: SHELL_FADE,
-        }
-    } else {
-        BrightnessFade::Restore {
+        },
+        forced => BrightnessFade::To {
+            level: f64::from(forced) / 255.0,
             duration: SHELL_FADE,
-        }
+        },
     };
     let output = profile.output.clone();
     if let Some(controls) = &events.system_controls {
@@ -879,6 +1062,16 @@ fn send_screen_off(runtime: &mut FlutterRuntime, texture_id: Option<i64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_power_off_counts_as_dark() {
+        let output = OutputId(1);
+        let mut state = AmbientDisplay::default();
+        assert!(!state.is_screen_off_holding(output));
+        state.held = Some((output, Instant::now() + LIVE_LIMIT));
+        assert!(state.is_screen_off_holding(output));
+        assert!(!state.is_screen_off_holding(OutputId(2)));
+    }
 
     #[test]
     fn next_minute_lands_just_after_the_minute() {

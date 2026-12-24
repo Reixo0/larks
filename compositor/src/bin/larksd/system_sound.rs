@@ -202,6 +202,8 @@ fn follow_charger() -> zbus::Result<()> {
         let now = change.get()?;
         CHARGING.store(!now, std::sync::atomic::Ordering::Relaxed);
         if on_battery != now {
+            #[cfg(feature = "flutter")]
+            crate::ambient_display::note_charging();
             // A phone nudged on a wireless charger stays dark, as on Android.
             let was_wireless = std::mem::replace(&mut wireless, on_wireless_charger());
             #[cfg(feature = "flutter")]

@@ -2244,7 +2244,9 @@ String? _scheduleLabel(
       on
           ? l10n.quickSettingsUntil(clock(schedule.end))
           : l10n.quickSettingsOnAt(clock(schedule.start)),
-    DayScheduleMode.sun =>
+    DayScheduleMode.sun ||
+    DayScheduleMode.sunset ||
+    DayScheduleMode.sunrise =>
       on ? l10n.quickSettingsUntilSunrise : l10n.quickSettingsOnAtSunset,
   };
 }

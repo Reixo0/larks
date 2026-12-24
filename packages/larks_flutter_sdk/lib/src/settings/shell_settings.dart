@@ -1,3 +1,5 @@
+import 'day_schedule.dart';
+
 import 'dart:ui';
 
 import 'display_settings.dart';
@@ -846,6 +848,10 @@ class ShellLockScreenSettings {
     this.chargingStats = true,
     this.powerMenuOnLockScreen = true,
     this.alwaysOnDisplay = false,
+    this.alwaysOnSchedule = const DaySchedule(),
+    this.musicTicker = false,
+    this.text = '',
+    this.dynamicClock = true,
     this.ambientWallpaper = false,
     this.depthWallpaper = false,
     this.mediaArt = false,
@@ -935,6 +941,20 @@ class ShellLockScreenSettings {
   /// Always-on display enabled (read by larksd ambient_display.rs).
   final bool alwaysOnDisplay;
 
+  /// doze_always_on_auto_mode: when [alwaysOnDisplay] turns itself on and
+  /// off.
+  final DaySchedule alwaysOnSchedule;
+
+  /// pulse_on_new_tracks: a new song lights the always-on picture.
+  final bool musicTicker;
+
+  /// The owner's line at the bottom of the lock screen; empty shows none.
+  final String text;
+
+  /// lockscreen_use_double_line_clock: the large clock, while nothing needs
+  /// its room. Off keeps the small one.
+  final bool dynamicClock;
+
   /// EvolutionX's doze_always_on_wallpaper_enabled: show dimmed lock wallpaper
   /// on AOD instead of pure black.
   final bool ambientWallpaper;
@@ -1003,6 +1023,10 @@ class ShellLockScreenSettings {
     bool? chargingStats,
     bool? powerMenuOnLockScreen,
     bool? alwaysOnDisplay,
+    DaySchedule? alwaysOnSchedule,
+    bool? musicTicker,
+    String? text,
+    bool? dynamicClock,
     bool? ambientWallpaper,
     bool? depthWallpaper,
     bool? mediaArt,
@@ -1057,6 +1081,10 @@ class ShellLockScreenSettings {
       powerMenuOnLockScreen:
           powerMenuOnLockScreen ?? this.powerMenuOnLockScreen,
       alwaysOnDisplay: alwaysOnDisplay ?? this.alwaysOnDisplay,
+      alwaysOnSchedule: alwaysOnSchedule ?? this.alwaysOnSchedule,
+      musicTicker: musicTicker ?? this.musicTicker,
+      text: text ?? this.text,
+      dynamicClock: dynamicClock ?? this.dynamicClock,
       ambientWallpaper: ambientWallpaper ?? this.ambientWallpaper,
       depthWallpaper: depthWallpaper ?? this.depthWallpaper,
       mediaArt: mediaArt ?? this.mediaArt,
@@ -1115,6 +1143,10 @@ class ShellLockScreenSettings {
         other.chargingStats == chargingStats &&
         other.powerMenuOnLockScreen == powerMenuOnLockScreen &&
         other.alwaysOnDisplay == alwaysOnDisplay &&
+        other.alwaysOnSchedule == alwaysOnSchedule &&
+        other.musicTicker == musicTicker &&
+        other.text == text &&
+        other.dynamicClock == dynamicClock &&
         other.ambientWallpaper == ambientWallpaper &&
         other.depthWallpaper == depthWallpaper &&
         other.mediaArt == mediaArt &&
@@ -1167,6 +1199,10 @@ class ShellLockScreenSettings {
     chargingStats,
     powerMenuOnLockScreen,
     alwaysOnDisplay,
+    alwaysOnSchedule,
+    musicTicker,
+    text,
+    dynamicClock,
     ambientWallpaper,
     depthWallpaper,
     mediaArt,
@@ -2391,6 +2427,18 @@ class ShellSettings {
       if (lockScreen.alwaysOnDisplay != before.alwaysOnDisplay) {
         section['alwaysOnDisplay'] = lockScreen.alwaysOnDisplay;
       }
+      if (lockScreen.alwaysOnSchedule != before.alwaysOnSchedule) {
+        section.addAll(lockScreen.alwaysOnSchedule.toJson('alwaysOn'));
+      }
+      if (lockScreen.musicTicker != before.musicTicker) {
+        section['musicTicker'] = lockScreen.musicTicker;
+      }
+      if (lockScreen.text != before.text) {
+        section['text'] = lockScreen.text;
+      }
+      if (lockScreen.dynamicClock != before.dynamicClock) {
+        section['dynamicClock'] = lockScreen.dynamicClock;
+      }
       if (lockScreen.ambientWallpaper != before.ambientWallpaper) {
         section['ambientWallpaper'] = lockScreen.ambientWallpaper;
       }
@@ -2643,6 +2691,10 @@ class ShellSettings {
         'chargingStats': lockScreen.chargingStats,
         'powerMenuOnLockScreen': lockScreen.powerMenuOnLockScreen,
         'alwaysOnDisplay': lockScreen.alwaysOnDisplay,
+        ...lockScreen.alwaysOnSchedule.toJson('alwaysOn'),
+        'musicTicker': lockScreen.musicTicker,
+        'text': lockScreen.text,
+        'dynamicClock': lockScreen.dynamicClock,
         'ambientWallpaper': lockScreen.ambientWallpaper,
         'depthWallpaper': lockScreen.depthWallpaper,
         'mediaArt': lockScreen.mediaArt,
@@ -3197,6 +3249,16 @@ class ShellSettings {
         alwaysOnDisplay: lockJson['alwaysOnDisplay'] is bool
             ? lockJson['alwaysOnDisplay'] as bool
             : defaults.lockScreen.alwaysOnDisplay,
+        alwaysOnSchedule: DaySchedule.fromJson(lockJson, 'alwaysOn'),
+        musicTicker: lockJson['musicTicker'] is bool
+            ? lockJson['musicTicker'] as bool
+            : defaults.lockScreen.musicTicker,
+        text: lockJson['text'] is String
+            ? lockJson['text'] as String
+            : defaults.lockScreen.text,
+        dynamicClock: lockJson['dynamicClock'] is bool
+            ? lockJson['dynamicClock'] as bool
+            : defaults.lockScreen.dynamicClock,
         ambientWallpaper: lockJson['ambientWallpaper'] is bool
             ? lockJson['ambientWallpaper'] as bool
             : defaults.lockScreen.ambientWallpaper,

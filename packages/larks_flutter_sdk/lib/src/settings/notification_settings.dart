@@ -3,6 +3,26 @@ import 'package:meta/meta.dart';
 import '../models/desktop_notification.dart';
 import '../models/notification_policy.dart';
 
+/// Android's colours for the screen flash, as they lie over the screen.
+enum ScreenFlashColor {
+  blue(0x4D0000FE),
+  azure(0x660080FF),
+  cyan(0x4D00FFFF),
+  springGreen(0x6600FF7F),
+  green(0x6600FF01),
+  chartreuse(0x6680FF00),
+  yellow(0x66FFFF00),
+  orange(0x66FF7F00),
+  red(0x66FE0000),
+  rose(0x4DFF017E),
+  magenta(0x4DFF00FE),
+  violet(0x667F00FF);
+
+  const ScreenFlashColor(this.argb);
+
+  final int argb;
+}
+
 /// Larks's `notifications` settings: Android's, with EvolutionX's own.
 @immutable
 class ShellNotificationSettings {
@@ -17,6 +37,8 @@ class ShellNotificationSettings {
     this.translucent = true,
     this.translucentLock = true,
     this.snooze = false,
+    this.screenFlash = false,
+    this.screenFlashColor = ScreenFlashColor.yellow,
   });
 
   /// Holds back popups, sound and vibration; critical ones still show.
@@ -52,6 +74,10 @@ class ShellNotificationSettings {
   /// show_notification_snooze: a notification can be put off for a while.
   final bool snooze;
 
+  /// screen_flash_notification: the screen flashes for what alerts.
+  final bool screenFlash;
+  final ScreenFlashColor screenFlashColor;
+
   /// Whether [notification] pops up over the apps. On the lock screen, and
   /// while the Dynamic Bar shows them ([dynamicBar]), only what can't wait
   /// does; what is critical, such as a ringing call or alarm, always does
@@ -85,6 +111,8 @@ class ShellNotificationSettings {
     bool? translucent,
     bool? translucentLock,
     bool? snooze,
+    bool? screenFlash,
+    ScreenFlashColor? screenFlashColor,
   }) {
     return ShellNotificationSettings(
       doNotDisturb: doNotDisturb ?? this.doNotDisturb,
@@ -97,6 +125,8 @@ class ShellNotificationSettings {
       translucent: translucent ?? this.translucent,
       translucentLock: translucentLock ?? this.translucentLock,
       snooze: snooze ?? this.snooze,
+      screenFlash: screenFlash ?? this.screenFlash,
+      screenFlashColor: screenFlashColor ?? this.screenFlashColor,
     );
   }
 
@@ -111,6 +141,8 @@ class ShellNotificationSettings {
     'translucent': translucent,
     'translucentLock': translucentLock,
     'snooze': snooze,
+    'screenFlash': screenFlash,
+    'screenFlashColor': screenFlashColor.name,
   };
 
   factory ShellNotificationSettings.fromJson(Object? value) {
@@ -137,6 +169,11 @@ class ShellNotificationSettings {
       translucent: on('translucent', defaults.translucent),
       translucentLock: on('translucentLock', defaults.translucentLock),
       snooze: on('snooze', defaults.snooze),
+      screenFlash: on('screenFlash', defaults.screenFlash),
+      screenFlashColor: ScreenFlashColor.values.firstWhere(
+        (color) => color.name == json['screenFlashColor'],
+        orElse: () => defaults.screenFlashColor,
+      ),
     );
   }
 
@@ -152,7 +189,9 @@ class ShellNotificationSettings {
         other.headsUpTimeout == headsUpTimeout &&
         other.translucent == translucent &&
         other.translucentLock == translucentLock &&
-        other.snooze == snooze;
+        other.snooze == snooze &&
+        other.screenFlash == screenFlash &&
+        other.screenFlashColor == screenFlashColor;
   }
 
   @override
@@ -167,5 +206,7 @@ class ShellNotificationSettings {
     translucent,
     translucentLock,
     snooze,
+    screenFlash,
+    screenFlashColor,
   );
 }

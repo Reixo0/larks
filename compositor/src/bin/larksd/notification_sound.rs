@@ -15,10 +15,15 @@
 //! (config_notificationFallbackVibePattern) instead. Nothing vibrates in
 //! silent mode or during a call (mInCallStateOffHook), and every vibration
 //! goes to hapticd as a notification's (USAGE_NOTIFICATION).
+//!
+//! "Notification cooldown" quiets an app that posts many in a short time, and
+//! "Camera flash" flashes the camera's light for what alerts.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tracing::warn;
@@ -62,6 +67,201 @@ const DEFAULT_VIBRATION: &str = "350:1,250:0,350:1";
 /// config_notificationFallbackVibePattern: 0, 100, 150, 100 ms.
 const FALLBACK_VIBRATION: &str = "100:1,150:0,100:1";
 
+static COOLDOWN: AtomicBool = AtomicBool::new(false);
+static CAMERA_FLASH: AtomicBool = AtomicBool::new(false);
+
+/// Takes the settings as they are now.
+pub(crate) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
+    for (key, setting) in [("cooldown", &COOLDOWN), ("cameraFlash", &CAMERA_FLASH)] {
+        let on = document
+            .get("notifications")
+            .and_then(|notifications| notifications.get(key))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !on && key == "cooldown" {
+            *lock(&POLITE) = None;
+        }
+        setting.store(on, Ordering::Relaxed);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// NotificationAttentionHelper's StrategyPerApp, with the values of
+/// SystemUiSystemPropertiesFlags: an app that alerts again within a minute is
+/// quieter, within ten seconds more silent, and loud again after a pause, ten
+/// silent ones, or once the user answers one.
+#[derive(Default)]
+struct Politeness {
+    apps: HashMap<String, App>,
+    /// Whose each notification is, for when the user clears it.
+    posted: HashMap<u32, String>,
+}
+
+#[derive(Clone, Copy)]
+struct App {
+    state: Polite,
+    last: Instant,
+    silenced: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Polite {
+    Loud,
+    Quiet,
+    Muted,
+}
+
+impl Polite {
+    /// NOTIF_VOLUME1 and NOTIF_VOLUME2.
+    fn volume(self) -> f64 {
+        match self {
+            Self::Loud => 1.0,
+            Self::Quiet => 0.3,
+            Self::Muted => 0.0,
+        }
+    }
+}
+
+/// NOTIF_COOLDOWN_T1, _T2 and _COUNTER_RESET.
+const QUIET_WITHIN: Duration = Duration::from_secs(60);
+const MUTED_WITHIN: Duration = Duration::from_secs(10);
+const MOST_MUTED: u32 = 10;
+
+static POLITE: Mutex<Option<Politeness>> = Mutex::new(None);
+
+impl Politeness {
+    /// How loud `notification` may be, at `now`.
+    fn posted(&mut self, notification: &Notification, now: Instant) -> f64 {
+        // Calls and alarms are exempt.
+        if notification.category == "alarm" || notification.category.starts_with("call") {
+            return 1.0;
+        }
+        let name = [
+            &notification.app_package,
+            &notification.desktop_entry,
+            &notification.app_name,
+        ]
+        .into_iter()
+        .find(|name| !name.is_empty())
+        .cloned()
+        .unwrap_or_default();
+        // The ids of a day at most: closing them takes them out.
+        if self.posted.len() < 4096 {
+            self.posted.insert(notification.id, name.clone());
+        }
+        let Some(app) = self.apps.get_mut(&name) else {
+            self.apps.insert(
+                name,
+                App {
+                    state: Polite::Loud,
+                    last: now,
+                    silenced: 0,
+                },
+            );
+            return 1.0;
+        };
+        let since = now.duration_since(app.last);
+        app.state = match app.state {
+            Polite::Loud if since < QUIET_WITHIN => Polite::Quiet,
+            Polite::Loud => Polite::Loud,
+            Polite::Quiet if since < MUTED_WITHIN => Polite::Muted,
+            Polite::Quiet if since > QUIET_WITHIN => Polite::Loud,
+            Polite::Quiet => Polite::Quiet,
+            Polite::Muted if app.silenced >= MOST_MUTED => Polite::Loud,
+            Polite::Muted if since > MUTED_WITHIN => Polite::Quiet,
+            Polite::Muted => Polite::Muted,
+        };
+        app.silenced = if app.state == Polite::Muted {
+            app.silenced + 1
+        } else {
+            0
+        };
+        app.last = now;
+        app.state.volume()
+    }
+
+    /// The user cleared or answered one: its app starts over.
+    fn closed(&mut self, id: u32, by_user: bool) {
+        if let Some(app) = self.posted.remove(&id)
+            && by_user
+        {
+            self.apps.remove(&app);
+        }
+    }
+}
+
+/// The loudest any of `events` may be under the cooldown.
+fn politeness(events: &[&NotificationEvent], quiet: bool) -> f64 {
+    if !COOLDOWN.load(Ordering::Relaxed) {
+        return 1.0;
+    }
+    let now = Instant::now();
+    let mut kept = lock(&POLITE);
+    let kept = kept.get_or_insert_default();
+    let mut volume = None::<f64>;
+    for event in events {
+        if event.kind == NotificationEventKind::Closed {
+            // 2: dismissed by the user.
+            kept.closed(event.notification_id, event.close_reason == 2);
+        } else if let Some(notification) = event
+            .notification
+            .as_ref()
+            .filter(|notification| sounds(notification, quiet))
+        {
+            let one = kept.posted(notification, now);
+            volume = Some(volume.map_or(one, |volume| volume.max(one)));
+        }
+    }
+    volume.unwrap_or(1.0)
+}
+
+/// The alarms that ring, for the light to flash along.
+static ALARMS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+fn alarm_rings() -> bool {
+    !lock(&ALARMS).is_empty()
+}
+
+/// Flashes the camera's light for what alerts.
+fn flash(events: &[&NotificationEvent], quiet: bool) {
+    let mut alarm = false;
+    let mut alert = false;
+    {
+        let mut alarms = lock(&ALARMS);
+        for event in events {
+            match event.notification.as_ref() {
+                Some(posted) if event.kind != NotificationEventKind::Closed => {
+                    if posted.category == "alarm" && posted.urgency != NotificationUrgency::Low {
+                        alarm |= alarms.insert(posted.id);
+                    } else {
+                        alarms.remove(&posted.id);
+                        alert |= flashes(posted, quiet);
+                    }
+                }
+                _ => {
+                    alarms.remove(&event.notification_id);
+                }
+            }
+        }
+    }
+    if CAMERA_FLASH.load(Ordering::Relaxed) && (alarm || alert) {
+        crate::button_actions::flash_torch(alarm.then_some(alarm_rings as fn() -> bool));
+    }
+}
+
+/// An Android app's own sound says nothing about the light.
+fn flashes(notification: &Notification, quiet: bool) -> bool {
+    notification.alert
+        && match notification.urgency {
+            NotificationUrgency::Low => false,
+            NotificationUrgency::Normal => !quiet,
+            NotificationUrgency::Critical => true,
+        }
+}
+
 /// What a batch of notification events does.
 #[derive(Debug, PartialEq, Eq)]
 struct Alert {
@@ -79,7 +279,13 @@ pub(super) fn play<'a>(
     in_call: bool,
     picked: Option<&str>,
 ) {
+    let events: Vec<&NotificationEvent> = events.into_iter().collect();
+    flash(&events, quiet);
+    let volume = politeness(&events, quiet);
     let mut alert = decide(events, quiet, ringer, vibrate_setting, in_call, picked);
+    if volume <= 0.0 {
+        return;
+    }
     if !crate::system_sound::policy().vibration {
         alert.vibration = None;
     }
@@ -97,8 +303,10 @@ pub(super) fn play<'a>(
         *last = Some(now);
     }
     if let Some(pattern) = alert.vibration {
+        // The pattern's steps are "milliseconds:strength", 0 or 1.
+        let pattern = pattern.replace(":1", &format!(":{volume}"));
         match Command::new("hapticctl")
-            .args(["pattern", pattern, "--usage", "notification"])
+            .args(["pattern", &pattern, "--usage", "notification"])
             .spawn()
         {
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
@@ -110,6 +318,7 @@ pub(super) fn play<'a>(
     };
     match Command::new("pw-play")
         .arg("--media-role=Notification")
+        .arg(format!("--volume={volume}"))
         .arg(&path)
         .spawn()
     {
@@ -224,6 +433,38 @@ mod tests {
 
     fn vibration(ringer: RingerMode, setting: bool, in_call: bool) -> Option<&'static str> {
         decide([&posted()], false, ringer, setting, in_call, None).vibration
+    }
+
+    #[test]
+    fn an_app_that_posts_many_cools_down() {
+        let mut kept = Politeness::default();
+        let start = Instant::now();
+        let mut event = posted().notification.unwrap();
+        let mut at = |kept: &mut Politeness, seconds: u64| {
+            kept.posted(&event, start + Duration::from_secs(seconds))
+        };
+        assert_eq!(at(&mut kept, 0), 1.0);
+        assert_eq!(at(&mut kept, 30), 0.3);
+        assert_eq!(at(&mut kept, 35), 0.0);
+        assert_eq!(at(&mut kept, 40), 0.0);
+        // A pause, then a longer one.
+        assert_eq!(at(&mut kept, 55), 0.3);
+        assert_eq!(at(&mut kept, 120), 1.0);
+        // Ten silent ones, then a loud one.
+        assert_eq!(at(&mut kept, 121), 0.3);
+        for second in 0..10 {
+            assert_eq!(at(&mut kept, 122 + second), 0.0);
+        }
+        assert_eq!(at(&mut kept, 132), 1.0);
+        assert_eq!(at(&mut kept, 133), 0.3);
+        // The user cleared one.
+        kept.closed(event.id, true);
+        event.app_name = "app".into();
+        assert_eq!(kept.posted(&event, start + Duration::from_secs(134)), 1.0);
+        for exempt in ["alarm", "call", "call.incoming"] {
+            event.category = exempt.into();
+            assert_eq!(kept.posted(&event, start + Duration::from_secs(135)), 1.0);
+        }
     }
 
     #[test]

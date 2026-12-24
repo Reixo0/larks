@@ -244,6 +244,48 @@ fn write_torch(level: u32) {
     }
 }
 
+/// Android's flash notification with the camera's light
+/// (FlashNotificationsController): on 350 ms and off 250 ms, twice, or while
+/// `ringing` says an alarm still does, 700 ms each. A torch that is on stays.
+pub(crate) fn flash_torch(ringing: Option<fn() -> bool>) {
+    static FLASHING: AtomicBool = AtomicBool::new(false);
+    /// WAKE_LOCK_TIMEOUT_MS: no alarm flashes for longer.
+    const LONGEST: Duration = Duration::from_secs(5 * 60);
+    if torch_lit() || FLASHING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let (on, off) = match ringing {
+        Some(_) => (700, 700),
+        None => (350, 250),
+    };
+    let spawned = std::thread::Builder::new()
+        .name("larks-flash".to_owned())
+        .spawn(move || {
+            let started = Instant::now();
+            let level = torch_level(torch_strength());
+            let mut flashes = 0;
+            while match ringing {
+                Some(ringing) => ringing() && started.elapsed() < LONGEST,
+                None => flashes < 2,
+            } {
+                // Someone lit it between two flashes: theirs now.
+                if torch_lit() {
+                    break;
+                }
+                write_torch(level);
+                std::thread::sleep(Duration::from_millis(on));
+                write_torch(0);
+                std::thread::sleep(Duration::from_millis(off));
+                flashes += 1;
+            }
+            FLASHING.store(false, Ordering::Release);
+        });
+    if let Err(error) = spawned {
+        FLASHING.store(false, Ordering::Release);
+        warn!(%error, "the camera's light did not flash");
+    }
+}
+
 /// Turns the torch over, and off again by itself if the settings say so.
 pub(crate) fn toggle_torch() {
     static TURN: AtomicU64 = AtomicU64::new(0);

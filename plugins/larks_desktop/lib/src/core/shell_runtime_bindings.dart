@@ -2,6 +2,9 @@ import 'package:larks_desktop/src/core/state/adaptive_brightness.dart';
 import 'package:larks_desktop/src/core/state/airplane.dart';
 import 'package:larks_desktop/src/core/state/cooling.dart';
 import 'package:larks_desktop/src/core/state/day_schedules.dart';
+
+import '../phone/lock/music_ticker.dart';
+
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 import 'package:larks_desktop/src/phone/notifications/notification_open.dart';
@@ -139,6 +142,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     // Night Light, the dark theme's schedule and adaptive brightness run
     // whether or not the shade was ever opened.
     ref.watch(daySchedulesProvider);
+    ref.watch(musicTickerProvider);
     ref.watch(adaptiveBrightnessProvider.select((_) => null));
     ref.listen<bool>(
       referenceShellProvider.select((state) => state.lockLayerVisible),

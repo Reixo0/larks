@@ -176,6 +176,10 @@ impl BrightnessProviders {
                     self.dimmed.entry(connector.to_owned()).or_insert(from);
                     (to, duration, ease_in_out_cubic)
                 }
+                BrightnessFade::To { level, duration } => {
+                    self.dimmed.entry(connector.to_owned()).or_insert(from);
+                    (level.clamp(0.0, 1.0), duration, ease_in_out_cubic)
+                }
                 BrightnessFade::DimFraction {
                     factor,
                     floor,

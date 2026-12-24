@@ -764,6 +764,8 @@ impl SettingsManager {
         crate::text_size::follow(&manager.document);
         crate::display_cutout::follow(&manager.document);
         crate::notification_history::follow(&manager.document);
+        crate::notification_sound::follow(&manager.document);
+        crate::ambient_display::follow(&manager.document);
         Ok(manager)
     }
 
@@ -896,14 +898,11 @@ impl SettingsManager {
     }
 
     /// Always-on display (`lockScreen.alwaysOnDisplay`): off by default so the
-    /// owner can toggle it in Phone Settings instead of renaming files.
+    /// owner can toggle it in Phone Settings instead of renaming files. "Always
+    /// show when charging" (doze_on_charge) turns it on beside the charger.
     pub(super) fn always_on_display(&self) -> bool {
-        self.document
-            .get("lockScreen")
-            .and_then(Value::as_object)
-            .and_then(|lock| lock.get("alwaysOnDisplay"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
+        self.lock_screen_bool("alwaysOnDisplay", false)
+            || self.lock_screen_bool("alwaysOnCharging", false) && crate::system_sound::charging()
     }
 
     /// Whether the phone's home and lock screens turn with the phone; off
@@ -1271,6 +1270,8 @@ impl SettingsManager {
         crate::text_size::follow(&self.document);
         crate::display_cutout::follow(&self.document);
         crate::notification_history::follow(&self.document);
+        crate::notification_sound::follow(&self.document);
+        crate::ambient_display::follow(&self.document);
         Ok(())
     }
 

@@ -345,6 +345,8 @@ enum BrightnessCommand {
 pub(super) enum BrightnessFade {
     /// Down to a raw backlight code, keeping the level it left.
     Dim { raw: u32, duration: Duration },
+    /// To a level the settings give, keeping the level it left.
+    To { level: f64, duration: Duration },
     /// Down to a fraction of the kept level (with a minimum floor), keeping
     /// the level it left for a later restore.
     DimFraction {

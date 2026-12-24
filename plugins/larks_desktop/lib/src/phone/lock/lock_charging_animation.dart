@@ -1,5 +1,21 @@
 part of 'lock_screen_layer.dart';
 
+/// How long the animation plays on the always-on display, its fade out at the
+/// end included. The panel then keeps the still picture without it: it cannot
+/// keep one that moves. larksd's LIVE_LIMIT is a little longer.
+const Duration kAmbientChargingRun = Duration(milliseconds: 8800);
+const Duration _ambientChargingFade = Duration(milliseconds: 1000);
+
+/// What is left of the animation's run on the always-on display that entered
+/// at [since].
+Duration ambientChargingLeft(DateTime? since, DateTime now) {
+  if (since == null) return Duration.zero;
+  final left = kAmbientChargingRun - now.difference(since);
+  if (left.isNegative) return Duration.zero;
+  // A clock set back does not make it longer.
+  return left > kAmbientChargingRun ? kAmbientChargingRun : left;
+}
+
 /// EvolutionX's ChargingAnimationView (styles 0..7): visual charging effects
 /// on the lock screen and/or AOD.
 ///
@@ -59,10 +75,23 @@ class _LockChargingAnimationState extends ConsumerState<_LockChargingAnimation>
     final charging = ref.watch(batteryProvider.select((b) => b.charging));
     final ls = ref.watch(shellSettingsProvider.select((s) => s.lockScreen));
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    var opacity = 1.0;
+    if (widget.ambient) {
+      final bridge = ref.read(larksBridgeProvider);
+      if (!bridge.ambientDisplayPulse) {
+        final left = ambientChargingLeft(
+          bridge.ambientDisplayLiveSince,
+          DateTime.now(),
+        );
+        opacity = (left.inMilliseconds / _ambientChargingFade.inMilliseconds)
+            .clamp(0.0, 1.0);
+      }
+    }
     final visible =
         charging &&
         ls.chargingAnimation &&
         !disableAnimations &&
+        opacity > 0.0 &&
         (widget.ambient ? ls.chargingShowOnAod : ls.chargingShowOnLockscreen);
 
     _syncTicker(visible);
@@ -79,8 +108,8 @@ class _LockChargingAnimationState extends ConsumerState<_LockChargingAnimation>
             time: _elapsed,
             style: ls.chargingAnimationStyle,
             colorMode: ls.chargingColorMode,
-            rippleOpacity: ls.chargingRippleOpacity / 100.0,
-            glowIntensity: ls.chargingGlowIntensity / 100.0,
+            rippleOpacity: ls.chargingRippleOpacity / 100.0 * opacity,
+            glowIntensity: ls.chargingGlowIntensity / 100.0 * opacity,
             arcCount: ls.chargingArcCount,
             accentColor: scheme.primary,
           ),
@@ -156,9 +185,11 @@ class _ChargingAnimationPainter extends CustomPainter {
     for (var i = 0; i < 5; i++) {
       final seed = i * 1.256637 + 0.4;
       final phase = time * (0.55 + i * 0.11) + seed * 2.1;
-      final xFrac = 0.5 + 0.34 * math.sin(time * (0.28 + i * 0.07) + seed * 3.1);
+      final xFrac =
+          0.5 + 0.34 * math.sin(time * (0.28 + i * 0.07) + seed * 3.1);
       final yFrac =
-          0.18 + 0.68 * (0.5 + 0.5 * math.cos(time * (0.22 + i * 0.05) + seed * 1.7));
+          0.18 +
+          0.68 * (0.5 + 0.5 * math.cos(time * (0.22 + i * 0.05) + seed * 1.7));
       final cx = w * xFrac;
       final cy = h * yFrac;
       final radius =
@@ -259,7 +290,10 @@ class _ChargingAnimationPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [c.withValues(alpha: a), c.withValues(alpha: 0.0)],
+          colors: [
+            c.withValues(alpha: a),
+            c.withValues(alpha: 0.0),
+          ],
         ).createShader(Rect.fromLTRB(x - 4, headY, x + 4, headY + tailLen));
       canvas.drawLine(Offset(x, headY), Offset(x, headY + tailLen), paint);
     }
@@ -307,7 +341,8 @@ class _ChargingAnimationPainter extends CustomPainter {
     final rBase = math.min(w, h) * 0.36;
     for (var i = 0; i < 4; i++) {
       final cx = w * (0.5 + 0.32 * math.sin(time * (0.2 + i * 0.06) + i * 1.7));
-      final cy = h * (0.45 + 0.3 * math.cos(time * (0.18 + i * 0.05) + i * 2.3));
+      final cy =
+          h * (0.45 + 0.3 * math.cos(time * (0.18 + i * 0.05) + i * 2.3));
       final r = rBase * (0.85 + 0.25 * math.sin(time * 0.4 + i));
       final a = (glowIntensity * 0.36).clamp(0.0, 1.0);
       final c = _color(i * 90.0);

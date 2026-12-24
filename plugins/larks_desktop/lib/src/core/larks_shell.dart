@@ -30,6 +30,7 @@ import 'output/input_layout_publisher.dart';
 import '../phone/screenshot/mobile_screenshot_flash.dart';
 import '../phone/clipboard/clipboard_overlay.dart';
 import '../phone/launch/phone_button_actions.dart';
+import '../phone/notifications/screen_flash.dart';
 import '../phone/launch/screen_rotation_animation.dart';
 import '../phone/lock/screen_power_animation.dart';
 import 'session/power_session_surface.dart';
@@ -396,6 +397,7 @@ class _ProfileScene extends StatelessWidget {
                       const MobileScreenshotFlash(),
                       const PowerMenuShortcut(),
                       const PhoneButtonActions(),
+                      const ScreenFlashLayer(),
                     ],
                   ),
                 ),

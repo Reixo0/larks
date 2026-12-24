@@ -563,6 +563,10 @@ class LarksBridge {
   /// notifications too.
   bool get ambientDisplayPulse => _session.ambientDisplayPulse;
 
+  /// When the always-on picture entered with the charging animation to play
+  /// first; null when it entered still, or left.
+  DateTime? get ambientDisplayLiveSince => _session.ambientDisplayLiveSince;
+
   /// Wakes the screen for a notification. On a locked phone whose screen is
   /// dark, larksd lights the always-on picture for a few seconds when its
   /// profile has a pulse; otherwise the screen turns on as usual.

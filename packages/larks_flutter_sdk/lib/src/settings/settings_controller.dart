@@ -526,6 +526,10 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     );
   }
 
+  void setAlwaysOnDisplay(bool on) => _update(
+    state.copyWith(lockScreen: state.lockScreen.copyWith(alwaysOnDisplay: on)),
+  );
+
   void setIdleDpmsEnabled(bool value) {
     _update(
       state.copyWith(power: state.power.copyWith(idleDpmsEnabled: value)),

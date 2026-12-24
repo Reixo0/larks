@@ -33,6 +33,32 @@ void main() {
     expect(DayWindow.between(DateTime(2026, 5, 1, 16), 780, 780).on, isFalse);
   });
 
+  test('from sunset till a time, and from a time till sunrise', () {
+    const madrid = GeoPlace(40.4, -3.68);
+    final now = DateTime(2026, 12, 22, 12);
+    final night = DayWindow.night(now, madrid);
+    DayWindow at(DayScheduleMode mode, int hour, {GeoPlace? place = madrid}) =>
+        DaySchedule(
+          mode: mode,
+          start: 23 * 60,
+          end: 60,
+        ).at(DateTime(2026, 12, 22, hour), place: place)!;
+    // Noon: off, until the sun sets or the time comes.
+    final sunset = at(DayScheduleMode.sunset, 12);
+    expect(sunset.on, isFalse);
+    expect(sunset.since, DateTime(2026, 12, 22, 1));
+    if (!night.on) expect(sunset.until, night.until);
+    final sunrise = at(DayScheduleMode.sunrise, 12);
+    if (!night.on) expect(sunrise.on, isFalse);
+    expect(at(DayScheduleMode.sunrise, 23).on, isTrue);
+    expect(at(DayScheduleMode.sunrise, 23).since, DateTime(2026, 12, 22, 23));
+    // No place known: Android's own evening and morning.
+    expect(at(DayScheduleMode.sunset, 23, place: null).on, isTrue);
+    expect(at(DayScheduleMode.sunset, 2, place: null).on, isFalse);
+    expect(at(DayScheduleMode.sunrise, 2, place: null).on, isTrue);
+    expect(at(DayScheduleMode.sunrise, 7, place: null).on, isFalse);
+  });
+
   test('what the user chose holds until the next turn', () {
     final window = DayWindow.between(
       DateTime(2026, 12, 22, 23),

@@ -154,6 +154,13 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
     duration: const Duration(milliseconds: 420),
   )..addStatusListener(_ambientStatusChanged);
 
+  /// The clock's share of the always-on look. It thins and grows back on its
+  /// own time and curve, as FlexClockViewGroup's (AOD_TRANSITION_DURATION).
+  late final AnimationController _clockDoze = AnimationController(
+    vsync: this,
+    duration: androidDuration(800),
+  );
+
   /// The [LockScreenLayer.ambientOnly] picture's fade over the phone.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
@@ -191,6 +198,7 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
     if (widget.ambientOnly) {
       _ambientShown = true;
       _ambient.value = 1.0;
+      _clockDoze.value = 1.0;
     }
     final bridge = ref.read(larksBridgeProvider);
     _ambientChanges = bridge.ambientDisplay.listen(_ambientChanged);
@@ -221,21 +229,47 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
   /// it again before it asks for the rest back.
   void _ambientChanged(bool active) {
     final pulse = active && ref.read(larksBridgeProvider).ambientDisplayPulse;
-    if (pulse != _pulse && mounted) setState(() => _pulse = pulse);
+    final live = active
+        ? ref.read(larksBridgeProvider).ambientDisplayLiveSince
+        : null;
+    // The charging animation starts over with each always-on picture.
+    if ((pulse != _pulse || live != null) && mounted) {
+      setState(() => _pulse = pulse);
+    }
     final fade = widget.ambientOnly ? _reveal : _ambient;
     if (!active) {
       fade.animateBack(0.0, curve: AndroidInterpolators.standardDecelerate);
+      if (!widget.ambientOnly) {
+        _clockDoze.animateBack(0.0, curve: AndroidInterpolators.emphasized);
+      }
       return;
     }
+    final thinned = _clockDoze.animateTo(
+      1.0,
+      curve: AndroidInterpolators.emphasized,
+    );
     fade.animateTo(1.0, curve: AndroidInterpolators.fastOutSlowIn).then((
       _,
     ) async {
+      await thinned;
+      // The panel keeps only a still picture: the charging animation first.
+      final left = ambientChargingLeft(live, DateTime.now());
+      if (left > Duration.zero) {
+        await Future<void>.delayed(left + const Duration(milliseconds: 50));
+        if (!mounted) return;
+        if (ref.read(larksBridgeProvider).ambientDisplayLiveSince != live) {
+          return;
+        }
+      }
       // The last fade frame is drawn at the end of this one and handed to
       // the display by the next.
       await SchedulerBinding.instance.endOfFrame;
       await SchedulerBinding.instance.endOfFrame;
       final bridge = ref.read(larksBridgeProvider);
-      if (mounted && fade.value == 1.0 && bridge.ambientDisplayActive) {
+      if (mounted &&
+          fade.value == 1.0 &&
+          _clockDoze.value == 1.0 &&
+          bridge.ambientDisplayActive) {
         bridge.ambientDisplayReady();
       }
     });
@@ -265,6 +299,7 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
   void dispose() {
     _ambientChanges?.cancel();
     _ambient.dispose();
+    _clockDoze.dispose();
     _reveal.dispose();
     _entrance.dispose();
     _glass.dispose();
@@ -355,6 +390,7 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
                     ambientOnly: ambientOnly,
                     desktop: desktop,
                     ambient: desktop ? kAlwaysDismissedAnimation : _ambient,
+                    clockDoze: desktop ? kAlwaysDismissedAnimation : _clockDoze,
                     ambientCharging: _ambientShown || ambientOnly,
                     pulse: _pulse && !desktop,
                   ),

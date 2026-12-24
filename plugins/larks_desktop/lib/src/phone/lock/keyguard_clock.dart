@@ -126,17 +126,17 @@ class _KeyguardGeometry {
   );
 }
 
-/// The clock's font axes: Android's default clock on the lock screen
-/// (weight 600, width 100, round), thinning on the always-on display to
-/// FlexClockTextView's AOD axes (weight 74 large or 133 small, width 43).
-List<FontVariation> _keyguardClockAxes({
-  required bool large,
-  required double doze,
-}) => <FontVariation>[
-  FontVariation('wght', ui.lerpDouble(600, large ? 74 : 133, doze)!),
-  FontVariation('wdth', ui.lerpDouble(100, 43, doze)!),
-  const FontVariation('ROND', 100),
-];
+/// The clock's font axes: Android's default clock on the lock screen (weight
+/// 500, width 100, round), thinning on the always-on display to weight 200 and
+/// width 85 in both sizes (FlexClockTextView; its 74, 133 and 43 are the older
+/// FLEX_CLOCK_ID's). Android draws it with Google Sans Flex Clock: at 210 and
+/// 90 this font's strokes and digits measure as EvolutionX's do.
+List<FontVariation> _keyguardClockAxes({required double doze}) =>
+    <FontVariation>[
+      FontVariation('wght', ui.lerpDouble(500, 210, doze)!),
+      FontVariation('wdth', ui.lerpDouble(100, 90, doze)!),
+      const FontVariation('ROND', 100),
+    ];
 
 TextPainter _keyguardClockText(
   String text, {
@@ -259,7 +259,7 @@ class _KeyguardClock extends ConsumerWidget {
         final timeWidth = _keyguardClockText(
           time,
           fontSize: geometry.smallFontSize,
-          axes: _keyguardClockAxes(large: false, doze: 0),
+          axes: _keyguardClockAxes(doze: 0),
           color: color,
           features: const [FontFeature.proportionalFigures()],
         ).width;
@@ -375,7 +375,7 @@ class _LargeClockPainter extends CustomPainter {
     final alpha = 1.0 - hidden.value;
     if (alpha <= 0.0 || digits.length != 4) return;
     final fontSize = geometry.largeFontSize;
-    final axes = _keyguardClockAxes(large: true, doze: doze.value);
+    final axes = _keyguardClockAxes(doze: doze.value);
     final paintColor = color.withValues(alpha: color.a * alpha);
     for (var i = 0; i < 4; i++) {
       final cell = geometry.largeCellAt(i);
@@ -431,7 +431,7 @@ class _SmallClockPainter extends CustomPainter {
     final painter = _keyguardClockText(
       time,
       fontSize: fontSize,
-      axes: _keyguardClockAxes(large: false, doze: doze.value),
+      axes: _keyguardClockAxes(doze: doze.value),
       color: color.withValues(alpha: color.a * alpha),
       features: const [FontFeature.proportionalFigures()],
     );
@@ -482,7 +482,18 @@ class _KeyguardBottomArea extends ConsumerWidget {
     final lines = chip
         ? const <String>[]
         : watchKeyguardChargingLines(context, ref);
-    final charging = lines.isEmpty ? null : lines.join('\n');
+    // The owner's text takes turns with the charging state, and shows under
+    // the chip's place only while that is empty.
+    final free =
+        !chip ||
+        ref.watch(dynamicBarProvider.select((s) => s.keyguardEvent == null));
+    final text = ref.watch(
+      shellSettingsProvider.select((s) => s.lockScreen.text),
+    );
+    final said = <String>[
+      if (lines.isNotEmpty) lines.join('\n'),
+      if (free && text.isNotEmpty) text,
+    ];
     final size = MediaQuery.sizeOf(context);
     final geometry = _KeyguardGeometry(size);
     final dp = geometry.dp;
@@ -527,30 +538,90 @@ class _KeyguardBottomArea extends ConsumerWidget {
               height: _KeyguardGeometry.indicationHeight * dp,
               child: ValueListenableBuilder<bool>(
                 valueListenable: hint,
-                builder: (context, hinting, _) {
-                  final text = hinting ? l10n.lockIndicationSwipeUp : charging;
-                  return AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    // The chip takes touches: _KeyguardDynamicBar draws it.
-                    child: text == null
-                        ? const SizedBox.shrink()
-                        : Center(
-                            key: ValueKey<String>(text),
-                            child: Text(
-                              text,
-                              maxLines: 2,
-                              textAlign: TextAlign.center,
-                              textScaler: TextScaler.noScaling,
-                              style: style,
-                            ),
-                          ),
-                  );
-                },
+                // The chip takes touches: _KeyguardDynamicBar draws it.
+                builder: (context, hinting, _) => _KeyguardIndication(
+                  said: hinting ? [l10n.lockIndicationSwipeUp] : said,
+                  style: style,
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The indication line: each of [said] in turn
+/// (KeyguardIndicationRotateTextViewController).
+class _KeyguardIndication extends ConsumerStatefulWidget {
+  const _KeyguardIndication({required this.said, required this.style});
+
+  final List<String> said;
+  final TextStyle style;
+
+  @override
+  ConsumerState<_KeyguardIndication> createState() =>
+      _KeyguardIndicationState();
+}
+
+class _KeyguardIndicationState extends ConsumerState<_KeyguardIndication> {
+  /// DEFAULT_INDICATION_SHOW_LENGTH.
+  static const Duration _each = Duration(milliseconds: 3500);
+
+  Timer? _turn;
+  int _at = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(_KeyguardIndication old) {
+    super.didUpdateWidget(old);
+    if (old.said.length != widget.said.length) _follow();
+  }
+
+  void _follow() {
+    _turn?.cancel();
+    _turn = null;
+    _at = 0;
+    if (widget.said.length < 2) return;
+    _turn = Timer.periodic(_each, (_) {
+      // Nothing moves on a dark screen or the always-on display.
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) return;
+      if (ref.read(larksBridgeProvider).ambientDisplayActive) return;
+      setState(() => _at = (_at + 1) % widget.said.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _turn?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = _at < widget.said.length ? widget.said[_at] : null;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: text == null
+          ? const SizedBox.shrink()
+          : Center(
+              key: ValueKey<String>(text),
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                textScaler: TextScaler.noScaling,
+                style: widget.style,
+              ),
+            ),
     );
   }
 }

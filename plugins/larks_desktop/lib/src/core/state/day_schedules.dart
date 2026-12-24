@@ -12,7 +12,8 @@ import 'package:larks_flutter_sdk/settings.dart';
 /// Android's ColorDisplayService and UiModeManagerService: turns Night Light
 /// and the dark theme on and off by their schedules, and tints the screen
 /// while Night Light is on. What the user switches by hand holds until the
-/// schedule's next turn. Extra dim and LiveDisplay share the tint. Night Light turns at
+/// schedule's next turn. The always-on display's schedule turns its setting
+/// the same way (EvolutionX's AutoAODService). Extra dim and LiveDisplay share the tint. Night Light turns at
 /// once; the dark theme waits
 /// until the screen is off, so nothing changes under the user's eyes.
 final daySchedulesProvider = NotifierProvider<DaySchedulesController, void>(
@@ -35,11 +36,13 @@ class DaySchedulesController extends Notifier<void> {
   /// its schedule changed, which then decides.
   DateTime? _nightChanged;
   DateTime? _darkChanged;
+  DateTime? _alwaysOnChanged;
 
   /// When the dark schedule was last changed: it too waits for the screen.
   DateTime? _darkConfigured;
 
   ShellDisplaySettings? _display;
+  (DaySchedule, bool)? _alwaysOn;
   bool _dark = true;
   bool _screenOn = true;
   DateTime _screenOnSince = DateTime.now();
@@ -53,14 +56,16 @@ class DaySchedulesController extends Notifier<void> {
 
   @override
   void build() {
-    final (night, dark) = _load();
+    final (night, dark, alwaysOn) = _load();
     _nightChanged = night;
     _darkChanged = dark;
+    _alwaysOnChanged = alwaysOn;
     ref.listen(
       shellSettingsProvider.select((s) => s.display),
       (_, _) => _soon(),
     );
     ref.listen(shellSettingsProvider.select(_isDark), (_, _) => _soon());
+    ref.listen(shellSettingsProvider.select(_alwaysOnOf), (_, _) => _soon());
     ref.listen(shellSettingsSyncStatusProvider, (_, _) => _soon());
     final lifecycle = AppLifecycleListener(
       onStateChange: (state) => _screenChanged(_lit(state)),
@@ -87,6 +92,11 @@ class DaySchedulesController extends Notifier<void> {
   static bool _isDark(ShellSettings settings) =>
       settings.appearance.colorSchemePreference !=
       DesktopColorSchemePreference.preferLight;
+
+  static (DaySchedule, bool) _alwaysOnOf(ShellSettings settings) => (
+    settings.lockScreen.alwaysOnSchedule,
+    settings.lockScreen.alwaysOnDisplay,
+  );
 
   void _screenChanged(bool on) {
     if (on && ref.read(larksBridgeProvider).ambientDisplayActive) return;
@@ -124,6 +134,7 @@ class DaySchedulesController extends Notifier<void> {
     }
     final display = settings.display;
     final dark = _isDark(settings);
+    final alwaysOn = _alwaysOnOf(settings);
     final now = DateTime.now();
     if (before != null) {
       var changed = false;
@@ -142,22 +153,38 @@ class DaySchedulesController extends Notifier<void> {
         _darkChanged = now;
         changed = true;
       }
+      if (_alwaysOn case (final schedule, final on)) {
+        if (alwaysOn.$1 != schedule) {
+          _alwaysOnChanged = null;
+          changed = true;
+        } else if (alwaysOn.$2 != on) {
+          _alwaysOnChanged = now;
+          changed = true;
+        }
+      }
       if (changed) _save();
     }
     _display = display;
     _dark = dark;
+    _alwaysOn = alwaysOn;
     _tint(display, before);
-    _turn(display, dark, now);
+    _turn(display, dark, alwaysOn, now);
   }
 
   /// Switches what its schedule wants otherwise, then waits for the next
   /// turn. A switch comes back through the settings.
-  void _turn(ShellDisplaySettings display, bool dark, DateTime now) {
+  void _turn(
+    ShellDisplaySettings display,
+    bool dark,
+    (DaySchedule, bool) alwaysOn,
+    DateTime now,
+  ) {
     _next?.cancel();
     _next = null;
     final sun =
-        display.nightLightSchedule.mode == DayScheduleMode.sun ||
-        display.darkSchedule.mode == DayScheduleMode.sun;
+        display.nightLightSchedule.sun ||
+        display.darkSchedule.sun ||
+        alwaysOn.$1.sun;
     final place = sun ? _place() : null;
     final controller = ref.read(shellSettingsProvider.notifier);
     final night = display.nightLightSchedule.at(now, place: place);
@@ -173,9 +200,17 @@ class DaySchedulesController extends Notifier<void> {
       final on = theme.wanted(current: dark, changed: _darkChanged);
       if (on != dark && _unseen(theme.since)) controller.setDarkTheme(on);
     }
-    if (night == null && theme == null) return;
+    final ambient = alwaysOn.$1.at(now, place: place);
+    if (ambient != null) {
+      final on = ambient.wanted(
+        current: alwaysOn.$2,
+        changed: _alwaysOnChanged,
+      );
+      if (on != alwaysOn.$2) controller.setAlwaysOnDisplay(on);
+    }
+    if (night == null && theme == null && ambient == null) return;
     var wait = _look;
-    for (final until in [night?.until, theme?.until]) {
+    for (final until in [night?.until, theme?.until, ambient?.until]) {
       if (until == null) continue;
       final left = until.difference(now) + const Duration(milliseconds: 50);
       if (left < wait) wait = left;
@@ -272,7 +307,7 @@ class DaySchedulesController extends Notifier<void> {
     return home == null ? null : File('$home/.config/larks/day-schedules.json');
   }
 
-  static (DateTime?, DateTime?) _load() {
+  static (DateTime?, DateTime?, DateTime?) _load() {
     try {
       final data = jsonDecode(_file()!.readAsStringSync());
       DateTime? time(String key) {
@@ -280,9 +315,9 @@ class DaySchedulesController extends Notifier<void> {
         return value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
       }
 
-      return (time('nightLight'), time('dark'));
+      return (time('nightLight'), time('dark'), time('alwaysOn'));
     } on Object {
-      return (null, null);
+      return (null, null, null);
     }
   }
 
@@ -294,6 +329,7 @@ class DaySchedulesController extends Notifier<void> {
         jsonEncode(<String, int>{
           'nightLight': ?_nightChanged?.millisecondsSinceEpoch,
           'dark': ?_darkChanged?.millisecondsSinceEpoch,
+          'alwaysOn': ?_alwaysOnChanged?.millisecondsSinceEpoch,
         }),
       );
     } on FileSystemException catch (error) {

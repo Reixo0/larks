@@ -120,7 +120,9 @@ class _LockPictureStageState extends ConsumerState<LockPictureStage> {
     };
     Widget clock(_KeyguardClockLayer layer) => _KeyguardClock(
       layer: layer,
-      small: kAlwaysDismissedAnimation,
+      small: settings.dynamicClock
+          ? kAlwaysDismissedAnimation
+          : kAlwaysCompleteAnimation,
       doze: kAlwaysDismissedAnimation,
       clockScale: scale,
     );

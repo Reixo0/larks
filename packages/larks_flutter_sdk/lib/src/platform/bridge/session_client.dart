@@ -30,6 +30,7 @@ final class BridgeSessionClient {
   static const int _saverEnter = 6;
   static const int _saverLeave = 7;
   static const int _saverDrop = 8;
+  static const int _ambientEnterLive = 9;
   static const int _ambientReady = 1;
   static const int _ambientPulse = 2;
   static final Uint8List _hapticPrewarmPayload = Uint8List.fromList(const <int>[
@@ -139,6 +140,11 @@ final class BridgeSessionClient {
   bool get ambientDisplayPulse => _ambientDisplayPulse;
   bool _ambientDisplayPulse = false;
 
+  /// When the picture last entered with the charging animation to play first;
+  /// null when it entered still, or left.
+  DateTime? get ambientDisplayLiveSince => _ambientDisplayLiveSince;
+  DateTime? _ambientDisplayLiveSince;
+
   /// True when the screen is playing its non-AOD screen-off animation to black;
   /// false when the panel wakes and should play the screen-on reveal.
   Stream<bool> get screenPowerOff => _screenPowerOff.stream;
@@ -156,15 +162,19 @@ final class BridgeSessionClient {
       return null;
     }
     switch (data.getUint8(0)) {
-      case _ambientEnter || _ambientEnterPulse:
+      case _ambientEnter || _ambientEnterPulse || _ambientEnterLive:
         if (data.lengthInBytes != 1) return null;
         _ambientDisplayActive = true;
+        _ambientDisplayLiveSince = data.getUint8(0) == _ambientEnterLive
+            ? DateTime.now()
+            : null;
         _ambientDisplayPulse = data.getUint8(0) == _ambientEnterPulse;
         _ambientDisplay.add(true);
       case _ambientLeave:
         if (data.lengthInBytes != 1) return null;
         _ambientDisplayActive = false;
         _ambientDisplayPulse = false;
+        _ambientDisplayLiveSince = null;
         _ambientDisplay.add(false);
       case _saverEnter:
         screenSaver.value = ScreenSaverPhase.shown;

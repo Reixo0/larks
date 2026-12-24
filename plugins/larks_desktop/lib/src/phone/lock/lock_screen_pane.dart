@@ -58,6 +58,7 @@ class _LockScreenPane extends ConsumerStatefulWidget {
     required this.authenticationEnabled,
     required this.desktop,
     this.ambient = kAlwaysDismissedAnimation,
+    this.clockDoze = kAlwaysDismissedAnimation,
     this.ambientOnly = false,
     this.ambientCharging = false,
     this.pulse = false,
@@ -77,6 +78,9 @@ class _LockScreenPane extends ConsumerStatefulWidget {
   /// wallpaper's subject and the fingerprint mark. Everything else fades
   /// with it.
   final Animation<double> ambient;
+
+  /// The same for the clock's weight and width, which have their own curve.
+  final Animation<double> clockDoze;
 
   /// The always-on picture is a notification's pulse: the notifications
   /// stay in it.
@@ -543,7 +547,13 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
       final hasMedia = ref.watch(
         mediaCardProvider.select((c) => c?.active ?? false),
       );
-      _syncClockSize(widget.authenticationEnabled && (hasNotifs || hasMedia));
+      final dynamicClock = ref.watch(
+        shellSettingsProvider.select((s) => s.lockScreen.dynamicClock),
+      );
+      _syncClockSize(
+        widget.authenticationEnabled &&
+            (!dynamicClock || hasNotifs || hasMedia),
+      );
     }
 
     return LayoutBuilder(
@@ -632,7 +642,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                           _KeyguardClock(
                             layer: _KeyguardClockLayer.largeTime,
                             small: _clockSmall,
-                            doze: widget.ambient,
+                            doze: widget.clockDoze,
                             clockScale: lockSettings.clockScale,
                           ),
                       ],
@@ -729,7 +739,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                           _KeyguardClock(
                             layer: _KeyguardClockLayer.overlay,
                             small: _clockSmall,
-                            doze: widget.ambient,
+                            doze: widget.clockDoze,
                             clockScale: lockSettings.clockScale,
                             // The phone is dark but the desk keeps the session.
                             caption: widget.ambientOnly
