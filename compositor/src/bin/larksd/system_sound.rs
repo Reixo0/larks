@@ -138,6 +138,11 @@ pub(crate) fn play(sound: SystemSound) {
 }
 
 /// Runs `command` beside the loop and reaps it.
+/// Android's charging vibration (Notifier.CHARGING_VIBRATION_EFFECT): 640 ms
+/// that swell to half strength and fade. Its 40 ms steps are taken in pairs:
+/// the motor plays a fixed click for anything under 60 ms.
+const CHARGING_VIBRATION: &str = "80:0.01,80:0.07,80:0.22,80:0.4,80:0.44,80:0.26,80:0.1,80:0.02";
+
 fn run(command: &mut Command) {
     match command.spawn() {
         Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
@@ -209,11 +214,9 @@ fn follow_charger() -> zbus::Result<()> {
         if on_battery && !now {
             play(SystemSound::Charging);
             if policy().charging_vibrates() {
-                // Android's charging vibration swells and fades; this motor
-                // has one strength, so it is one short pulse.
                 run(Command::new("hapticctl").args([
                     "pattern",
-                    "60:1",
+                    CHARGING_VIBRATION,
                     "--usage",
                     "hardware-feedback",
                 ]));
@@ -231,6 +234,24 @@ mod tests {
 
     fn policy_of(document: Value) -> Policy {
         Policy::of(document.as_object().unwrap())
+    }
+
+    #[test]
+    fn the_charging_vibration_lasts_as_long_as_androids() {
+        let steps: Vec<(u32, f64)> = CHARGING_VIBRATION
+            .split(',')
+            .map(|step| {
+                let (time, strength) = step.split_once(':').unwrap();
+                (time.parse().unwrap(), strength.parse().unwrap())
+            })
+            .collect();
+        assert_eq!(steps.iter().map(|step| step.0).sum::<u32>(), 640);
+        // Shorter ones play as a fixed click.
+        assert!(
+            steps
+                .iter()
+                .all(|&(time, strength)| time >= 60 && strength <= 0.5)
+        );
     }
 
     #[test]
