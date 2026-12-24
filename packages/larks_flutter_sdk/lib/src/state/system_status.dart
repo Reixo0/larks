@@ -52,12 +52,49 @@ final clockLocaleProvider = Provider<String>((ref) {
 
 /// Emits immediately and then exactly at minute boundaries. Every clock in the
 /// shell renders only `HH:mm`, so a per-second rebuild would be invisible work.
-final clockProvider = StreamProvider<DateTime>((ref) => _minuteClock());
+///
+/// A new time zone shows at once rather than at the next minute.
+final clockProvider = StreamProvider<DateTime>((ref) {
+  final clock = MinuteClock(ref.watch(timeZoneChangesProvider));
+  ref.onDispose(clock.close);
+  return clock.stream;
+});
 
-Stream<DateTime> _minuteClock() async* {
-  while (true) {
+/// Fires when timedated sets another time zone.
+final timeZoneChangesProvider = Provider<Stream<void>>((ref) {
+  final bus = DBusClient.system();
+  ref.onDispose(() => unawaited(bus.close()));
+  // Not `DBusRemoteObject.propertiesChanged`: timedated leaves the bus when
+  // idle, and the match must hold for whoever owns the name next.
+  return DBusSignalStream(
+        bus,
+        path: DBusObjectPath('/org/freedesktop/timedate1'),
+        interface: 'org.freedesktop.DBus.Properties',
+        name: 'PropertiesChanged',
+        signature: DBusSignature('sa{sv}as'),
+      )
+      .where((signal) => signal.values[1].asStringVariantDict().containsKey('Timezone'))
+      .map<void>((_) {})
+      .handleError((Object _) {});
+});
+
+/// The time now, again at every minute and whenever [changes] fires.
+class MinuteClock {
+  MinuteClock(Stream<void> changes) {
+    _changes = changes.listen((_) => _tick());
+    _tick();
+  }
+
+  final _times = StreamController<DateTime>();
+  late final StreamSubscription<void> _changes;
+  Timer? _next;
+
+  Stream<DateTime> get stream => _times.stream;
+
+  void _tick() {
+    _next?.cancel();
     final now = DateTime.now();
-    yield now;
+    _times.add(now);
     final nextMinute = DateTime(
       now.year,
       now.month,
@@ -66,9 +103,16 @@ Stream<DateTime> _minuteClock() async* {
       now.minute + 1,
     );
     final delay = nextMinute.difference(DateTime.now());
-    await Future<void>.delayed(
+    _next = Timer(
       delay.isNegative ? const Duration(milliseconds: 20) : delay,
+      _tick,
     );
+  }
+
+  void close() {
+    _next?.cancel();
+    unawaited(_changes.cancel());
+    unawaited(_times.close());
   }
 }
 
