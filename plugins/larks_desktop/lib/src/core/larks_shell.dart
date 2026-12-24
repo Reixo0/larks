@@ -15,6 +15,7 @@ import 'android_text_scaler.dart';
 import '../desktop/desktop_input_layout_publisher.dart';
 import '../dev/desktop_benchmark_binding.dart';
 import '../desktop/desktop_pet_holds.dart';
+import '../phone/scene/display_cutout_layer.dart';
 import '../phone/scene/mobile_system_overlay_layer.dart';
 import '../phone/theme/phone_material.dart';
 import 'output/phone_desk.dart';
@@ -346,55 +347,59 @@ class _ProfileScene extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (profile) {
-      ReferenceShellProfile.mobile => InputLayoutPublisher(
-        // Android's screen rotation turns everything on the phone.
-        child: ScreenRotationAnimation(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ScreenPowerAnimation(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ShellPopupHost(
-                      // The shade's dialogs open over it.
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ShellSecureStage(
-                            useConfiguredLockAnimation:
-                                policyProfile == ReferenceShellProfile.desktop,
-                            scene: Stack(
-                              fit: StackFit.expand,
-                              children: [scene.content, ...scene.overlays],
+      ReferenceShellProfile.mobile => DisplayCutoutHost(
+        child: InputLayoutPublisher(
+          // Android's screen rotation turns everything on the phone.
+          child: ScreenRotationAnimation(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ScreenPowerAnimation(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ShellPopupHost(
+                        // The shade's dialogs open over it.
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ShellSecureStage(
+                              useConfiguredLockAnimation:
+                                  policyProfile ==
+                                  ReferenceShellProfile.desktop,
+                              scene: Stack(
+                                fit: StackFit.expand,
+                                children: [scene.content, ...scene.overlays],
+                              ),
+                              chrome: scene.chrome,
                             ),
-                            chrome: scene.chrome,
-                          ),
-                          // An app's keyboard, under the shade.
-                          const SystemKeyboardSlot(underShade: true),
-                          ?scene.overLock,
-                        ],
+                            // An app's keyboard, under the shade.
+                            const SystemKeyboardSlot(underShade: true),
+                            ?scene.overLock,
+                          ],
+                        ),
                       ),
-                    ),
-                    const MobileSystemOverlayLayer(),
-                    // A shell editor's keyboard, over everything.
-                    const SystemKeyboardSlot(underShade: false),
-                    // Over everything on the phone, like the lock screen it comes
-                    // from.
-                    const UnlockedAmbientDisplay(),
-                    const ScreenSaverLayer(),
-                    // Volume shows over the lock screen too, as on any phone.
-                    const PixelVolumeDialog(),
-                    // Android's clipboard overlay, in the screenshot window layer.
-                    const ClipboardOverlay(),
-                    // Above everything, the lock screen included.
-                    const MobileScreenshotFlash(),
-                    const PowerMenuShortcut(),
-                  ],
+                      const MobileSystemOverlayLayer(),
+                      // A shell editor's keyboard, over everything.
+                      const SystemKeyboardSlot(underShade: false),
+                      // Over everything on the phone, like the lock screen it comes
+                      // from.
+                      const UnlockedAmbientDisplay(),
+                      const ScreenSaverLayer(),
+                      // Volume shows over the lock screen too, as on any phone.
+                      const PixelVolumeDialog(),
+                      // Android's clipboard overlay, in the screenshot window layer.
+                      const ClipboardOverlay(),
+                      // Above everything, the lock screen included.
+                      const MobileScreenshotFlash(),
+                      const PowerMenuShortcut(),
+                    ],
+                  ),
                 ),
-              ),
-              const FingerprintUnlockRipple(),
-            ],
+                const FingerprintUnlockRipple(),
+                const DisplayCutoutLayer(),
+              ],
+            ),
           ),
         ),
       ),

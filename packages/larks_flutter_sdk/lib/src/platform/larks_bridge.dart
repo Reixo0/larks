@@ -500,8 +500,8 @@ class LarksBridge {
       _brightness.setSoftwareDimming(monitorId: monitorId, level: level);
 
   /// See [BridgeBrightnessClient.setDisplayTint].
-  void setDisplayTint(List<double> gains) =>
-      _brightness.setDisplayTint(gains);
+  void setDisplayTint(List<double> gains, {bool grey = false}) =>
+      _brightness.setDisplayTint(gains, grey: grey);
 
   /// Configures the compositor-owned lock, DPMS, and suspend idle policy.
   void setIdlePolicy({

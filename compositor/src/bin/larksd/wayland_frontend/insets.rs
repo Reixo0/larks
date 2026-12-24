@@ -115,18 +115,22 @@ fn initial_desktop_geometry(
 /// Matches the mobile status bar's logical height. Output scaling is applied
 /// by the ordinary client configure/viewport and native texture projection.
 /// The bars a mobile window leaves free, as Android lays out an app that does
-/// not draw behind its system bars: the status bar on top (27.7 dp) and the
-/// gesture navigation bar at the bottom (24 dp), in both orientations. The dp
-/// are the shell's: the output's short side is 1216 px at 468 dpi.
-const MOBILE_STATUS_DP: f64 = 27.7;
+/// not draw behind its system bars: the status bar on top, whose height the
+/// display cutout setting decides, and the gesture navigation bar at the
+/// bottom (24 dp). The dp are the shell's: the output's short side is 1216 px
+/// at 468 dpi.
 const MOBILE_NAVIGATION_DP: f64 = 24.0;
 const MOBILE_SHORT_SIDE_DP: f64 = 1216.0 * 160.0 / 468.0;
 
 /// The (top, bottom) bars of an output, in its logical pixels.
-fn mobile_bar_insets(output: Rectangle<i32, Logical>) -> (i32, i32) {
+fn mobile_bar_insets(
+    output: Rectangle<i32, Logical>,
+    cutout: crate::display_cutout::Cutout,
+) -> (i32, i32) {
     let dp = (f64::from(output.size.w.min(output.size.h)) / MOBILE_SHORT_SIDE_DP).max(1.0);
     let room = (output.size.h - 1).max(0);
-    let top = ((MOBILE_STATUS_DP * dp).round() as i32).min(room);
+    let status = cutout.status_dp(output.size.w > output.size.h);
+    let top = ((status * dp).round() as i32).min(room);
     let bottom = ((MOBILE_NAVIGATION_DP * dp).round() as i32).min(room - top);
     (top, bottom.max(0))
 }
@@ -377,9 +381,10 @@ impl WaylandFrontend {
         // The keyboard is over the app whose editor is active, and only
         // that app's windows make room for it: an app brought to the front
         // while the keyboard stays remembered for another must not.
-        let owns_keyboard = self.text_input.active_editor_client().is_some_and(|owner| {
-            surface.client().is_some_and(|client| client.id() == owner)
-        });
+        let owns_keyboard = self
+            .text_input
+            .active_editor_client()
+            .is_some_and(|owner| surface.client().is_some_and(|client| client.id() == owner));
         if owns_keyboard && self.mobile_shell && self.surface_on_phone(surface) {
             self.keyboard_insets.height
         } else {
@@ -547,7 +552,7 @@ impl WaylandFrontend {
         // As on an Android phone the bars show in both orientations, except
         // over a fullscreen window, which covers the whole screen.
         let (top, bottom) = reserved_bars(
-            mobile_bar_insets(geometry),
+            mobile_bar_insets(geometry, crate::display_cutout::current()),
             self_managed(&root) || self.mobile_window_fullscreen(window),
             behind_navigation(&root),
         );
@@ -594,6 +599,18 @@ impl WaylandFrontend {
             bars | HIDDEN_BARS_ALL
         } else {
             bars
+        }
+    }
+
+    /// The status bar is as tall as another cutout wants: every phone window
+    /// gets its new size.
+    pub(crate) fn refit_mobile_windows(&mut self) {
+        if !self.mobile_shell {
+            return;
+        }
+        let windows = self.space.elements().cloned().collect::<Vec<_>>();
+        for window in &windows {
+            self.configure_mobile_window(window);
         }
     }
 

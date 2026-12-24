@@ -45,8 +45,9 @@ final statusBarSettingsProvider = Provider<ShellStatusBarSettings>(
   (ref) => ref.watch(shellSettingsProvider.select((s) => s.statusBar)),
 );
 
-/// The status row's geometry. Android (EvolutionX on this phone, which has
-/// no cutout) centres the clock and icons 13.85 dp from the top. The row's
+/// The status row's geometry. Android centres the clock and icons in the
+/// bar, whose height the display cutout setting decides, and keeps them out
+/// of the cutout (StatusBarContentInsetsProvider). The row's
 /// sides are EvolutionX's: its padding (status_bar_padding_start and end,
 /// the icons' own end padding and the screen's corner inset, measured as
 /// [_baseStart] and [_baseEnd]) plus the user's extra padding
@@ -55,8 +56,12 @@ final statusBarSettingsProvider = Provider<ShellStatusBarSettings>(
 class _StatusGeometry {
   _StatusGeometry.of(BuildContext context, [this.settings])
     : topPadding = MediaQuery.paddingOf(context).top,
-      dp = PixelShadeViewport.scaleFor(MediaQuery.sizeOf(context));
+      dp = PixelShadeViewport.scaleFor(MediaQuery.sizeOf(context)),
+      size = MediaQuery.sizeOf(context),
+      rtl = Directionality.of(context) == TextDirection.rtl;
 
+  final Size size;
+  final bool rtl;
   final double topPadding;
   final ShellStatusBarSettings? settings;
 
@@ -71,11 +76,33 @@ class _StatusGeometry {
   double get expandedTop => math.max(_dragTop * dp, topPadding);
   double get expandedHeight => _dragHeight * dp;
   double get hitHeight => math.max(
-    topPadding + ReferenceShellMetrics.statusBarHeight,
+    topPadding + ReferenceShellMetrics.statusBarHeight(size),
     expandedTop + expandedHeight,
   );
 
-  static const double _centre = 13.85;
+  /// The bar's height in dp.
+  double get _bar => ReferenceShellMetrics.statusBarDp(size);
+
+  bool get _landscape => size.width > size.height;
+
+  /// What the cutout takes of the bar's start, end and middle, in dp.
+  double get cutStart => _ends.$1;
+  double get cutEnd => _ends.$2;
+  double get gap =>
+      _landscape ? 0 : ReferenceShellMetrics.cutout.gap.toDouble();
+  (double, double) get _ends {
+    if (_landscape) return (0, 0);
+    final (left, right) = ReferenceShellMetrics.cutout.ends;
+    return rtl
+        ? (right.toDouble(), left.toDouble())
+        : (left.toDouble(), right.toDouble());
+  }
+
+  /// How wide either side of a cutout in the middle is, from [inset] on;
+  /// null without one.
+  double? sideWidth(double inset) =>
+      gap == 0 ? null : math.max(0, size.width / 2 - (gap / 2 + inset) * dp);
+
   static const double _side = 20;
 
   /// The row's sides with no extra padding, in dp: measured on EvolutionX
@@ -85,18 +112,28 @@ class _StatusGeometry {
   static const double _baseEnd = 28;
 
   /// The bar itself, as tall as the status bar inset apps get.
-  double get height => topPadding + 2 * _centre * dp;
+  double get height => topPadding + _bar * dp;
+
+  /// Beside a cutout in the middle a row has only so much room, which
+  /// [child] then keeps to.
+  Widget _flexible(Widget child) => gap > 0 ? Flexible(child: child) : child;
 
   /// The status row, in screen coordinates. [homeShown]: the launcher is
   /// what shows, for the clock's auto-hide.
   List<Widget> foreground(Color color, {required bool homeShown}) {
     final settings = this.settings ?? const ShellStatusBarSettings();
     final top = topPadding + settings.paddingTop * dp;
-    final height = 2 * _centre * dp;
+    final height = _bar * dp;
     final clockShown =
         settings.shows(StatusIcon.clock) &&
         !(settings.clockAutoHide && homeShown);
-    final position = settings.clockPosition;
+    // A cutout in the middle sends the clock there to the left.
+    final position =
+        gap > 0 && settings.clockPosition == StatusClockPosition.center
+        ? StatusClockPosition.left
+        : settings.clockPosition;
+    final startInset = _baseStart + settings.paddingStart + cutStart;
+    final endInset = _baseEnd + settings.paddingEnd + cutEnd;
     // A clock chip takes the place of the clock's own padding.
     final chip = settings.clockChip != 0;
     final clock = clockShown
@@ -112,33 +149,40 @@ class _StatusGeometry {
       PositionedDirectional(
         top: top,
         height: height,
-        start: (_baseStart + settings.paddingStart) * dp,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _StatusOperatorName(color: color, dp: dp),
-            ?leftLogo,
-            if (leftClock) clock,
-            // The Dynamic Bar's chip, where AOSP's ongoing-activity chips
-            // go (ongoing_activity_chip_margin_start 5 dp).
-            StatusDynamicBar(
-              dp: dp,
-              gap: leftClock || leftLogo != null ? 5 : 0,
-            ),
-            StatusBarLyrics(
-              color: color,
-              dp: dp,
-              gap: leftClock || leftLogo != null ? 6 : 0,
-            ),
-            _StatusNotificationIcons(
-              color: color,
-              dp: dp,
-              afterClock: leftClock || leftLogo != null,
-              // The clock's 2 sp end padding is inside the chip; the logo
-              // has its own.
-              clockGap: leftClock && !chip ? 6 : 4,
-            ),
-          ],
+        start: startInset * dp,
+        width: sideWidth(startInset),
+        child: ClipRect(
+          clipBehavior: gap > 0 ? Clip.hardEdge : Clip.none,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _StatusOperatorName(color: color, dp: dp),
+              ?leftLogo,
+              if (leftClock) clock,
+              // The Dynamic Bar's chip, where AOSP's ongoing-activity chips
+              // go (ongoing_activity_chip_margin_start 5 dp).
+              StatusDynamicBar(
+                dp: dp,
+                gap: leftClock || leftLogo != null ? 5 : 0,
+              ),
+              StatusBarLyrics(
+                color: color,
+                dp: dp,
+                gap: leftClock || leftLogo != null ? 6 : 0,
+              ),
+              _flexible(
+                _StatusNotificationIcons(
+                  bounded: gap > 0,
+                  color: color,
+                  dp: dp,
+                  afterClock: leftClock || leftLogo != null,
+                  // The clock's 2 sp end padding is inside the chip; the logo
+                  // has its own.
+                  clockGap: leftClock && !chip ? 6 : 4,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       StatusCutoutProgressRing(
@@ -158,23 +202,32 @@ class _StatusGeometry {
       PositionedDirectional(
         top: top,
         height: height,
-        end: (_baseEnd + settings.paddingEnd) * dp,
-        child: StatusPrivacyEvent(
-          dp: dp,
-          endInset: (_baseEnd + settings.paddingEnd) * dp,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _StatusCluster(color: color, dp: dp),
-              // clock_right: after the battery, 4 dp either side
-              // (status_bar_clock_starting_padding, _end_padding).
-              if (position == StatusClockPosition.right && clock != null)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: chip ? 0 : 4 * dp),
-                  child: clock,
+        end: endInset * dp,
+        width: sideWidth(endInset),
+        child: Align(
+          widthFactor: 1,
+          alignment: AlignmentDirectional.centerEnd,
+          child: StatusPrivacyEvent(
+            dp: dp,
+            endInset: endInset * dp,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _flexible(
+                  _StatusCluster(color: color, dp: dp, bounded: gap > 0),
                 ),
-              ?rightLogo,
-            ],
+                // clock_right: after the battery, 4 dp either side
+                // (status_bar_clock_starting_padding, _end_padding).
+                if (position == StatusClockPosition.right && clock != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: chip ? 0 : 4 * dp,
+                    ),
+                    child: clock,
+                  ),
+                ?rightLogo,
+              ],
+            ),
           ),
         ),
       ),
@@ -202,7 +255,7 @@ class KeyguardStatusBar extends ConsumerWidget {
     final geometry = _StatusGeometry.of(context);
     final dp = geometry.dp;
     final top = geometry.topPadding;
-    final height = 2 * _StatusGeometry._centre * dp;
+    final height = geometry._bar * dp;
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
@@ -210,8 +263,8 @@ class KeyguardStatusBar extends ConsumerWidget {
         PositionedDirectional(
           top: top,
           height: height,
-          start: _carrierStart * dp,
-          end: _StatusGeometry._side * dp,
+          start: (_carrierStart + geometry.cutStart) * dp,
+          end: (_StatusGeometry._side + geometry.cutEnd) * dp,
           child: Row(
             children: [
               Expanded(
@@ -221,8 +274,19 @@ class KeyguardStatusBar extends ConsumerWidget {
                 ),
               ),
               // status_icon_area's system_icons_super_container_margin_start.
-              SizedBox(width: _iconAreaMargin * dp),
-              _StatusCluster(color: color, dp: dp),
+              // A cutout in the middle: the icons keep to their half.
+              if (geometry.gap > 0) ...[
+                SizedBox(width: (geometry.gap + 4) * dp),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: _StatusCluster(color: color, dp: dp, bounded: true),
+                  ),
+                ),
+              ] else ...[
+                SizedBox(width: _iconAreaMargin * dp),
+                _StatusCluster(color: color, dp: dp),
+              ],
             ],
           ),
         ),
@@ -803,16 +867,22 @@ class _StatusClockState extends ConsumerState<_StatusClock> {
 }
 
 class _StatusCluster extends ConsumerWidget {
-  const _StatusCluster({required this.color, required this.dp});
+  const _StatusCluster({
+    required this.color,
+    required this.dp,
+    this.bounded = false,
+  });
 
   final Color color;
   final double dp;
+  final bool bounded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => StatusCluster(
     battery: ref.watch(batteryProvider),
     color: color,
     scale: dp,
+    bounded: bounded,
   );
 }
 
@@ -858,6 +928,7 @@ class _StatusNotificationIcons extends ConsumerWidget {
     required this.dp,
     this.afterClock = true,
     this.clockGap = 6,
+    this.bounded = false,
   });
 
   final Color color;
@@ -868,6 +939,10 @@ class _StatusNotificationIcons extends ConsumerWidget {
 
   /// The gap after the clock in dp.
   final double clockGap;
+
+  /// The row has a width to keep to, beside a cutout: fewer icons then come
+  /// before the dot.
+  final bool bounded;
   static const int _max = 4;
 
   @override
@@ -902,7 +977,28 @@ class _StatusNotificationIcons extends ConsumerWidget {
           (group.summary ?? group.members.first).notification,
     ];
     if (shown.isEmpty) return const SizedBox.shrink();
-    final overflow = shown.length > _max;
+    if (!bounded) return _icons(shown, _max, colored, counts);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = box.maxWidth / dp - (afterClock ? clockGap : 0);
+        final all = math.min(shown.length, _max);
+        final fits = all * 22 + (shown.length > _max ? 7 : 0) <= room
+            ? all
+            : ((room - 7) / 22).floor();
+        return fits < 0
+            ? const SizedBox.shrink()
+            : _icons(shown, fits, colored, counts);
+      },
+    );
+  }
+
+  Widget _icons(
+    List<DesktopNotification> shown,
+    int most,
+    bool colored,
+    bool counts,
+  ) {
+    final overflow = shown.length > most;
     return Padding(
       padding: EdgeInsetsDirectional.only(
         start: afterClock ? clockGap * dp : 0,
@@ -910,7 +1006,7 @@ class _StatusNotificationIcons extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          for (final notification in shown.take(_max))
+          for (final notification in shown.take(most))
             SizedBox.square(
               dimension: 22 * dp,
               child: Stack(

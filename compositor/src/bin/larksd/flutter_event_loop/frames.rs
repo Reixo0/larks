@@ -105,9 +105,7 @@ impl Session<'_, '_> {
         let external_changes_pending = events.frontend().has_pending_gamma_changes();
         if !gamma_work_pending(
             topology_changed,
-            tint.is_some()
-                || !requests.is_empty()
-                || !events.control.software_dimming.is_empty(),
+            tint.is_some() || !requests.is_empty() || !events.control.software_dimming.is_empty(),
             external_changes_pending,
             events.gamma_reapply_requested || events.scanout_rebased,
         ) {
@@ -372,6 +370,12 @@ impl Session<'_, '_> {
         }
         dpms::synchronize_wake_key(scanouts, events);
         dpms::synchronize_power_source(scanouts, events);
+        if display_cutout::take_changed()
+            && let Some(frontend) = events.wayland.as_mut()
+        {
+            frontend.refit_mobile_windows();
+            events.scene_sync.mark_dirty();
+        }
         synchronize_power_button(scanouts, events);
         synchronize_fingerprint_display_wake(scanouts, scheduler, events);
         synchronize_sleep_transition(scanouts, events);

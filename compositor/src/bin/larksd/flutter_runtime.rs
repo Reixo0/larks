@@ -545,7 +545,7 @@ pub struct FlutterRuntime {
     pending_brightness_requests: VecDeque<super::system_controls::BrightnessRequest>,
     pending_software_dimming_requests: VecDeque<super::gamma_control::SoftwareDimmingRequest>,
     /// The newest tint asked for: an older one no longer matters.
-    pending_display_tint: Option<super::gamma_control::Gains>,
+    pending_display_tint: Option<super::gamma_control::Tint>,
     pending_ui_development_commands: VecDeque<super::ui_development::UiDevelopmentCommand>,
     pub(super) input_deck_commands: VecDeque<super::input_deck::Command>,
     pub(super) input_deck_snapshot: Option<super::input_deck::Snapshot>,

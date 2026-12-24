@@ -1147,7 +1147,7 @@ class _ClipboardEditorLayerState extends ConsumerState<ClipboardEditorLayer> {
     final l10n = context.l10n;
     final top =
         MediaQuery.paddingOf(context).top +
-        ReferenceShellMetrics.statusBarHeight;
+        ReferenceShellMetrics.statusBarHeight(size);
     final keyboard =
         ReferenceShellMetrics.edgePanelHeight(size) *
         ref.watch(

@@ -605,7 +605,7 @@ class _MobileWallpaperTopBar extends StatelessWidget {
     // tapped on the Ace 3.
     final top =
         MediaQuery.viewPaddingOf(context).top +
-        ReferenceShellMetrics.statusBarHeight +
+        ReferenceShellMetrics.statusBarHeight(MediaQuery.sizeOf(context)) +
         8;
     return Positioned(
       top: top,

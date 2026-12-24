@@ -249,11 +249,28 @@ class StatusCluster extends ConsumerWidget {
     required this.battery,
     this.color,
     this.scale = 1,
+    this.bounded = false,
   });
 
   final BatteryStatus battery;
   final Color? color;
   final double scale;
+
+  /// The row has a width to keep to, beside a cutout: system icons that do
+  /// not fit are left out from the front, as StatusIconContainer does.
+  final bool bounded;
+
+  /// How many of the last [widths] fit in [room].
+  static int fitting(List<double> widths, double room) {
+    var used = 0.0;
+    var count = 0;
+    for (final width in widths.reversed) {
+      used += width;
+      if (used > room) break;
+      count++;
+    }
+    return count;
+  }
 
   /// From the end of the last system icon's slot to the signal bars:
   /// measured 11.3 dp from the vibrate glyph, whose slot ends 3.6 dp after
@@ -310,11 +327,31 @@ class StatusCluster extends ConsumerWidget {
     final traffic =
         tuner.networkTraffic &&
         networkTrafficShown(tuner, ref.watch(networkTrafficProvider));
-    return Row(
+    Widget row(List<StatusIconArt> icons) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final art in icons)
           SystemStatusIcon(art, color: foreground, scale: s),
+      ],
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (bounded)
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, box) => row(
+                icons.sublist(
+                  icons.length -
+                      fitting([
+                        for (final art in icons) art.width * s,
+                      ], box.maxWidth),
+                ),
+              ),
+            ),
+          )
+        else
+          row(icons),
         if (traffic) NetworkTrafficMonitor(color: foreground, scale: s),
         if (icons.isNotEmpty || traffic) SizedBox(width: _beforeSignal * s),
         MobileConnectivityMarks(

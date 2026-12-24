@@ -12,7 +12,7 @@ import 'package:larks_flutter_sdk/settings.dart';
 /// Android's ColorDisplayService and UiModeManagerService: turns Night Light
 /// and the dark theme on and off by their schedules, and tints the screen
 /// while Night Light is on. What the user switches by hand holds until the
-/// schedule's next turn. Extra dim shares the tint. Night Light turns at
+/// schedule's next turn. Extra dim and LiveDisplay share the tint. Night Light turns at
 /// once; the dark theme waits
 /// until the screen is off, so nothing changes under the user's eyes.
 final daySchedulesProvider = NotifierProvider<DaySchedulesController, void>(
@@ -47,6 +47,7 @@ class DaySchedulesController extends Notifier<void> {
 
   List<double> _shown = _plain;
   List<double> _target = _plain;
+  bool _grey = false;
   Timer? _next;
   Timer? _fading;
 
@@ -193,7 +194,12 @@ class DaySchedulesController extends Notifier<void> {
 
   void _tint(ShellDisplaySettings display, ShellDisplaySettings? before) {
     final target = display.tint;
-    if (listEquals(target, _target)) return;
+    final grey = display.readingMode != _grey;
+    _grey = display.readingMode;
+    if (listEquals(target, _target)) {
+      if (grey) _show(_shown);
+      return;
+    }
     _target = target;
     _fading?.cancel();
     _fading = null;
@@ -238,7 +244,7 @@ class DaySchedulesController extends Notifier<void> {
 
   void _show(List<double> gains) {
     _shown = gains;
-    ref.read(larksBridgeProvider).setDisplayTint(gains);
+    ref.read(larksBridgeProvider).setDisplayTint(gains, grey: _grey);
   }
 
   /// The time zone's city: near enough for the sunset, and no app or

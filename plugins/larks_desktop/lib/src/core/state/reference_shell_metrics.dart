@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
+
+import 'package:larks_flutter_sdk/settings.dart' show DisplayCutout;
 
 import '../android_text_scaler.dart';
 
@@ -39,16 +43,29 @@ class ReferenceShellMetrics {
   /// horizontal app switch. The switch animation must travel `width + this`
   /// so the incoming window lands exactly centred.
   static const double appSwitchGap = 18.0;
-  static const double statusBarHeight = 48.0;
+
+  /// The phone's display cutout, which decides how tall the status bar is.
+  /// DisplayCutoutHost sets it and rebuilds what is under it.
+  static DisplayCutout cutout = DisplayCutout.standard;
+
+  /// The status bar's height in dp, as Android draws it.
+  static double statusBarDp(Size viewSize) =>
+      cutout.height(landscape: viewSize.width > viewSize.height).toDouble();
+
+  /// The strip a finger pulls the shade down from.
+  static double statusBarHeight(Size viewSize) =>
+      48.0 +
+      math.max(0, statusBarDp(viewSize) - DisplayCutout.plain) *
+          _androidDp(viewSize);
 
   /// As on an Android phone, the status bar shows in both orientations;
   /// apps that hide it (immersive mode) get the full height instead.
   static bool statusBarShown(Size viewSize) => true;
 
-  /// The top of the view an app leaves to the status bar: 27.7 dp, as
+  /// The top of the view an app leaves to the status bar, as
   /// larksd gives Wayland apps and LarksDroid gives Android apps.
   static double appStatusInset(Size viewSize) => statusBarShown(viewSize)
-      ? (27.7 * _androidDp(viewSize)).roundToDouble()
+      ? (statusBarDp(viewSize) * _androidDp(viewSize)).roundToDouble()
       : 0.0;
 
   /// The bottom of the view an app leaves to the gesture navigation bar:
@@ -70,7 +87,6 @@ class ReferenceShellMetrics {
     return dp < 1 ? 1 : dp;
   }
 
-  static const double statusDragHeight = statusBarHeight;
   static const double quickSettingsPanelHeight = 488.0;
   static const double quickSettingsDragDistance = quickSettingsPanelHeight;
 
@@ -201,7 +217,9 @@ class ReferenceShellMetrics {
     double? rightWidth,
     double heightFraction = 1.0,
   }) {
-    final minTop = statusDragHeight.clamp(0.0, viewSize.height).toDouble();
+    final minTop = statusBarHeight(viewSize)
+        .clamp(0.0, viewSize.height)
+        .toDouble();
     final limit = viewSize.height - backGestureBottomExclusion;
     final bottomEdge = (bottom == null || bottom > limit ? limit : bottom)
         .clamp(minTop, viewSize.height)
@@ -237,7 +255,7 @@ class ReferenceShellMetrics {
     double keyboardProgress,
   ) {
     final bottom = edgePanelRect(viewSize, keyboardProgress).top;
-    final top = statusBarHeight.clamp(0.0, bottom).toDouble();
+    final top = statusBarHeight(viewSize).clamp(0.0, bottom).toDouble();
     return Rect.fromLTWH(
       (viewSize.width - surface.width) / 2.0,
       (top + (bottom - top - surface.height) / 2.0)
@@ -253,7 +271,7 @@ class ReferenceShellMetrics {
       0,
       0,
       viewSize.width,
-      statusDragHeight.clamp(0.0, viewSize.height),
+      statusBarHeight(viewSize).clamp(0.0, viewSize.height),
     );
   }
 }

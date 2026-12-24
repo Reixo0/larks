@@ -1,4 +1,5 @@
 import 'package:larks_flutter_sdk/src/settings/day_schedule.dart';
+import 'package:larks_flutter_sdk/src/settings/display_cutout.dart';
 import 'package:larks_flutter_sdk/src/settings/display_settings.dart';
 import 'package:test/test.dart';
 
@@ -151,6 +152,43 @@ void main() {
           .extraDimStrength,
       ShellDisplaySettings.weakest,
     );
+  });
+
+  test('LiveDisplay calibrates each color and is kept', () {
+    const plain = ShellDisplaySettings();
+    expect(plain.readingMode, isFalse);
+    expect(plain.colorCalibration, [100, 100, 100]);
+    final live = ShellDisplaySettings.fromJson(const {
+      'readingMode': true,
+      'colorCalibration': [100, 50, 3],
+    });
+    // Never black: a color keeps a tenth of its strength.
+    expect(live.colorCalibration, [100, 50, 10]);
+    expect(live.tint, [1, 0.5, 0.1]);
+    expect(ShellDisplaySettings.fromJson(live.toJson()), live);
+    expect(live == plain, isFalse);
+    expect(live.copyWith(nightLight: true).readingMode, isTrue);
+    expect(
+      ShellDisplaySettings.fromJson(const {'colorCalibration': 'red'}),
+      plain,
+    );
+  });
+
+  test('the cutout decides the status bar and is kept', () {
+    final plain = ShellDisplaySettings.fromJson(const {});
+    expect(plain.cutout, DisplayCutout.standard);
+    expect(plain.cutout.height(landscape: true), 27.7);
+    expect(plain.fullScreenApps, isEmpty);
+    final tall = ShellDisplaySettings.fromJson(const {
+      'cutout': 'tall',
+      'fullScreenApps': ['a.b', 3],
+    });
+    expect(tall.cutout.height(landscape: false), 48);
+    expect(tall.cutout.height(landscape: true), 28);
+    expect(tall.fullScreenApps, ['a.b']);
+    expect(ShellDisplaySettings.fromJson(tall.toJson()), tall);
+    expect(tall == plain, isFalse);
+    expect(DisplayCutout.fromJson('round'), DisplayCutout.standard);
   });
 
   test('the screen saver starts off, with the clock, and is kept', () {

@@ -26,8 +26,8 @@ class _KeyguardGeometry {
   /// (lockscreen_shade_full_transition_distance).
   static const double fullTransitionDistance = 80;
 
-  /// The status bar's height: Android centres its row 13.85 dp down.
-  static const double statusBarHeight = 2 * 13.85;
+  /// The status bar's height.
+  double get statusBarHeight => ReferenceShellMetrics.statusBarDp(screen);
 
   /// keyguard_clock_top_margin, small_clock_height, clock_padding_start.
   static const double smallTopMargin = 18;

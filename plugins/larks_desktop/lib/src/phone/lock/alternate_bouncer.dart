@@ -255,7 +255,9 @@ class _AlternateBouncerOverlayState
                   left: 0,
                   right: 0,
                   top:
-                      (_KeyguardGeometry.statusBarHeight +
+                      (ReferenceShellMetrics.statusBarDp(
+                            MediaQuery.sizeOf(context),
+                          ) +
                           AlternateBouncerOverlay.messageTopPaddingDp) *
                       dp,
                   child: IgnorePointer(

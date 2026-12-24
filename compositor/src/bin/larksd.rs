@@ -22,6 +22,9 @@ mod color_space;
 #[path = "larksd/cpu_scheduling.rs"]
 mod cpu_scheduling;
 #[cfg(feature = "flutter")]
+#[path = "larksd/display_cutout.rs"]
+mod display_cutout;
+#[cfg(feature = "flutter")]
 #[path = "larksd/dpms.rs"]
 mod dpms;
 #[path = "larksd/egl_context.rs"]

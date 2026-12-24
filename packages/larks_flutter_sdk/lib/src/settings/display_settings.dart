@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'day_schedule.dart';
+import 'display_cutout.dart';
 
 /// Android's Clock and Colors screen savers.
 enum ScreenSaverKind { clock, colors }
@@ -22,6 +23,10 @@ class ShellDisplaySettings {
     this.extremeRefreshRate = false,
     this.extraDim = false,
     this.extraDimStrength = defaultStrength,
+    this.readingMode = false,
+    this.colorCalibration = uncalibrated,
+    this.cutout = DisplayCutout.standard,
+    this.fullScreenApps = const <String>[],
     this.extraDimPersist = false,
     this.fontSize = 100,
     this.boldText = false,
@@ -59,6 +64,21 @@ class ShellDisplaySettings {
   /// percent; unless [extraDimPersist], a restart of the phone ends it.
   final bool extraDim;
   final int extraDimStrength;
+
+  /// LiveDisplay's reading mode: the screen in greys.
+  final bool readingMode;
+
+  /// LiveDisplay's color calibration: how much of red, green and blue the
+  /// screen shows, in percent, from [leastColor] on.
+  final List<int> colorCalibration;
+  static const List<int> uncalibrated = <int>[100, 100, 100];
+  static const int leastColor = 10;
+
+  final DisplayCutout cutout;
+
+  /// The Android apps that fill the screen whatever aspect ratio they allow,
+  /// by package; LarksDroid reads them.
+  final List<String> fullScreenApps;
   final bool extraDimPersist;
 
   /// config_reduceBrightColorsStrength{Min,Max,Default}.
@@ -108,12 +128,14 @@ class ShellDisplaySettings {
         0.9809063061;
   }
 
-  /// What Night Light and Extra dim leave of red, green and blue together.
+  /// What Night Light, Extra dim and the calibration leave of red, green and
+  /// blue together.
   List<double> get tint {
     final dim = extraDim ? extraDimGain : 1.0;
     return <double>[
-      for (final gain in nightLight ? nightLightGains : const <double>[1, 1, 1])
-        gain * dim,
+      for (final (i, gain)
+          in (nightLight ? nightLightGains : const <double>[1, 1, 1]).indexed)
+        gain * dim * colorCalibration[i] / 100,
     ];
   }
 
@@ -132,6 +154,10 @@ class ShellDisplaySettings {
     extremeRefreshRate: extremeRefreshRate,
     extraDim: extraDim ?? this.extraDim,
     extraDimStrength: extraDimStrength,
+    readingMode: readingMode,
+    colorCalibration: colorCalibration,
+    cutout: cutout,
+    fullScreenApps: fullScreenApps,
     extraDimPersist: extraDimPersist,
     fontSize: fontSize,
     boldText: boldText,
@@ -154,6 +180,10 @@ class ShellDisplaySettings {
     'extremeRefreshRate': extremeRefreshRate,
     'extraDim': extraDim,
     'extraDimStrength': extraDimStrength,
+    'readingMode': readingMode,
+    'colorCalibration': colorCalibration,
+    'cutout': cutout.name,
+    'fullScreenApps': fullScreenApps,
     'extraDimPersist': extraDimPersist,
     'fontSize': fontSize,
     'boldText': boldText,
@@ -188,6 +218,13 @@ class ShellDisplaySettings {
           ? strength.round().clamp(weakest, strongest)
           : defaultStrength,
       extraDimPersist: json['extraDimPersist'] == true,
+      readingMode: json['readingMode'] == true,
+      colorCalibration: _calibration(json['colorCalibration']),
+      cutout: DisplayCutout.fromJson(json['cutout']),
+      fullScreenApps: switch (json['fullScreenApps']) {
+        final List<Object?> apps => apps.whereType<String>().toList(),
+        _ => const <String>[],
+      },
       fontSize: font is num ? font.round().clamp(85, 200) : 100,
       boldText: json['boldText'] == true,
       tapToWake: json['tapToWake'] != false,
@@ -200,6 +237,14 @@ class ShellDisplaySettings {
           ScreenSaverKind.clock,
     );
   }
+
+  static List<int> _calibration(Object? json) =>
+      json is List && json.length == 3 && json.every((each) => each is num)
+      ? <int>[
+          for (final each in json)
+            (each as num).round().clamp(leastColor, 100),
+        ]
+      : uncalibrated;
 
   @override
   bool operator ==(Object other) =>
@@ -214,6 +259,12 @@ class ShellDisplaySettings {
       other.extremeRefreshRate == extremeRefreshRate &&
       other.extraDim == extraDim &&
       other.extraDimStrength == extraDimStrength &&
+      other.readingMode == readingMode &&
+      other.colorCalibration[0] == colorCalibration[0] &&
+      other.colorCalibration[1] == colorCalibration[1] &&
+      other.colorCalibration[2] == colorCalibration[2] &&
+      other.cutout == cutout &&
+      other.fullScreenApps.join(',') == fullScreenApps.join(',') &&
       other.extraDimPersist == extraDimPersist &&
       other.fontSize == fontSize &&
       other.boldText == boldText &&
@@ -225,7 +276,7 @@ class ShellDisplaySettings {
       other.screenSaverKind == screenSaverKind;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     nightLight,
     nightLightSchedule,
     nightLightIntensity,
@@ -236,6 +287,10 @@ class ShellDisplaySettings {
     extremeRefreshRate,
     extraDim,
     extraDimStrength,
+    readingMode,
+    ...colorCalibration,
+    cutout,
+    ...fullScreenApps,
     extraDimPersist,
     fontSize,
     boldText,
@@ -245,5 +300,5 @@ class ShellDisplaySettings {
     wakeOnPlug,
     screenSaver,
     screenSaverKind,
-  );
+  ]);
 }

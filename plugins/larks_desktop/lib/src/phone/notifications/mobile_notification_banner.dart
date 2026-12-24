@@ -155,7 +155,7 @@ class _MobileNotificationBannerViewState
           final landscape = size.width > size.height;
           final top =
               padding.top +
-              ReferenceShellMetrics.statusBarHeight /
+              ReferenceShellMetrics.statusBarHeight(size) /
                   PixelShadeViewport.scaleOf(context) +
               _statusBarPadding;
           final maxBannerWidth = landscape

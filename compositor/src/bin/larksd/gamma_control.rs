@@ -5,24 +5,38 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::os::fd::AsFd;
 
+use smithay::reexports::drm::Device as _;
+
 const MAX_GAMMA_LUT_ENTRIES: u32 = 65_536;
 const SOFTWARE_DIMMING_PACKET_BYTES: usize = 10;
-/// Red, green and blue, each a u16 of its full strength.
-const TINT_PACKET_BYTES: usize = 6;
+/// Red, green and blue, each a u16 of its full strength, and whether the
+/// picture has no color at all.
+const TINT_PACKET_BYTES: usize = 7;
 
 /// How much of red, green and blue an output shows.
 pub(super) type Gains = [f64; 3];
 const UNTINTED: Gains = [1.0; 3];
 
-/// The shell's Night Light, for every output; None when it is not one.
-pub(super) fn decode_tint(packet: &[u8]) -> Option<Gains> {
+/// What the shell wants of every output's colors: Night Light, Extra dim
+/// and the color calibration together, and the reading mode's greys.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Tint {
+    pub(super) gains: Gains,
+    pub(super) grey: bool,
+}
+
+/// The shell's tint; None when it is not one.
+pub(super) fn decode_tint(packet: &[u8]) -> Option<Tint> {
     if packet.len() != TINT_PACKET_BYTES {
         return None;
     }
     let gain = |at: usize| {
         f64::from(u16::from_le_bytes([packet[at], packet[at + 1]])) / f64::from(u16::MAX)
     };
-    Some([gain(0), gain(2), gain(4)])
+    Some(Tint {
+        gains: [gain(0), gain(2), gain(4)],
+        grey: packet[6] != 0,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,6 +116,16 @@ struct OutputGamma {
     installed_blob: Option<u64>,
     external_ramp: Option<Vec<u16>>,
     dirty: bool,
+    matrix: ColorMatrix,
+}
+
+/// An output's CTM, which mixes the colors ahead of the LUT.
+#[derive(Debug, Default)]
+struct ColorMatrix {
+    /// None where the output has none.
+    property: Option<property::Handle>,
+    blob: Option<u64>,
+    dirty: bool,
 }
 
 impl OutputGamma {
@@ -116,6 +140,7 @@ pub(super) struct GammaController {
     unsupported: BTreeMap<OutputId, crtc::Handle>,
     internal_levels: BTreeMap<OutputId, f64>,
     tint: Gains,
+    grey: bool,
 }
 
 impl Default for GammaController {
@@ -125,6 +150,7 @@ impl Default for GammaController {
             unsupported: BTreeMap::new(),
             internal_levels: BTreeMap::new(),
             tint: UNTINTED,
+            grey: false,
         }
     }
 }
@@ -138,11 +164,17 @@ pub(super) struct GammaApplyOutcome {
 impl GammaController {
     /// Tints every output from the next [`Self::apply`] on, and those that
     /// come later as they come.
-    pub(super) fn set_tint(&mut self, tint: Gains) {
-        if self.tint == tint {
+    pub(super) fn set_tint(&mut self, tint: Tint) {
+        if self.grey != tint.grey {
+            self.grey = tint.grey;
+            for state in self.outputs.values_mut() {
+                state.matrix.dirty = true;
+            }
+        }
+        if self.tint == tint.gains {
             return;
         }
-        self.tint = tint;
+        self.tint = tint.gains;
         for state in self.outputs.values_mut() {
             state.dirty = true;
         }
@@ -204,6 +236,7 @@ impl GammaController {
             if retained {
                 if force_reapply && let Some(state) = self.outputs.get_mut(&output) {
                     state.dirty = true;
+                    state.matrix.dirty = true;
                 }
                 continue;
             }
@@ -224,6 +257,7 @@ impl GammaController {
             match probe_output(drm, scanout) {
                 Ok(mut state) => {
                     state.dirty = self.tint != UNTINTED;
+                    state.matrix.dirty = self.grey;
                     self.unsupported.remove(&output);
                     info!(
                         output = scanout.output.name,
@@ -257,6 +291,13 @@ impl GammaController {
         external_changes: impl IntoIterator<Item = (OutputId, Option<Vec<u16>>)>,
         internal_requests: &[SoftwareDimmingRequest],
     ) -> GammaApplyOutcome {
+        for (output, state) in &mut self.outputs {
+            if std::mem::take(&mut state.matrix.dirty)
+                && let Err(error) = apply_matrix(drm, state, self.grey)
+            {
+                warn!(?output, %error, "could not apply the DRM color matrix");
+            }
+        }
         self.apply_with(external_changes, internal_requests, |state, level| {
             apply_output(drm, state, level)
         })
@@ -440,6 +481,7 @@ pub(super) fn synchronize_gamma_control(
 fn probe_output(drm: &DrmDevice, scanout: &Scanout) -> Result<OutputGamma, Box<dyn Error>> {
     let mut gamma_lut = None;
     let mut gamma_lut_size = None;
+    let mut matrix = None;
     for (handle, value) in drm.get_properties(scanout.output.crtc)? {
         let info = drm.get_property(handle)?;
         let Ok(name) = info.name().to_str() else {
@@ -453,6 +495,9 @@ fn probe_output(drm: &DrmDevice, scanout: &Scanout) -> Result<OutputGamma, Box<d
                 if matches!(info.value_type(), property::ValueType::UnsignedRange(_, _)) =>
             {
                 gamma_lut_size = Some(value);
+            }
+            "CTM" if matches!(info.value_type(), property::ValueType::Blob) => {
+                matrix = Some(handle);
             }
             _ => {}
         }
@@ -485,7 +530,71 @@ fn probe_output(drm: &DrmDevice, scanout: &Scanout) -> Result<OutputGamma, Box<d
         installed_blob: None,
         external_ramp: None,
         dirty: false,
+        matrix: ColorMatrix {
+            property: matrix,
+            ..ColorMatrix::default()
+        },
     })
+}
+
+/// How much each color weighs in a grey, as SurfaceFlinger's.
+const LUMINANCE: [f64; 3] = [0.2126, 0.7152, 0.0722];
+
+/// `drm_color_ctm`: three rows of three, each a sign and magnitude in 31.32
+/// bits. Every row gives the picture's grey. `by_columns` is for a driver
+/// that reads the matrix column by column.
+fn grey_matrix(by_columns: bool) -> Vec<u8> {
+    let scale = 2f64.powi(32);
+    (0..9)
+        .map(|at| LUMINANCE[if by_columns { at / 3 } else { at % 3 }])
+        .flat_map(|weight| ((weight * scale).round() as u64).to_ne_bytes())
+        .collect()
+}
+
+/// Whether the driver takes the CTM's rows for columns. msm does
+/// (`_dpu_crtc_get_pcc_coeff`), which made the greys green: each color of the
+/// panel got the whole picture times its own weight.
+fn reads_matrix_by_columns(drm: &DrmDevice) -> bool {
+    drm.get_driver().is_ok_and(|driver| driver.name() == "msm")
+}
+
+/// Takes the colors out of an output, or gives them back.
+fn apply_matrix(drm: &DrmDevice, state: &mut OutputGamma, grey: bool) -> Result<(), String> {
+    let Some(property) = state.matrix.property else {
+        return if grey {
+            Err("the output has no color matrix".into())
+        } else {
+            Ok(())
+        };
+    };
+    if !grey && state.matrix.blob.is_none() {
+        return Ok(());
+    }
+    let blob = grey
+        .then(|| {
+            let mut matrix = grey_matrix(reads_matrix_by_columns(drm));
+            drm_ffi::mode::create_property_blob(drm.as_fd(), &mut matrix)
+                .map(|blob| u64::from(blob.blob_id))
+                .map_err(|error| format!("creating CTM blob failed: {error}"))
+        })
+        .transpose()?;
+    let set = drm.set_property(
+        state.crtc,
+        property,
+        property::Value::Blob(blob.unwrap_or(0)).into(),
+    );
+    // The CRTC keeps what it shows by a reference of its own.
+    let unused = if set.is_ok() {
+        std::mem::replace(&mut state.matrix.blob, blob)
+    } else {
+        blob
+    };
+    if let Some(blob) = unused
+        && let Err(error) = drm.destroy_property_blob(blob)
+    {
+        warn!(blob, %error, "could not destroy a color matrix blob");
+    }
+    set.map_err(|error| format!("setting CTM failed: {error}"))
 }
 
 fn decode_drm_lut(bytes: &[u8], size: u32) -> Option<Vec<u16>> {
@@ -591,6 +700,9 @@ fn install_blob(
 
 fn restore_output(drm: &DrmDevice, state: &mut OutputGamma) -> Result<(), String> {
     state.external_ramp = None;
+    if let Err(error) = apply_matrix(drm, state, false) {
+        warn!(%error, "could not give an output its colors back");
+    }
     let result = apply_output(drm, state, UNTINTED);
     // The CRTC holds its own reference to whatever LUT it shows; ours would only leak.
     if let Some(blob) = state.installed_blob.take()
@@ -621,6 +733,7 @@ mod tests {
                 installed_blob: None,
                 external_ramp: None,
                 dirty: false,
+                matrix: ColorMatrix::default(),
             },
         );
         controller.unsupported.insert(OutputId(20), second_crtc);
@@ -658,6 +771,7 @@ mod tests {
                 installed_blob: None,
                 external_ramp: None,
                 dirty: false,
+                matrix: ColorMatrix::default(),
             },
         );
 
@@ -766,6 +880,7 @@ mod tests {
             installed_blob: None,
             external_ramp: None,
             dirty: false,
+            matrix: ColorMatrix::default(),
         };
         assert_eq!(
             output_lut(&state, UNTINTED),
@@ -784,16 +899,60 @@ mod tests {
 
     #[test]
     fn a_tint_scales_each_color_of_its_own() {
-        assert_eq!(decode_tint(&[0xff, 0xff, 0, 0, 0xff]), None);
+        assert_eq!(decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff]), None);
+        let tint = |grey| Tint {
+            gains: [1.0, 0.0, 1.0],
+            grey,
+        };
         assert_eq!(
-            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff]),
-            Some([1.0, 0.0, 1.0])
+            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff, 0]),
+            Some(tint(false))
+        );
+        assert_eq!(
+            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff, 1]),
+            Some(tint(true))
         );
         let bytes = compose_drm_lut(&[100, 200, 100, 200, 100, 200], 2, [1.0, 0.5, 0.25]);
         assert_eq!(
             decode_drm_lut(&bytes, 2),
             Some(vec![100, 200, 50, 100, 25, 50]),
         );
+    }
+
+    #[test]
+    fn the_reading_mode_shows_every_color_as_one_grey() {
+        // What a driver makes of the matrix, reading it by rows or columns.
+        let shown = |by_columns: bool, picture: [f64; 3]| -> [f64; 3] {
+            let matrix: Vec<f64> = grey_matrix(by_columns)
+                .chunks_exact(8)
+                .map(|each| u64::from_ne_bytes(each.try_into().expect("eight bytes")) as f64)
+                .collect();
+            assert_eq!(matrix.len(), 9);
+            std::array::from_fn(|out| {
+                (0..3)
+                    .map(|of| {
+                        let at = if by_columns {
+                            of * 3 + out
+                        } else {
+                            out * 3 + of
+                        };
+                        matrix[at] * picture[of] / 2f64.powi(32)
+                    })
+                    .sum()
+            })
+        };
+        for by_columns in [false, true] {
+            for (picture, grey) in [
+                ([1.0, 1.0, 1.0], 1.0),
+                ([1.0, 0.0, 0.0], 0.2126),
+                ([0.0, 1.0, 0.0], 0.7152),
+                ([0.0, 0.0, 1.0], 0.0722),
+            ] {
+                for color in shown(by_columns, picture) {
+                    assert!((color - grey).abs() < 1e-6);
+                }
+            }
+        }
     }
 
     #[test]

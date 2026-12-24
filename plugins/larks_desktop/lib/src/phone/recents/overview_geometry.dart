@@ -28,7 +28,7 @@ double overviewPageSpacingFor(Size size) => 16 * overviewDpFor(size);
 
 /// The centred recents card, as Launcher3 sizes a phone's task
 /// (BaseContainerInterface.calculateTaskSize): the screen less the status
-/// bar (27.7 dp on this phone, as EvolutionX draws it) and the gesture bar
+/// bar and the gesture bar
 /// (24 dp), less the overview actions below (24 dp margin, 48 dp row, the
 /// gesture bar again), and 50 + 16 dp each side for the neighbours; the
 /// screen's shape scaled to fit, at most 0.7, centred. Landscape keeps
@@ -55,7 +55,7 @@ Rect overviewCardRectFor(Size size, EdgeInsets padding) {
   }
   final available = Rect.fromLTRB(
     66 * dp,
-    27.7 * dp,
+    ReferenceShellMetrics.statusBarDp(size) * dp,
     size.width - 66 * dp,
     size.height - 24 * dp - (24 + 48 + 24) * dp,
   );
@@ -191,7 +191,7 @@ LandscapeOverviewLayout landscapeOverviewLayoutFor({
       .clamp(28.0, 56.0)
       .toDouble();
   final topMargin =
-      ReferenceShellMetrics.statusBarHeight +
+      ReferenceShellMetrics.statusBarHeight(viewSize) +
       (viewSize.height * 0.02).clamp(12.0, 20.0).toDouble();
   final bottomMargin =
       ReferenceShellMetrics.gestureHitHeight +

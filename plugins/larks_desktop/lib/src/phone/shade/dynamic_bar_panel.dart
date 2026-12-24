@@ -229,8 +229,13 @@ class _DynamicBarOverlayState extends ConsumerState<DynamicBarOverlay>
         builder: (context) {
           final padding = MediaQuery.viewPaddingOf(context);
           _scale = PixelShadeViewport.scaleOf(context);
-          // No cutout: the overlay starts under the status bar.
-          _top = padding.top + ReferenceShellMetrics.statusBarHeight / _scale;
+          // The overlay starts under the status bar.
+          _top =
+              padding.top +
+              ReferenceShellMetrics.statusBarHeight(
+                    MediaQuery.sizeOf(context),
+                  ) /
+                  _scale;
           final scheme = phoneSchemeOf(context);
           return Stack(
             fit: StackFit.expand,

@@ -246,12 +246,12 @@ final class BridgeBrightnessClient {
   }
 
   /// How much red, green and blue every screen shows, from 0 to 1 (Night
-  /// Light), applied as the picture leaves for the panel: nothing is drawn
+  /// Light), and whether only in [grey]s, applied as the picture leaves for the panel: nothing is drawn
   /// again for it and screenshots keep their colors. The compositor's own
   /// shell only.
-  void setDisplayTint(List<double> gains) {
+  void setDisplayTint(List<double> gains, {bool grey = false}) {
     if (_context.useControlSocket) return;
-    final data = ByteData(6);
+    final data = ByteData(7)..setUint8(6, grey ? 1 : 0);
     for (var i = 0; i < 3; i++) {
       data.setUint16(
         i * 2,

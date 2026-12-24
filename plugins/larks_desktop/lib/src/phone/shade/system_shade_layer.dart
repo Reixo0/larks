@@ -235,7 +235,12 @@ class _SystemShadeLayerState extends ConsumerState<SystemShadeLayer>
                   // The status row's centre (status_bar.dart's geometry).
                   centreY:
                       MediaQuery.paddingOf(context).top +
-                      (statusBar.paddingTop + 13.85) * dp,
+                      (statusBar.paddingTop +
+                              ReferenceShellMetrics.statusBarDp(
+                                    MediaQuery.sizeOf(context),
+                                  ) /
+                                  2) *
+                          dp,
                   expansion: _expansion,
                 );
               },
