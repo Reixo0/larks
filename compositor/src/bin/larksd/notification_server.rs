@@ -250,11 +250,17 @@ impl NotificationServer {
             })?;
 
         match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Self {
-                commands,
-                stopping,
-                worker: Some(worker),
-            }),
+            Ok(Ok(())) => {
+                let blocked = commands.clone();
+                crate::notification_apps::on_change(move || {
+                    let _ = blocked.try_send(Command::Blocked);
+                });
+                Ok(Self {
+                    commands,
+                    stopping,
+                    worker: Some(worker),
+                })
+            }
             Ok(Err(error)) => {
                 let _ = worker.join();
                 Err(NotificationServerError(error))
@@ -491,6 +497,8 @@ enum Command {
         action_key: String,
         activation_token: Option<String>,
     },
+    /// Other apps are blocked than before.
+    Blocked,
     Replay,
     Stop,
 }
@@ -541,6 +549,10 @@ fn run_worker(
                 alert,
                 reply,
             }) => {
+                if crate::notification_apps::blocked(&notification) {
+                    reply.send(store.refuse(replaces_id));
+                    continue;
+                }
                 let (id, events) = store.notify(replaces_id, *notification, alert, Instant::now());
                 publish_events(&connection, &publish, &stopping, events);
                 reply.send(id);
@@ -594,6 +606,11 @@ fn run_worker(
                 ) {
                     warn!(notification_id, %error, "failed to emit notification reply signal");
                 }
+            }
+            Ok(Command::Blocked) => {
+                // As if dismissed: Android takes a blocked app's down too.
+                let gone = store.close_where(crate::notification_apps::blocked, 2);
+                publish_events(&connection, &publish, &stopping, gone);
             }
             Ok(Command::Replay) => publish_events(&connection, &publish, &stopping, store.replay()),
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
@@ -814,6 +831,36 @@ impl NotificationStore {
         self.notifications.remove(&notification_id)?;
         self.order.retain(|candidate| *candidate != notification_id);
         Some(NotificationEvent::closed(notification_id, reason))
+    }
+
+    /// Closes every notification `gone` picks.
+    fn close_where(
+        &mut self,
+        gone: impl Fn(&Notification) -> bool,
+        reason: u32,
+    ) -> Vec<NotificationEvent> {
+        let ids: Vec<_> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.notifications
+                    .get(id)
+                    .is_some_and(|stored| gone(&stored.notification))
+            })
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| self.close(id, reason))
+            .collect()
+    }
+
+    /// The id a blocked app gets: it can't tell that nothing shows.
+    fn refuse(&mut self, replaces_id: u32) -> u32 {
+        if replaces_id == 0 {
+            self.next_notification_id()
+        } else {
+            replaces_id
+        }
     }
 
     fn expire_due(&mut self, now: Instant) -> Vec<NotificationEvent> {

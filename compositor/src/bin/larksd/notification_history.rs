@@ -234,7 +234,11 @@ fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
             })
         })
         .collect();
-    let payload = serde_json::to_vec(&kept)?;
+    write_private(path, &serde_json::to_vec(&kept)?)
+}
+
+/// Replaces the file at `path`, which only its owner can read.
+pub(crate) fn write_private(path: &Path, payload: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::DirBuilder::new()
             .recursive(true)
@@ -249,12 +253,17 @@ fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
         .write(true)
         .mode(0o600)
         .open(&temporary)?;
-    file.write_all(&payload)?;
+    file.write_all(payload)?;
     drop(file);
     fs::rename(&temporary, path)
 }
 
 fn default_path() -> Option<PathBuf> {
+    state_file("notification-history.json")
+}
+
+/// The file `name` in Larks's state folder.
+pub(crate) fn state_file(name: &str) -> Option<PathBuf> {
     let state = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
@@ -264,7 +273,7 @@ fn default_path() -> Option<PathBuf> {
                 .filter(|path| path.is_absolute())
                 .map(|home| home.join(".local/state"))
         })?;
-    Some(state.join("larks/notification-history.json"))
+    Some(state.join("larks").join(name))
 }
 
 #[cfg(test)]

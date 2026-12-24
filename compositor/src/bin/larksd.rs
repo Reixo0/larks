@@ -99,6 +99,9 @@ mod native_shortcut;
 #[path = "larksd/notification_server.rs"]
 mod notification_server;
 #[cfg(feature = "flutter")]
+#[path = "larksd/notification_apps.rs"]
+mod notification_apps;
+#[cfg(feature = "flutter")]
 #[path = "larksd/notification_history.rs"]
 mod notification_history;
 #[path = "larksd/notification_sound.rs"]

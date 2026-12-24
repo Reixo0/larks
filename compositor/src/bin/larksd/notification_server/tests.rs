@@ -303,3 +303,33 @@ fn a_snoozed_notification_can_be_closed_and_a_fixed_one_not_snoozed() {
     let (id, _) = store.notify(0, fixed, None, now);
     assert!(store.snooze(id, now).is_none());
 }
+
+#[test]
+fn blocking_an_app_takes_down_only_its_own() {
+    let mut store = NotificationStore::default();
+    let of = |package: &str, entry: &str| Notification {
+        app_package: package.into(),
+        desktop_entry: entry.into(),
+        ..notification(1, -1)
+    };
+    let now = Instant::now();
+    let (chat, _) = store.notify(0, of("com.chat", "x.desktop"), None, now);
+    let (mail, _) = store.notify(0, of("", "org.x.Mail.desktop"), None, now);
+    let (bare, _) = store.notify(0, of("", ""), None, now);
+    let identity = |notification: &Notification| {
+        crate::notification_apps::identity(notification).to_owned()
+    };
+    let gone = store.close_where(|n| identity(n) == "com.chat" || identity(n) == "app", 2);
+    assert_eq!(
+        gone.iter().map(|event| event.notification_id).collect::<Vec<_>>(),
+        [chat, bare]
+    );
+    assert_eq!(store.replay().len(), 1);
+    assert_eq!(
+        store.close_where(|n| identity(n) == "org.x.Mail", 2)[0].notification_id,
+        mail
+    );
+    // Its next posts get ids of their own, or keep the one they replace.
+    assert_ne!(store.refuse(0), store.refuse(0));
+    assert_eq!(store.refuse(7), 7);
+}

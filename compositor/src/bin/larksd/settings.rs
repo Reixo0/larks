@@ -764,6 +764,7 @@ impl SettingsManager {
         crate::text_size::follow(&manager.document);
         crate::display_cutout::follow(&manager.document);
         crate::notification_history::follow(&manager.document);
+        crate::notification_apps::follow(&manager.document, manager.calls_app());
         crate::notification_sound::follow(&manager.document);
         crate::ambient_display::follow(&manager.document);
         Ok(manager)
@@ -1270,6 +1271,7 @@ impl SettingsManager {
         crate::text_size::follow(&self.document);
         crate::display_cutout::follow(&self.document);
         crate::notification_history::follow(&self.document);
+        crate::notification_apps::follow(&self.document, self.calls_app());
         crate::notification_sound::follow(&self.document);
         crate::ambient_display::follow(&self.document);
         Ok(())

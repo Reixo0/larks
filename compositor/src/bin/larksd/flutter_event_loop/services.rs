@@ -59,6 +59,7 @@ pub(super) fn start_notification_server(
                                 !frontend.settings.alerts_with_screen_on()
                             }) && !crate::wayland_frontend::all_outputs_powered_off(state);
                         crate::notification_history::record(queue.iter());
+                        crate::notification_apps::record(queue.iter());
                         crate::notification_sound::play(
                             queue.iter(),
                             quiet,
