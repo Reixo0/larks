@@ -45,6 +45,9 @@ class FlashlightState {
 class FlashlightController extends Notifier<FlashlightState> {
   static final Directory _leds = Directory('/sys/class/leds');
 
+  /// There while braun has the light on for a photo: that is not the torch.
+  static final File _flashing = File('/run/braun/flash');
+
   /// The torch level at full strength, of each LED's 255 (nx809j-slider's
   /// TORCH_MAX); the strength is 0.4 unless set.
   static const int maxLevel = 150;
@@ -65,6 +68,7 @@ class FlashlightController extends Notifier<FlashlightState> {
 
   /// Reads the LEDs again (the slider may have changed them).
   void refresh() {
+    if (_flashing.existsSync()) return;
     final next = _read();
     if (next != state) state = next;
   }
