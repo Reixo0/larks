@@ -30,6 +30,8 @@ import 'notification_morph.dart';
 import 'notification_open.dart';
 import 'notification_pull_expand.dart';
 import '../theme/phone_scheme.dart';
+import '../game/game_layer.dart' show popsUpOverGames;
+import '../../core/state/game_session.dart';
 
 export 'notification_open.dart' show openLockNotification, openNotification;
 
@@ -95,13 +97,21 @@ class NotificationBannerLayer extends ConsumerWidget {
       final policy = ref.watch(
         shellSettingsProvider.select((s) => s.notifications),
       );
+      // Over a game that wants them as text, or not at all.
+      final quietGame = ref.watch(
+        gameProfileProvider.select(
+          (game) =>
+              game != null && game.notifications != GameNotifications.headsUp,
+        ),
+      );
       final shown = [
         for (final notification in notifications)
-          if (policy.popsUp(
-            notification,
-            locked: locked,
-            dynamicBar: dynamicBar,
-          ))
+          if ((!quietGame || popsUpOverGames(notification)) &&
+              policy.popsUp(
+                notification,
+                locked: locked,
+                dynamicBar: dynamicBar,
+              ))
             notification,
       ];
       if (shown.length != notifications.length) {

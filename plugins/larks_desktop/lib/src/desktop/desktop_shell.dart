@@ -148,8 +148,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       case LarksShellAction.screenshotCaptured:
       case LarksShellAction.powerMenu:
       case LarksShellAction.openCamera:
+      case LarksShellAction.gameMenu:
+      case LarksShellAction.gameGuide:
       case LarksShellAction.rotationStarted:
-        // The mobile shell's flash, power menu and rotation; the desktop
+        // The mobile shell's flash, menus and rotation; the desktop
         // shows nothing.
         break;
       case LarksShellAction.clientPointerPressed:

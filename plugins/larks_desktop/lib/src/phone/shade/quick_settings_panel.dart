@@ -820,27 +820,10 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
               onTap: () => _secureTile(networkController.toggleWireless),
               onDetails: (origin) => _askUnlock()
                   ? null
-                  : showQuickSettingsDialog(
+                  : showInternetPanel(
                       ref,
-                      keyName: 'wifi-details',
-                      debugLabel: 'Wi-Fi details',
                       origin: origin,
-                      builder: (close) => QuickSettingsInternetDialog(
-                        onClose: close.call,
-                        onOpenSettings: () {
-                          _openSettingsPage('wifi');
-                          // Settings grows out of the dialog, which goes at once.
-                          close.now();
-                        },
-                        onOpenMobileSettings: () {
-                          _openSettingsPage('mobile');
-                          close.now();
-                        },
-                        onOpenHotspotSettings: () {
-                          _openSettingsPage('hotspot');
-                          close.now();
-                        },
-                      ),
+                      openPage: _openSettingsPage,
                     ),
             );
           },
@@ -887,23 +870,10 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
               onTap: () => _secureTile(bluetoothController.togglePower),
               onDetails: (origin) => _askUnlock()
                   ? null
-                  : showQuickSettingsDialog(
+                  : showBluetoothPanel(
                       ref,
-                      keyName: 'bluetooth-details',
-                      debugLabel: 'Bluetooth details',
                       origin: origin,
-                      builder: (close) => QuickSettingsBluetoothDialog(
-                        onClose: close.call,
-                        onOpenSettings: () {
-                          _openSettingsPage('bluetooth');
-                          // Settings grows out of the dialog, which goes at once.
-                          close.now();
-                        },
-                        onOpenDevice: (path) {
-                          _openSettingsPage('bluetooth:$path');
-                          close.now();
-                        },
-                      ),
+                      openPage: _openSettingsPage,
                     ),
             );
           },
@@ -1318,30 +1288,11 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
           // MobileDataTile: the Internet dialog with the mobile switches.
           onDetails: (origin) => _askUnlock()
               ? null
-              : showQuickSettingsDialog(
+              : showInternetPanel(
                   ref,
-                  keyName: 'internet-details',
-                  debugLabel: 'Internet details',
                   origin: origin,
-                  builder: (close) => QuickSettingsInternetDialog(
-                    canConfigMobileData: true,
-                    onClose: close.call,
-                    onOpenSettings: () {
-                      _openSettingsPage('wifi');
-                      // Settings grows out of the dialog, which goes at once.
-                      close.now();
-                    },
-                    onOpenMobileSettings: () {
-                      _openSettingsPage('mobile');
-                      // Settings grows out of the dialog, which goes at once.
-                      close.now();
-                    },
-                    onOpenHotspotSettings: () {
-                      _openSettingsPage('hotspot');
-                      // Settings grows out of the dialog, which goes at once.
-                      close.now();
-                    },
-                  ),
+                  openPage: _openSettingsPage,
+                  mobile: true,
                 ),
         ),
       ),
@@ -1631,7 +1582,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                           Padding(
                             // Android: 14 dp from the slider to the tiles.
                             padding: const EdgeInsets.only(bottom: 14),
-                            child: _BrightnessSlider(
+                            child: QsSliders(
                               onDraggingChanged:
                                   widget.expansion.setBrightnessMirror,
                             ),
@@ -1720,7 +1671,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                             sliderShown != QsBrightnessSliderShown.never)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: _BrightnessSlider(
+                            child: QsSliders(
                               onDraggingChanged:
                                   widget.expansion.setBrightnessMirror,
                             ),
@@ -1737,7 +1688,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                     ? const SizedBox.shrink()
                     : Padding(
                         padding: const EdgeInsets.only(bottom: 6),
-                        child: _BrightnessSlider(
+                        child: QsSliders(
                           onDraggingChanged:
                               widget.expansion.setBrightnessMirror,
                         ),
@@ -2244,17 +2195,23 @@ String? _scheduleLabel(
       on
           ? l10n.quickSettingsUntil(clock(schedule.end))
           : l10n.quickSettingsOnAt(clock(schedule.start)),
-    DayScheduleMode.sun ||
-    DayScheduleMode.sunset ||
-    DayScheduleMode.sunrise =>
+    DayScheduleMode.sun || DayScheduleMode.sunset || DayScheduleMode.sunrise =>
       on ? l10n.quickSettingsUntilSunrise : l10n.quickSettingsOnAtSunset,
   };
 }
 
-class _BrightnessSlider extends ConsumerWidget {
-  const _BrightnessSlider({required this.onDraggingChanged});
+/// Quick settings' sliders, as the owner set them up.
+class QsSliders extends ConsumerWidget {
+  const QsSliders({
+    super.key,
+    required this.onDraggingChanged,
+    this.dense = false,
+  });
 
   final ValueChanged<bool> onDraggingChanged;
+
+  /// The game menu's slimmer ones.
+  final bool dense;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2282,6 +2239,7 @@ class _BrightnessSlider extends ConsumerWidget {
       final slider = PixelBrightnessSlider(
         value: sliderValue,
         shape: shape,
+        dense: dense,
         onDraggingChanged: (dragging) {
           adaptiveController.setDragging(dragging);
           onDraggingChanged(dragging);
@@ -2312,6 +2270,7 @@ class _BrightnessSlider extends ConsumerWidget {
           _AutoBrightnessButton(
             on: adaptive.enabled,
             onTap: adaptiveController.toggle,
+            dense: dense,
           ),
         ],
       );
@@ -2333,6 +2292,7 @@ class _BrightnessSlider extends ConsumerWidget {
       final slider = PixelBrightnessSlider(
         value: volume,
         shape: shape,
+        dense: dense,
         iconOverride: icon,
         semanticLabel: 'Volume',
         onDraggingChanged: (dragging) {
@@ -2347,6 +2307,7 @@ class _BrightnessSlider extends ConsumerWidget {
           Expanded(child: slider),
           const SizedBox(width: 10),
           _RingerModeButton(
+            dense: dense,
             mode: ringer,
             onTap: () {
               final next = switch (ringer) {
@@ -2380,12 +2341,17 @@ class _BrightnessSlider extends ConsumerWidget {
 }
 
 class _RingerModeButton extends StatelessWidget {
-  const _RingerModeButton({required this.mode, required this.onTap});
+  const _RingerModeButton({
+    required this.mode,
+    required this.onTap,
+    required this.dense,
+  });
 
   final PhoneRingerMode mode;
   final VoidCallback onTap;
+  final bool dense;
 
-  static const double _size = 52;
+  double get _size => dense ? 36 : 52;
 
   @override
   Widget build(BuildContext context) {
@@ -2413,11 +2379,13 @@ class _RingerModeButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active ? scheme.primary : scheme.surfaceEffect1,
-            borderRadius: BorderRadius.circular(active ? 12 : _size / 2),
+            borderRadius: BorderRadius.circular(
+              active && !dense ? 12 : _size / 2,
+            ),
           ),
           child: Icon(
             icon,
-            size: 24,
+            size: dense ? 20 : 24,
             color: active ? scheme.onPrimary : scheme.onSurface,
           ),
         ),
@@ -2430,13 +2398,18 @@ class _RingerModeButton extends StatelessWidget {
 /// circle in surfaceEffect1 with "M" while off, a 12 dp rounded square in
 /// primary with "A" while on.
 class _AutoBrightnessButton extends StatelessWidget {
-  const _AutoBrightnessButton({required this.on, required this.onTap});
+  const _AutoBrightnessButton({
+    required this.on,
+    required this.onTap,
+    required this.dense,
+  });
 
   final bool on;
   final VoidCallback onTap;
+  final bool dense;
 
-  static const double _size = 52;
-  static const double _icon = 24;
+  double get _size => dense ? 36 : 52;
+  double get _icon => dense ? 20 : 24;
 
   @override
   Widget build(BuildContext context) {
@@ -2460,7 +2433,7 @@ class _AutoBrightnessButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? scheme.primary : scheme.surfaceEffect1,
-            borderRadius: BorderRadius.circular(on ? 12 : _size / 2),
+            borderRadius: BorderRadius.circular(on && !dense ? 12 : _size / 2),
           ),
           child: SvgPicture.string(
             on ? QsTileIcons.brightnessAuto : QsTileIcons.brightnessManual,

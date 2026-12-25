@@ -1247,6 +1247,61 @@ class AppLocalizationsZh extends AppLocalizations {
   String get powerMenuAirplane => '飞行模式';
 
   @override
+  String get gameMenuQuit => 'Quit game';
+
+  @override
+  String get gameMenuQuitConfirm => 'Tap again to quit';
+
+  @override
+  String get gameMenuSteam => 'Back to Steam';
+
+  @override
+  String get gameMenuScreenshot => 'Screenshot';
+
+  @override
+  String get gameMenuRecord => 'Record screen';
+
+  @override
+  String get gameMenuRecordStop => 'Stop recording';
+
+  @override
+  String get gameMenuThisGame => 'This game';
+
+  @override
+  String get gameMenuBrightness => 'Brightness';
+
+  @override
+  String get gameMenuBrightnessSteady => 'Steady';
+
+  @override
+  String get gameMenuBrightnessAdaptive => 'Adaptive';
+
+  @override
+  String get gameMenuAwake => 'Keep screen on';
+
+  @override
+  String get gameMenuNotifications => 'Notifications';
+
+  @override
+  String get gameMenuNotificationsPopUp => 'Pop up';
+
+  @override
+  String get gameMenuNotificationsText => 'Text';
+
+  @override
+  String get gameMenuNotificationsNone => 'None';
+
+  @override
+  String get gameMenuPerformance => 'Performance';
+
+  @override
+  String get gameMenuEditSubtitle =>
+      'Hold a tile to move it, tap it to remove it';
+
+  @override
+  String get gameMenuOverlay => 'Stats overlay';
+
+  @override
   String get lockPinAfterLockdown => '锁定手机后需要输入 PIN 码';
 
   @override

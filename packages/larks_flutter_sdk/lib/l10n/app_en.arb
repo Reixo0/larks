@@ -1866,6 +1866,78 @@
   "@powerMenuAirplane": {
     "description": "English UI text for powerMenuAirplane."
   },
+  "gameMenuQuit": "Quit game",
+  "@gameMenuQuit": {
+    "description": "The menu over a game: Quit game."
+  },
+  "gameMenuQuitConfirm": "Tap again to quit",
+  "@gameMenuQuitConfirm": {
+    "description": "The menu over a game: Tap again to quit."
+  },
+  "gameMenuSteam": "Back to Steam",
+  "@gameMenuSteam": {
+    "description": "The menu over a game: Return to Steam."
+  },
+  "gameMenuScreenshot": "Screenshot",
+  "@gameMenuScreenshot": {
+    "description": "The menu over a game: Screenshot."
+  },
+  "gameMenuRecord": "Record screen",
+  "@gameMenuRecord": {
+    "description": "The menu over a game: Record screen."
+  },
+  "gameMenuRecordStop": "Stop recording",
+  "@gameMenuRecordStop": {
+    "description": "The menu over a game: Stop recording."
+  },
+  "gameMenuThisGame": "This game",
+  "@gameMenuThisGame": {
+    "description": "The menu over a game: This game."
+  },
+  "gameMenuBrightness": "Brightness",
+  "@gameMenuBrightness": {
+    "description": "The menu over a game: Keep brightness steady."
+  },
+  "gameMenuBrightnessSteady": "Steady",
+  "@gameMenuBrightnessSteady": {
+    "description": "Under the game menu's Brightness tile: adaptive brightness waits while this game is in front."
+  },
+  "gameMenuBrightnessAdaptive": "Adaptive",
+  "@gameMenuBrightnessAdaptive": {
+    "description": "Under the game menu's Brightness tile: adaptive brightness goes on as usual."
+  },
+  "gameMenuAwake": "Keep screen on",
+  "@gameMenuAwake": {
+    "description": "The menu over a game: Keep screen on."
+  },
+  "gameMenuNotifications": "Notifications",
+  "@gameMenuNotifications": {
+    "description": "The menu over a game: Notifications."
+  },
+  "gameMenuNotificationsPopUp": "Pop up",
+  "@gameMenuNotificationsPopUp": {
+    "description": "The menu over a game: Pop up."
+  },
+  "gameMenuNotificationsText": "Text",
+  "@gameMenuNotificationsText": {
+    "description": "The menu over a game: Text."
+  },
+  "gameMenuNotificationsNone": "None",
+  "@gameMenuNotificationsNone": {
+    "description": "The menu over a game: None."
+  },
+  "gameMenuPerformance": "Performance",
+  "@gameMenuPerformance": {
+    "description": "The menu over a game: Performance."
+  },
+  "gameMenuEditSubtitle": "Hold a tile to move it, tap it to remove it",
+  "@gameMenuEditSubtitle": {
+    "description": "Under Edit tiles, for the game menu: its tiles have one size."
+  },
+  "gameMenuOverlay": "Stats overlay",
+  "@gameMenuOverlay": {
+    "description": "The menu over a game: Performance overlay."
+  },
   "lockPinAfterLockdown": "PIN is required after lockdown",
   "@lockPinAfterLockdown": {
     "description": "English UI text for lockPinAfterLockdown."

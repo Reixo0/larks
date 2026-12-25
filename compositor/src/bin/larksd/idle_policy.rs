@@ -29,6 +29,8 @@ const SCREEN_OFF_LOCK_ENABLED: u8 = 1 << 3;
 const ENABLED_MASK: u8 = LOCK_ENABLED | DPMS_ENABLED | SUSPEND_ENABLED;
 const DISPLAY_POWER_OFF: u8 = 1;
 const DISPLAY_POWER_ON: u8 = 2;
+const DISPLAY_POWER_HOLD: u8 = 3;
+const DISPLAY_POWER_RELEASE: u8 = 4;
 const MAX_TIMEOUT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const LOCK_AFTER_DPMS_DELAY: Duration = Duration::from_secs(5);
 /// AOSP `NotificationShadeWindowControllerImpl.DEFAULT_KEYGUARD_USER_ACTIVITY_TIMEOUT`:
@@ -224,6 +226,9 @@ pub(super) enum DisplayPowerRequest {
     /// The dark displays light up, as an input would light them: a
     /// notification arrived.
     On,
+    /// The screen does not time out until it is let go: a game in front asked
+    /// for that. The power button still turns it off.
+    Hold(bool),
 }
 
 pub(super) fn decode_display_power(
@@ -232,6 +237,8 @@ pub(super) fn decode_display_power(
     match packet {
         [DISPLAY_POWER_OFF] => Ok(DisplayPowerRequest::Off),
         [DISPLAY_POWER_ON] => Ok(DisplayPowerRequest::On),
+        [DISPLAY_POWER_HOLD] => Ok(DisplayPowerRequest::Hold(true)),
+        [DISPLAY_POWER_RELEASE] => Ok(DisplayPowerRequest::Hold(false)),
         _ => Err(DisplayPowerPacketError::InvalidPacket),
     }
 }

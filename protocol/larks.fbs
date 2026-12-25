@@ -115,7 +115,12 @@ enum ShellActionKind : ubyte {
   RotationStarted = 20,
   // The power button was pressed twice: the shell opens the camera, over the
   // lock screen once it is unlocked.
-  OpenCamera = 21
+  OpenCamera = 21,
+  // Guide and B were pressed together on a controller: the shell shows its
+  // game menu over a game.
+  GameMenu = 22,
+  // Guide was pressed alone. It is Steam's in Steam's games.
+  GameGuide = 23
 }
 
 enum KeyboardCommandKind : ubyte {

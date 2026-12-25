@@ -10,12 +10,15 @@ import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:larks_flutter_sdk/localization.dart';
 
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
+import 'edge_stretch.dart';
 import 'qs_tile_layout.dart';
+import 'qs_tile_places.dart';
 import '../theme/phone_scheme.dart';
 import 'quick_settings_tiles.dart';
 
 /// AOSP's TileCategory, in its order, for the editor's available tiles.
-enum QsTileCategory { connectivity, utilities, display }
+/// The game menu's own come first.
+enum QsTileCategory { game, connectivity, utilities, display }
 
 /// One tile this phone can show: how the editor names it, and how the
 /// grid builds it, large ([wide]) or as an icon.
@@ -74,9 +77,25 @@ abstract final class _Type {
 /// press drags to reorder), the tiles by category with "+" badges to add
 /// them, and Reset. Laid out in Android's dp.
 class QsTileEditor extends ConsumerStatefulWidget {
-  const QsTileEditor({required this.catalog, super.key});
+  const QsTileEditor({
+    required this.catalog,
+    this.layout,
+    this.onStop,
+    this.face,
+    this.tileHeight = PixelQs.tileHeight,
+    super.key,
+  });
 
   final List<QsTileSpec> catalog;
+
+  /// The grid to edit and how to leave, where it is not quick settings'.
+  final NotifierProvider<TileLayoutController, List<QsTileSlot>>? layout;
+  final VoidCallback? onStop;
+
+  /// How a tile looks where it is not quick settings', name included; such
+  /// tiles have one size.
+  final Widget Function(QsTileSpec spec)? face;
+  final double tileHeight;
 
   @override
   ConsumerState<QsTileEditor> createState() => _QsTileEditorState();
@@ -108,9 +127,15 @@ class _QsTileEditorState extends ConsumerState<QsTileEditor> {
     super.dispose();
   }
 
-  QsTileLayoutController get _layout => ref.read(qsTileLayoutProvider.notifier);
+  NotifierProvider<TileLayoutController, List<QsTileSlot>> get _provider =>
+      widget.layout ?? qsTileLayoutProvider;
 
-  void _stop() => ref.read(qsEditingProvider.notifier).stop();
+  TileLayoutController get _layout => ref.read(_provider.notifier);
+
+  void _stop() {
+    final stop = widget.onStop;
+    stop == null ? ref.read(qsEditingProvider.notifier).stop() : stop();
+  }
 
   /// Removes the selection and selects its neighbour, the next tile first.
   void _removeSelected(List<QsTileSlot> slots) {
@@ -139,7 +164,7 @@ class _QsTileEditorState extends ConsumerState<QsTileEditor> {
     };
     // Tiles this phone can't show stay saved, but out of the editor.
     final slots = <QsTileSlot>[
-      for (final slot in ref.watch(qsTileLayoutProvider))
+      for (final slot in ref.watch(_provider))
         if (byId.containsKey(slot.id)) slot,
     ];
     final placed = <String>{for (final slot in slots) slot.id};
@@ -169,69 +194,86 @@ class _QsTileEditorState extends ConsumerState<QsTileEditor> {
               ),
               Expanded(
                 child: ClipRect(
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    padding: EdgeInsets.only(bottom: padding.bottom + 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        // TwoRowsTopAppBar's expanded row.
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 22, 16, 17),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                l10n.qsEditTiles,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: _Type.headlineMedium.copyWith(
-                                  color: scheme.onSurface,
-                                ),
+                  child: EdgeStretch(
+                    child: SingleChildScrollView(
+                      physics: stretchingScroll,
+                      controller: _scroll,
+                      padding: EdgeInsets.only(bottom: padding.bottom + 16),
+                      child: RedrawnWhole(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            // TwoRowsTopAppBar's expanded row.
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                22,
+                                16,
+                                17,
                               ),
-                              Text(
-                                l10n.qsEditSubtitle,
-                                style: _Type.bodyMedium.copyWith(
-                                  color: scheme.onSurface,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    l10n.qsEditTiles,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _Type.headlineMedium.copyWith(
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    widget.face == null
+                                        ? l10n.qsEditSubtitle
+                                        : l10n.gameMenuEditSubtitle,
+                                    style: _Type.bodyMedium.copyWith(
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 16),
+                            _CurrentTilesGrid(
+                              scheme: scheme,
+                              layout: _layout,
+                              slots: slots,
+                              byId: byId,
+                              face: widget.face,
+                              tileHeight: widget.tileHeight,
+                              selected: _selected,
+                              onSelect: (id) => setState(() => _selected = id),
+                            ),
+                            const SizedBox(height: 12),
+                            _AvailableTiles(
+                              scheme: scheme,
+                              catalog: widget.catalog,
+                              face: widget.face,
+                              tileHeight: widget.tileHeight,
+                              placed: placed,
+                              onAdd: (id) {
+                                _layout.add(id);
+                                setState(() => _selected = id);
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            Center(
+                              child: _Pill(
+                                label: l10n.qsEditReset,
+                                container: scheme.primary,
+                                content: scheme.onPrimary,
+                                height: 40,
+                                horizontal: 12,
+                                onTap: () {
+                                  _layout.reset();
+                                  setState(() => _selected = null);
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        _CurrentTilesGrid(
-                          scheme: scheme,
-                          slots: slots,
-                          byId: byId,
-                          selected: _selected,
-                          onSelect: (id) => setState(() => _selected = id),
-                        ),
-                        const SizedBox(height: 12),
-                        _AvailableTiles(
-                          scheme: scheme,
-                          catalog: widget.catalog,
-                          placed: placed,
-                          onAdd: (id) {
-                            _layout.add(id);
-                            setState(() => _selected = id);
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        Center(
-                          child: _Pill(
-                            label: l10n.qsEditReset,
-                            container: scheme.primary,
-                            content: scheme.onPrimary,
-                            height: 40,
-                            horizontal: 12,
-                            onTap: () {
-                              _layout.reset();
-                              setState(() => _selected = null);
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -404,13 +446,35 @@ class _PillState extends State<_Pill> {
   }
 }
 
+/// The tiles' rectangles in a grid [width] wide, as the shade's.
+List<Rect> tileRects(
+  List<QsTileSlot> slots,
+  double width, {
+  double height = PixelQs.tileHeight,
+}) {
+  const gap = PixelQs.gap;
+  final column = (width - gap * (PixelQs.columns - 1)) / PixelQs.columns;
+  return [
+    for (final place in placeTiles(slots.map((slot) => slot.wide)))
+      Rect.fromLTWH(
+        place.column * (column + gap),
+        place.row * (height + gap),
+        place.span * column + (place.span - 1) * gap,
+        height,
+      ),
+  ];
+}
+
 /// CurrentTilesGrid: 2 dp primary outline over primary@0.15, 28 dp
 /// corners, 10 dp inside; the tiles as in the shade, four columns.
-class _CurrentTilesGrid extends ConsumerStatefulWidget {
+class _CurrentTilesGrid extends StatefulWidget {
   const _CurrentTilesGrid({
     required this.scheme,
+    required this.layout,
     required this.slots,
     required this.byId,
+    required this.face,
+    required this.tileHeight,
     required this.selected,
     required this.onSelect,
   });
@@ -419,16 +483,19 @@ class _CurrentTilesGrid extends ConsumerStatefulWidget {
   static const double radius = 28;
 
   final ColorScheme scheme;
+  final TileLayoutController layout;
   final List<QsTileSlot> slots;
   final Map<String, QsTileSpec> byId;
+  final Widget Function(QsTileSpec spec)? face;
+  final double tileHeight;
   final String? selected;
   final ValueChanged<String?> onSelect;
 
   @override
-  ConsumerState<_CurrentTilesGrid> createState() => _CurrentTilesGridState();
+  State<_CurrentTilesGrid> createState() => _CurrentTilesGridState();
 }
 
-class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
+class _CurrentTilesGridState extends State<_CurrentTilesGrid> {
   final GlobalKey _gridKey = GlobalKey();
 
   /// The tile being dragged to a new place, and where the finger holds it.
@@ -438,34 +505,11 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
 
   /// Each tile's rectangle: a large tile takes two columns, and goes to the
   /// next row when one column is left (the shade's grid does the same).
-  static List<Rect> place(List<QsTileSlot> slots, double width) {
-    const gap = PixelQs.gap;
-    final column = (width - gap * (PixelQs.columns - 1)) / PixelQs.columns;
-    final rects = <Rect>[];
-    var x = 0;
-    var y = 0;
-    for (final slot in slots) {
-      final span = slot.wide ? 2 : 1;
-      if (x + span > PixelQs.columns) {
-        x = 0;
-        y++;
-      }
-      rects.add(
-        Rect.fromLTWH(
-          x * (column + gap),
-          y * (PixelQs.tileHeight + gap),
-          span * column + (span - 1) * gap,
-          PixelQs.tileHeight,
-        ),
-      );
-      x += span;
-      if (x >= PixelQs.columns) {
-        x = 0;
-        y++;
-      }
-    }
-    return rects;
-  }
+  static List<Rect> place(
+    List<QsTileSlot> slots,
+    double width,
+    double height,
+  ) => tileRects(slots, width, height: height);
 
   Offset _local(Offset global) {
     final box = _gridKey.currentContext?.findRenderObject();
@@ -493,7 +537,7 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
     for (var i = 0; i < rects.length; i++) {
       if (rects[i].contains(local) && widget.slots[i].id != id) {
         HapticFeedback.selectionClick();
-        ref.read(qsTileLayoutProvider.notifier).move(id, widget.slots[i].id);
+        widget.layout.move(id, widget.slots[i].id);
         return;
       }
     }
@@ -515,9 +559,9 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final rects = place(widget.slots, width);
+          final rects = place(widget.slots, width, widget.tileHeight);
           final height = rects.isEmpty
-              ? PixelQs.tileHeight
+              ? widget.tileHeight
               : rects.map((r) => r.bottom).reduce(math.max);
           final dragging = _dragging;
           final dragIndex = dragging == null
@@ -547,6 +591,7 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
                       child: _EditTile(
                         scheme: scheme,
                         spec: widget.byId[widget.slots[i].id]!,
+                        face: widget.face,
                         wide: widget.slots[i].wide,
                         placeholder: i == dragIndex,
                         selected: widget.slots[i].id == widget.selected,
@@ -556,9 +601,8 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
                               ? null
                               : widget.slots[i].id,
                         ),
-                        onResize: (wide) => ref
-                            .read(qsTileLayoutProvider.notifier)
-                            .setWide(widget.slots[i].id, wide),
+                        onResize: (wide) =>
+                            widget.layout.setWide(widget.slots[i].id, wide),
                         onDragStart: (details) =>
                             _dragStart(widget.slots[i].id, rects[i], details),
                         onDragMove: (details) => _dragMove(rects, details),
@@ -573,6 +617,7 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
                       height: rects[dragIndex].height,
                       child: IgnorePointer(
                         child: _TileFace(
+                          face: widget.face,
                           spec: widget.byId[dragging]!,
                           wide: widget.slots[dragIndex].wide,
                         ),
@@ -591,22 +636,25 @@ class _CurrentTilesGridState extends ConsumerState<_CurrentTilesGrid> {
 /// The tile as the shade draws it, off (editTileColors: surfaceEffect1,
 /// onSurface), without its state line.
 class _TileFace extends StatelessWidget {
-  const _TileFace({required this.spec, required this.wide});
+  const _TileFace({required this.spec, required this.wide, required this.face});
 
+  final Widget Function(QsTileSpec spec)? face;
   final QsTileSpec spec;
   final bool wide;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
-      child: QuickTile(
-        icon: spec.icon,
-        iconSvg: spec.iconSvg,
-        title: spec.label,
-        active: false,
-        wide: wide,
-        onTap: () {},
-      ),
+      child:
+          face?.call(spec) ??
+          QuickTile(
+            icon: spec.icon,
+            iconSvg: spec.iconSvg,
+            title: spec.label,
+            active: false,
+            wide: wide,
+            onTap: () {},
+          ),
     ),
   );
 }
@@ -618,6 +666,7 @@ class _EditTile extends StatefulWidget {
   const _EditTile({
     required this.scheme,
     required this.spec,
+    required this.face,
     required this.wide,
     required this.placeholder,
     required this.selected,
@@ -631,6 +680,7 @@ class _EditTile extends StatefulWidget {
 
   final ColorScheme scheme;
   final QsTileSpec spec;
+  final Widget Function(QsTileSpec spec)? face;
   final bool wide;
 
   /// Being dragged: drawn as its empty place (PLACEHOLDER_ALPHA). The
@@ -652,6 +702,8 @@ class _EditTile extends StatefulWidget {
 
 class _EditTileState extends State<_EditTile> {
   double _dx = 0;
+
+  double get _corner => widget.face == null ? PixelQs.tileHeight / 2 : 16;
 
   void _resizeUpdate(DragUpdateDetails details) {
     _dx += details.delta.dx;
@@ -690,12 +742,14 @@ class _EditTileState extends State<_EditTile> {
                   ? DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.secondary.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(
-                          PixelQs.tileHeight / 2,
-                        ),
+                        borderRadius: BorderRadius.circular(_corner),
                       ),
                     )
-                  : _TileFace(spec: widget.spec, wide: widget.wide),
+                  : _TileFace(
+                      spec: widget.spec,
+                      wide: widget.wide,
+                      face: widget.face,
+                    ),
             ),
           ),
         ),
@@ -707,14 +761,14 @@ class _EditTileState extends State<_EditTile> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(color: scheme.primary, width: 2),
-                  borderRadius: BorderRadius.circular(PixelQs.tileHeight / 2),
+                  borderRadius: BorderRadius.circular(_corner),
                 ),
               ),
             ),
           ),
         ),
         // The pill's centre sits on the end edge, 2 dp in; a 48 dp target.
-        if (widget.selected && !widget.placeholder)
+        if (widget.selected && !widget.placeholder && widget.face == null)
           Positioned(
             right: -24 + 2,
             top: 0,
@@ -759,16 +813,21 @@ class _AvailableTiles extends StatelessWidget {
   const _AvailableTiles({
     required this.scheme,
     required this.catalog,
+    required this.face,
+    required this.tileHeight,
     required this.placed,
     required this.onAdd,
   });
 
   final ColorScheme scheme;
   final List<QsTileSpec> catalog;
+  final Widget Function(QsTileSpec spec)? face;
+  final double tileHeight;
   final Set<String> placed;
   final ValueChanged<String> onAdd;
 
   static IconData _icon(QsTileCategory category) => switch (category) {
+    QsTileCategory.game => Icons.sports_esports_rounded,
     QsTileCategory.connectivity => Icons.wifi_rounded,
     QsTileCategory.utilities => Icons.settings_rounded,
     QsTileCategory.display => Icons.brightness_medium_rounded,
@@ -776,6 +835,7 @@ class _AvailableTiles extends StatelessWidget {
 
   static String _label(QsTileCategory category, AppLocalizations l10n) =>
       switch (category) {
+        QsTileCategory.game => l10n.gameMenuThisGame,
         QsTileCategory.connectivity => l10n.qsCategoryConnectivity,
         QsTileCategory.utilities => l10n.qsCategoryUtilities,
         QsTileCategory.display => l10n.qsCategoryDisplay,
@@ -849,6 +909,8 @@ class _AvailableTiles extends StatelessWidget {
                                 ? _AvailableTile(
                                     scheme: scheme,
                                     spec: entries[i].value[start + c],
+                                    face: face,
+                                    tileHeight: tileHeight,
                                     placed: placed.contains(
                                       entries[i].value[start + c].id,
                                     ),
@@ -877,14 +939,48 @@ class _AvailableTile extends StatelessWidget {
   const _AvailableTile({
     required this.scheme,
     required this.spec,
+    required this.face,
+    required this.tileHeight,
     required this.placed,
     required this.onAdd,
   });
 
   final ColorScheme scheme;
   final QsTileSpec spec;
+  final Widget Function(QsTileSpec spec)? face;
+  final double tileHeight;
   final bool placed;
   final ValueChanged<String> onAdd;
+
+  Widget _badge() => AnimatedOpacity(
+    opacity: placed ? 0 : 1,
+    duration: const Duration(milliseconds: 200),
+    child: Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+      child: Icon(Icons.add_rounded, size: 16, color: scheme.onPrimary),
+    ),
+  );
+
+  /// A tile with its own look: the badge at the top right of its icon.
+  Widget _own(Widget face) => SizedBox(
+    height: tileHeight,
+    child: Stack(
+      alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        Positioned.fill(child: IgnorePointer(child: face)),
+        Positioned(
+          top: -4,
+          child: Transform.translate(
+            offset: const Offset(18, 0),
+            child: _badge(),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -892,91 +988,82 @@ class _AvailableTile extends StatelessWidget {
     return AnimatedOpacity(
       opacity: placed ? 0.38 : 1,
       duration: const Duration(milliseconds: 200),
-      child: Semantics(
-        button: !placed,
-        label: placed ? spec.label : '${l10n.qsEditAddTile}: ${spec.label}',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: placed
-              ? null
-              : () {
-                  HapticFeedback.selectionClick();
-                  onAdd(spec.id);
-                },
-          child: Column(
-            children: <Widget>[
-              SizedBox(
-                height: PixelQs.tileHeight,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    const r = PixelQs.tileHeight / 2;
-                    final center = Offset(constraints.maxWidth - r, r);
-                    final badge =
-                        center +
-                        Offset(math.cos(-0.8) * r, math.sin(-0.8) * r) +
-                        const Offset(-4, 4);
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: <Widget>[
-                        Positioned.fill(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceEffect1,
-                              borderRadius: BorderRadius.circular(r),
-                            ),
-                            alignment: Alignment.center,
-                            child: spec.iconSvg != null
-                                ? SvgPicture.string(
-                                    spec.iconSvg!,
-                                    width: 32,
-                                    height: 32,
-                                    colorFilter: ColorFilter.mode(
-                                      scheme.onSurface,
-                                      BlendMode.srcIn,
-                                    ),
-                                  )
-                                : Icon(
-                                    spec.icon,
-                                    size: 32,
-                                    color: scheme.onSurface,
-                                  ),
-                          ),
-                        ),
-                        Positioned(
-                          left: badge.dx - 12,
-                          top: badge.dy - 12,
-                          child: AnimatedOpacity(
-                            opacity: placed ? 0 : 1,
-                            duration: const Duration(milliseconds: 200),
-                            child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.add_rounded,
-                                size: 16,
-                                color: scheme.onPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
+      // Its layer is as small as the text says it is, too.
+      child: RedrawnWhole(
+        child: Semantics(
+          button: !placed,
+          label: placed ? spec.label : '${l10n.qsEditAddTile}: ${spec.label}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: placed
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onAdd(spec.id);
                   },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                spec.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: _Type.labelMedium.copyWith(color: scheme.onSurface),
-              ),
-            ],
+            child: face != null
+                ? _own(face!(spec))
+                : Column(
+                    children: <Widget>[
+                      SizedBox(
+                        height: PixelQs.tileHeight,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            const r = PixelQs.tileHeight / 2;
+                            final center = Offset(constraints.maxWidth - r, r);
+                            final badge =
+                                center +
+                                Offset(math.cos(-0.8) * r, math.sin(-0.8) * r) +
+                                const Offset(-4, 4);
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: <Widget>[
+                                Positioned.fill(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceEffect1,
+                                      borderRadius: BorderRadius.circular(r),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: spec.iconSvg != null
+                                        ? SvgPicture.string(
+                                            spec.iconSvg!,
+                                            width: 32,
+                                            height: 32,
+                                            colorFilter: ColorFilter.mode(
+                                              scheme.onSurface,
+                                              BlendMode.srcIn,
+                                            ),
+                                          )
+                                        : Icon(
+                                            spec.icon,
+                                            size: 32,
+                                            color: scheme.onSurface,
+                                          ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: badge.dx - 12,
+                                  top: badge.dy - 12,
+                                  child: _badge(),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        spec.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: _Type.labelMedium.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

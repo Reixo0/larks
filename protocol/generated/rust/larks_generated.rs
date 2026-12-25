@@ -797,10 +797,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 21;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 23;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 24] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -823,6 +823,8 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 22] = [
   ShellActionKind::PowerMenu,
   ShellActionKind::RotationStarted,
   ShellActionKind::OpenCamera,
+  ShellActionKind::GameMenu,
+  ShellActionKind::GameGuide,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -852,9 +854,11 @@ impl ShellActionKind {
   pub const PowerMenu: Self = Self(19);
   pub const RotationStarted: Self = Self(20);
   pub const OpenCamera: Self = Self(21);
+  pub const GameMenu: Self = Self(22);
+  pub const GameGuide: Self = Self(23);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 21;
+  pub const ENUM_MAX: u8 = 23;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -878,6 +882,8 @@ impl ShellActionKind {
     Self::PowerMenu,
     Self::RotationStarted,
     Self::OpenCamera,
+    Self::GameMenu,
+    Self::GameGuide,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -904,6 +910,8 @@ impl ShellActionKind {
       Self::PowerMenu => Some("PowerMenu"),
       Self::RotationStarted => Some("RotationStarted"),
       Self::OpenCamera => Some("OpenCamera"),
+      Self::GameMenu => Some("GameMenu"),
+      Self::GameGuide => Some("GameGuide"),
       _ => None,
     }
   }

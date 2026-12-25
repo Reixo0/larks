@@ -9,6 +9,7 @@ import 'package:larks_flutter_sdk/system_services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'adaptive_brightness_curve.dart';
+import 'game_session.dart' show gameProfileProvider;
 
 /// Adaptive brightness (Android's AutomaticBrightnessController with the
 /// owner's EvolutionX values): while it is on and the screen is lit, the
@@ -91,6 +92,9 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
   bool _sensing = false;
   bool _starting = false;
   bool _dragging = false;
+
+  /// The game in front asked for a steady screen.
+  bool _held = false;
   int? _sunlightSince;
   int? _shadeSince;
   int? _hbmActiveSince;
@@ -141,6 +145,16 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
       _ramp?.cancel();
       userSet(level);
     });
+    ref.listen(
+      gameProfileProvider.select((game) => game?.steadyBrightness ?? false),
+      (_, held) {
+        _held = held;
+        _samples.clear();
+        _aboveSince = null;
+        _belowSince = null;
+      },
+      fireImmediately: true,
+    );
     unawaited(_probe());
     return AdaptiveBrightnessState(
       enabled:
@@ -391,7 +405,9 @@ class AdaptiveBrightnessController extends Notifier<AdaptiveBrightnessState> {
       _jump = true;
       return;
     }
-    if (ref.read(shellSettingsProvider).display.adaptiveOneShot) return;
+    if (_held || ref.read(shellSettingsProvider).display.adaptiveOneShot) {
+      return;
+    }
     final fast = _average(now, _shortHorizon);
     final slow = _average(now, _longHorizon);
     final up = ambient * (1 + _brightening);

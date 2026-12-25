@@ -235,6 +235,10 @@ impl FlutterRuntime {
             }
         } else if message.channel.as_bytes() == idle_policy::DISPLAY_POWER_CHANNEL.to_bytes() {
             match idle_policy::decode_display_power(&message.data) {
+                // Apart from the others: neither may push the other out.
+                Ok(idle_policy::DisplayPowerRequest::Hold(held)) => {
+                    crate::dpms::hold_screen(held);
+                }
                 Ok(request) => self.pending_display_power = Some(request),
                 Err(error) => warn!(%error, "rejected Larks display-power request from Flutter"),
             }

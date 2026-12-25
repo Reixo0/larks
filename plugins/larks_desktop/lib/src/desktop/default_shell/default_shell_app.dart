@@ -18,6 +18,7 @@ import '../state/desktop_window_switcher.dart';
 import 'package:larks_flutter_sdk/wallpaper.dart';
 
 import '../../wallpaper/widgets/mobile_wallpaper_selector_layer.dart';
+import '../../phone/game/game_layer.dart';
 import '../../phone/shade/connectivity/bluetooth_detail_surface.dart';
 import '../../phone/notifications/notification_banner.dart';
 import '../../phone/shade/dynamic_bar_panel.dart';
@@ -65,6 +66,7 @@ class LarksShellApp extends StatelessWidget {
           overLock: MobileShellShade(),
           overlays: <Widget>[
             ClipboardEditorLayer(),
+            GameLayer(),
             NotificationBannerLayer(mobile: true),
             DynamicBarOverlay(),
             MobileWallpaperSelectorLayer(),

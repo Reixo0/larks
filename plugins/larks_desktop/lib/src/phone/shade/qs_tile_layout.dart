@@ -19,7 +19,13 @@ final qsTileLayoutProvider =
       QsTileLayoutController.new,
     );
 
-class QsTileLayoutController extends Notifier<List<QsTileSlot>> {
+class QsTileLayoutController extends TileLayoutController {
+  @override
+  String get fileName => 'qs-tiles.json';
+
+  @override
+  List<QsTileSlot> get initial => defaults;
+
   static const List<QsTileSlot> defaults = <QsTileSlot>[
     QsTileSlot('wifi', wide: true),
     QsTileSlot('bluetooth', wide: true),
@@ -32,20 +38,28 @@ class QsTileLayoutController extends Notifier<List<QsTileSlot>> {
     QsTileSlot('mobile_data', wide: true),
     QsTileSlot('desktop'),
   ];
+}
+
+/// A grid of tiles in the owner's order, kept in `~/.config/larks`.
+abstract class TileLayoutController extends Notifier<List<QsTileSlot>> {
+  String get fileName;
+
+  /// Before the owner changes any, and after a reset.
+  List<QsTileSlot> get initial;
 
   @override
   List<QsTileSlot> build() => _load();
 
-  static File? _file() {
+  File? _file() {
     final home = Platform.environment['HOME'];
-    return home == null ? null : File('$home/.config/larks/qs-tiles.json');
+    return home == null ? null : File('$home/.config/larks/$fileName');
   }
 
-  static List<QsTileSlot> _load() {
+  List<QsTileSlot> _load() {
     try {
       final data = jsonDecode(_file()!.readAsStringSync());
       final entries = data is Map ? data['tiles'] : null;
-      if (entries is! List) return defaults;
+      if (entries is! List) return initial;
       final slots = <QsTileSlot>[];
       for (final entry in entries.whereType<Map<Object?, Object?>>()) {
         final id = entry['id'];
@@ -54,7 +68,7 @@ class QsTileLayoutController extends Notifier<List<QsTileSlot>> {
       }
       return slots;
     } on Object {
-      return defaults;
+      return initial;
     }
   }
 
@@ -100,7 +114,7 @@ class QsTileLayoutController extends Notifier<List<QsTileSlot>> {
     _set(slots);
   }
 
-  void reset() => _set(defaults);
+  void reset() => _set(initial);
 }
 
 /// Whether the shade shows "Edit tiles" in place of quick settings.

@@ -33,6 +33,12 @@ enum LarksShellAction {
 
   /// The power button was pressed twice (Android's camera gesture).
   openCamera,
+
+  /// Guide and B on a controller: the phone shows its game menu.
+  gameMenu,
+
+  /// Guide alone on a controller; Steam's in Steam's games.
+  gameGuide,
 }
 
 class LarksShellActionEvent {

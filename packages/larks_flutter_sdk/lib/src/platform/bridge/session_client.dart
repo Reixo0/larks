@@ -121,6 +121,10 @@ final class BridgeSessionClient {
   /// again.
   void requestDisplayOn() => _sendDisplayPower(2);
 
+  /// Keeps the screen from timing out, until it is let go again. The power
+  /// button still turns it off.
+  void holdDisplayOn(bool hold) => _sendDisplayPower(hold ? 3 : 4);
+
   void _sendDisplayPower(int command) {
     final data = ByteData(1)..setUint8(0, command);
     _context.platform

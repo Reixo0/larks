@@ -2274,6 +2274,114 @@ abstract class AppLocalizations {
   /// **'Airplane mode'**
   String get powerMenuAirplane;
 
+  /// The menu over a game: Quit game.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit game'**
+  String get gameMenuQuit;
+
+  /// The menu over a game: Tap again to quit.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap again to quit'**
+  String get gameMenuQuitConfirm;
+
+  /// The menu over a game: Return to Steam.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Steam'**
+  String get gameMenuSteam;
+
+  /// The menu over a game: Screenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot'**
+  String get gameMenuScreenshot;
+
+  /// The menu over a game: Record screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Record screen'**
+  String get gameMenuRecord;
+
+  /// The menu over a game: Stop recording.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop recording'**
+  String get gameMenuRecordStop;
+
+  /// The menu over a game: This game.
+  ///
+  /// In en, this message translates to:
+  /// **'This game'**
+  String get gameMenuThisGame;
+
+  /// The menu over a game: Keep brightness steady.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get gameMenuBrightness;
+
+  /// Under the game menu's Brightness tile: adaptive brightness waits while this game is in front.
+  ///
+  /// In en, this message translates to:
+  /// **'Steady'**
+  String get gameMenuBrightnessSteady;
+
+  /// Under the game menu's Brightness tile: adaptive brightness goes on as usual.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive'**
+  String get gameMenuBrightnessAdaptive;
+
+  /// The menu over a game: Keep screen on.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep screen on'**
+  String get gameMenuAwake;
+
+  /// The menu over a game: Notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get gameMenuNotifications;
+
+  /// The menu over a game: Pop up.
+  ///
+  /// In en, this message translates to:
+  /// **'Pop up'**
+  String get gameMenuNotificationsPopUp;
+
+  /// The menu over a game: Text.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get gameMenuNotificationsText;
+
+  /// The menu over a game: None.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get gameMenuNotificationsNone;
+
+  /// The menu over a game: Performance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get gameMenuPerformance;
+
+  /// Under Edit tiles, for the game menu: its tiles have one size.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold a tile to move it, tap it to remove it'**
+  String get gameMenuEditSubtitle;
+
+  /// The menu over a game: Performance overlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Stats overlay'**
+  String get gameMenuOverlay;
+
   /// English UI text for lockPinAfterLockdown.
   ///
   /// In en, this message translates to:

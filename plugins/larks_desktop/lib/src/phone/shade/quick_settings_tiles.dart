@@ -892,7 +892,11 @@ class PixelBrightnessSlider extends StatefulWidget {
     this.shape = QsBrightnessSliderShape.standard,
     this.iconOverride,
     this.semanticLabel,
+    this.dense = false,
   });
+
+  /// The game menu's: a slim pill, whatever shape quick settings has.
+  final bool dense;
 
   final double value;
   final ValueChanged<double> onChanged;
@@ -913,10 +917,11 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
 
   // AOSP BrightnessSliderDimensions.Default: 40 dp track with 12 dp outer
   // and 2 dp inner corners, a 4×52 dp thumb 6 dp clear of the track.
-  static const double _height = 52;
-  static const double _track = 40;
+  double get _height => widget.dense ? 36 : 52;
+  double get _track => widget.dense ? 24 : 40;
   static const double _handle = 4;
-  static const double _handleGap = 6;
+  double get _handleGap => widget.dense ? 4 : 6;
+  double get _iconSize => widget.dense ? 16 : 24;
   static const double _outer = 12;
   static const double _inner = 2;
 
@@ -1003,7 +1008,7 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
     super.dispose();
   }
 
-  static bool _isIconOnFill(double value, double width) {
+  bool _isIconOnFill(double value, double width) {
     final handleX = _handle / 2 + value * (width - _handle);
     final filledEnd = math.max(0.0, handleX - _handle / 2 - _handleGap);
     final emptyStart = math.min(width, handleX + _handle / 2 + _handleGap);
@@ -1072,12 +1077,14 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
     if (value != null) widget.onChangeEnd?.call(value);
   }
 
-  double get _outerRadius => switch (widget.shape) {
-    QsBrightnessSliderShape.standard => _outer,
-    QsBrightnessSliderShape.circle => _track / 2,
-    QsBrightnessSliderShape.roundedSquare => 8,
-    QsBrightnessSliderShape.square => 2,
-  };
+  double get _outerRadius => widget.dense
+      ? _track / 2
+      : switch (widget.shape) {
+          QsBrightnessSliderShape.standard => _outer,
+          QsBrightnessSliderShape.circle => _track / 2,
+          QsBrightnessSliderShape.roundedSquare => 8,
+          QsBrightnessSliderShape.square => 2,
+        };
 
   @override
   Widget build(BuildContext context) {
@@ -1109,7 +1116,7 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
             width,
             handleX + _handle / 2 + _handleGap,
           );
-          const top = (_height - _track) / 2;
+          final top = (_height - _track) / 2;
           final iconOnFill = _isIconOnFill(value, width);
           _targetIconOnFill = iconOnFill;
           if (_iconOnFill != iconOnFill && !_syncScheduled) {
@@ -1146,7 +1153,7 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
                 padding: const EdgeInsets.only(right: 8),
                 child: FadeTransition(
                   opacity: opacity,
-                  child: Icon(icon, size: 24, color: color),
+                  child: Icon(icon, size: _iconSize, color: color),
                 ),
               ),
             ),

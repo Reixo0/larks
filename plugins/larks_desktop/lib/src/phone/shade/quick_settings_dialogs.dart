@@ -64,6 +64,66 @@ void showQuickSettingsDialog(
       );
 }
 
+/// What a panel's owner puts around it.
+typedef QsPanelWrap = Widget Function(QsDialogClose close, Widget panel);
+
+/// The Internet dialog, for the Wi-Fi tile or, with the [mobile] switches,
+/// the mobile data one. [openPage] opens a page of Phone Settings, which
+/// grows out of the dialog: that goes at once.
+void showInternetPanel(
+  WidgetRef ref, {
+  required Rect origin,
+  required ValueChanged<String> openPage,
+  bool mobile = false,
+  QsPanelWrap? wrap,
+}) => showQuickSettingsDialog(
+  ref,
+  keyName: mobile ? 'internet-details' : 'wifi-details',
+  debugLabel: mobile ? 'Internet details' : 'Wi-Fi details',
+  origin: origin,
+  builder: (close) {
+    void open(String page) {
+      openPage(page);
+      close.now();
+    }
+
+    final panel = QuickSettingsInternetDialog(
+      canConfigMobileData: mobile,
+      onClose: close.call,
+      onOpenSettings: () => open('wifi'),
+      onOpenMobileSettings: () => open('mobile'),
+      onOpenHotspotSettings: () => open('hotspot'),
+    );
+    return wrap?.call(close, panel) ?? panel;
+  },
+);
+
+/// The Bluetooth dialog; as [showInternetPanel].
+void showBluetoothPanel(
+  WidgetRef ref, {
+  required Rect origin,
+  required ValueChanged<String> openPage,
+  QsPanelWrap? wrap,
+}) => showQuickSettingsDialog(
+  ref,
+  keyName: 'bluetooth-details',
+  debugLabel: 'Bluetooth details',
+  origin: origin,
+  builder: (close) {
+    void open(String page) {
+      openPage(page);
+      close.now();
+    }
+
+    final panel = QuickSettingsBluetoothDialog(
+      onClose: close.call,
+      onOpenSettings: () => open('bluetooth'),
+      onOpenDevice: (path) => open('bluetooth:$path'),
+    );
+    return wrap?.call(close, panel) ?? panel;
+  },
+);
+
 /// Closes a Quick Settings dialog: called, it shrinks back into its tile;
 /// [now] takes it away at once, for an app launched out of it, as Android
 /// hides the dialog when the launch takes it over.

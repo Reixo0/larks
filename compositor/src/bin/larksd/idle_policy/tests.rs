@@ -126,7 +126,15 @@ fn packet_is_versioned_bounded_ordered_and_preserves_optional_actions() {
 fn display_power_packet_is_one_known_byte() {
     assert_eq!(decode_display_power(&[1]), Ok(DisplayPowerRequest::Off));
     assert_eq!(decode_display_power(&[2]), Ok(DisplayPowerRequest::On));
-    for packet in [&[][..], &[0], &[3], &[1, 0]] {
+    assert_eq!(
+        decode_display_power(&[3]),
+        Ok(DisplayPowerRequest::Hold(true))
+    );
+    assert_eq!(
+        decode_display_power(&[4]),
+        Ok(DisplayPowerRequest::Hold(false))
+    );
+    for packet in [&[][..], &[0], &[5], &[1, 0]] {
         assert_eq!(
             decode_display_power(packet),
             Err(DisplayPowerPacketError::InvalidPacket)

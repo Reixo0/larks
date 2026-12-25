@@ -401,6 +401,8 @@ pub enum ShellAction {
     PowerMenu,
     RotationStarted,
     OpenCamera,
+    GameMenu,
+    GameGuide,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -446,6 +448,8 @@ impl ShellAction {
             Self::PowerMenu => fb::ShellActionKind::PowerMenu,
             Self::RotationStarted => fb::ShellActionKind::RotationStarted,
             Self::OpenCamera => fb::ShellActionKind::OpenCamera,
+            Self::GameMenu => fb::ShellActionKind::GameMenu,
+            Self::GameGuide => fb::ShellActionKind::GameGuide,
         }
     }
 }

@@ -91,6 +91,9 @@ mod lifecycle;
 #[cfg(feature = "flutter")]
 #[path = "larksd/local_windows.rs"]
 mod local_windows;
+#[cfg(feature = "flutter")]
+#[path = "larksd/game_pad.rs"]
+mod game_pad;
 #[path = "larksd/loop_wake.rs"]
 mod loop_wake;
 #[path = "larksd/native_shortcut.rs"]

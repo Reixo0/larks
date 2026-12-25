@@ -509,7 +509,8 @@ fn commit_mode(
     result
 }
 
-/// Watches `/dev/input/event*` gamepad devices read-only (never grabbing) and
+/// Passes Guide on to [`crate::game_pad`], and otherwise
+/// watches `/dev/input/event*` gamepad devices read-only (never grabbing) and
 /// calls `cpu_scheduling::note_interaction()` on button presses or meaningful
 /// stick/trigger movement so controller navigation boosts refresh rate and
 /// scheduling hints just like touch/pointer/keyboard input.
@@ -559,6 +560,7 @@ mod gamepad_boost {
         fd: RawFd,
         path: PathBuf,
         abs_anchor: HashMap<u16, (i32, i32)>, // code -> (last_triggered, threshold)
+        chord: crate::game_pad::Chord,
     }
 
     impl Drop for OpenPad {
@@ -620,6 +622,7 @@ mod gamepad_boost {
             fd,
             path: path.clone(),
             abs_anchor: HashMap::new(),
+            chord: crate::game_pad::Chord::default(),
         })
     }
 
@@ -771,6 +774,9 @@ mod gamepad_boost {
                         match ev.type_ {
                             EV_KEY => {
                                 interacted = true;
+                                if let Some(request) = pad.chord.key(ev.code, ev.value) {
+                                    crate::game_pad::publish(request);
+                                }
                             }
                             EV_ABS => {
                                 if (ABS_HAT0X..=ABS_HAT3Y).contains(&ev.code) {

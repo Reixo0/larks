@@ -201,6 +201,9 @@ fn synchronize_periodic_power_configuration(
     }
     synchronize_idle_dpms_configuration(runtime, events);
     synchronize_requested_display_power(runtime, scanouts, events);
+    for action in crate::game_pad::take() {
+        events.queue_shell_action(action, None);
+    }
     Ok(())
 }
 

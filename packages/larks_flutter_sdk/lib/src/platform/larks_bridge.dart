@@ -534,6 +534,8 @@ class LarksBridge {
   /// again.
   void requestDisplayOn() => _session.requestDisplayOn();
 
+  void holdDisplayOn(bool hold) => _session.holdDisplayOn(hold);
+
   /// True when the panel is about to keep only the always-on picture lit:
   /// the lock screen fades everything else to black, then calls
   /// [ambientDisplayReady]. False when the panel lights up again.

@@ -140,6 +140,9 @@ static TAP_TO_WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// Whether the screen saver shows while the phone charges.
 static SCREEN_SAVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The shell keeps the screen from timing out, for the game in front.
+static SCREEN_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Whether the wake key asks the proximity sensor first ("Prevent accidental
 /// wake-up").
 static CHECK_COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -466,7 +469,7 @@ pub(super) fn synchronize_idle_dpms(scanouts: &[Scanout], events: &mut RuntimeSt
     }
     synchronize_phone_with_desk(events, now);
     if let Some(phone) = events.idle_policy.phone_output() {
-        let inhibited = events.frontend_mut().phone_idle_inhibited();
+        let inhibited = screen_held() | events.frontend_mut().phone_idle_inhibited();
         let powered = scanouts
             .iter()
             .any(|scanout| scanout.output.id == phone && scanout.powered);
@@ -496,7 +499,7 @@ pub(super) fn synchronize_idle_dpms(scanouts: &[Scanout], events: &mut RuntimeSt
             .as_ref()
             .is_some_and(|frontend| frontend.mobile_shell());
     events.idle_policy.allow_saver(saver);
-    let inhibited = events.frontend_mut().idle_inhibited();
+    let inhibited = screen_held() | events.frontend_mut().idle_inhibited();
     let idle_policy::IdlePolicyActions {
         power_requests,
         lock,
@@ -593,13 +596,25 @@ pub(super) fn synchronize_idle_dpms_configuration(
 }
 
 #[cfg(feature = "flutter")]
+pub(super) fn hold_screen(held: bool) {
+    if SCREEN_HELD.swap(held, std::sync::atomic::Ordering::Relaxed) != held {
+        info!(held, "screen timeout held for a game");
+    }
+}
+
+#[cfg(feature = "flutter")]
+fn screen_held() -> bool {
+    SCREEN_HELD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(feature = "flutter")]
 pub(super) fn synchronize_requested_display_power(
     runtime: &mut flutter_runtime::FlutterRuntime,
     scanouts: &[Scanout],
     events: &mut RuntimeState,
 ) {
     match runtime.take_display_power_request() {
-        None => {}
+        None | Some(idle_policy::DisplayPowerRequest::Hold(_)) => {}
         Some(idle_policy::DisplayPowerRequest::Off) => {
             // A double tap to sleep is the power button pressed on a lit
             // screen: beside a desk it turns off the phone's panel alone.
