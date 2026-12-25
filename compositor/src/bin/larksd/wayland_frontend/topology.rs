@@ -398,6 +398,8 @@ impl WaylandFrontend {
             layer_map_for_output(&output.output).arrange();
         }
         self.refresh_color_outputs();
+        #[cfg(feature = "xwayland")]
+        self.sync_x11_outputs();
         #[cfg(feature = "flutter")]
         self.reconcile_workspace_outputs();
 
@@ -430,7 +432,17 @@ impl WaylandFrontend {
                     .restore_geometry = Some(restore);
             }
 
-            let target = if record.fullscreen || record.maximized {
+            // A landscape game on the phone keeps its size while the screen
+            // stands upright for home, as a stopped activity does.
+            #[cfg(feature = "flutter")]
+            let held = super::minimized::holds_landscape(&record.window)
+                .then(|| self.mobile_window_geometry(&record.window))
+                .flatten();
+            #[cfg(not(feature = "flutter"))]
+            let held = None;
+            let target = if let Some(held) = held {
+                held
+            } else if record.fullscreen || record.maximized {
                 let previous_output =
                     choose_output_geometry(&old_output_geometries, record.geometry)
                         .map(|(id, _)| id);
@@ -476,6 +488,12 @@ impl WaylandFrontend {
                 }
             }
             if target == record.geometry {
+                // The X server told the game of the turned screen; it may have
+                // resized itself, and is told its size once more.
+                #[cfg(all(feature = "flutter", feature = "xwayland"))]
+                if held.is_some() {
+                    self.settle_window_geometry_target(&record.window);
+                }
                 continue;
             }
 

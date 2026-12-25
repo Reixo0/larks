@@ -265,6 +265,9 @@ mod workspace;
 )]
 #[cfg_attr(feature = "xwayland", path = "wayland_frontend/xwayland.rs")]
 mod xwayland;
+#[cfg(feature = "xwayland")]
+#[path = "wayland_frontend/x11_outputs.rs"]
+mod x11_outputs;
 
 pub(super) use clipboard_io::DeferredClipboardCapture;
 #[cfg(feature = "flutter")]
@@ -510,6 +513,8 @@ pub(super) struct WaylandFrontend {
     pending_frame_callback_windows: HashSet<ObjectId>,
     #[cfg(feature = "flutter")]
     minimized_windows: minimized::MinimizedWindows,
+    #[cfg(feature = "xwayland")]
+    x11_outputs: x11_outputs::X11Outputs,
     #[cfg(feature = "flutter")]
     pending_layer_frame_callback_roots: HashSet<ObjectId>,
     #[cfg(feature = "flutter")]
@@ -1326,7 +1331,61 @@ fn parent_pid(pid: u32) -> Option<u32> {
     after_comm.split_whitespace().nth(1)?.parse::<u32>().ok()
 }
 
-smithay::delegate_dispatch2!(RuntimeState);
+// Smithay's `delegate_dispatch2!`, except that Xwayland is kept from the
+// outputs that turn with the phone; see `x11_outputs`.
+impl<I, UserData> smithay::reexports::wayland_server::Dispatch<I, UserData> for RuntimeState
+where
+    I: Resource,
+    UserData: smithay::wayland::Dispatch2<I, RuntimeState>,
+{
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        resource: &I,
+        request: I::Request,
+        data: &UserData,
+        handle: &DisplayHandle,
+        data_init: &mut smithay::reexports::wayland_server::DataInit<'_, Self>,
+    ) {
+        data.request(state, client, resource, request, handle, data_init);
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: smithay::reexports::wayland_server::backend::ClientId,
+        resource: &I,
+        data: &UserData,
+    ) {
+        data.destroyed(state, client, resource);
+    }
+}
+
+impl<I, UserData> smithay::reexports::wayland_server::GlobalDispatch<I, UserData> for RuntimeState
+where
+    I: Resource,
+    UserData: smithay::wayland::GlobalDispatch2<I, RuntimeState> + 'static,
+{
+    fn bind(
+        state: &mut Self,
+        handle: &DisplayHandle,
+        client: &Client,
+        resource: smithay::reexports::wayland_server::New<I>,
+        data: &UserData,
+        data_init: &mut smithay::reexports::wayland_server::DataInit<'_, Self>,
+    ) {
+        data.bind(state, handle, client, resource, data_init);
+    }
+
+    fn can_view(client: Client, data: &UserData) -> bool {
+        #[cfg(feature = "xwayland")]
+        if xwayland::is_client(&client)
+            && x11_outputs::hidden_from_x11(I::interface().name, std::any::TypeId::of::<UserData>())
+        {
+            return false;
+        }
+        data.can_view(&client)
+    }
+}
 
 // Cache peer identity before inserting the socket. Global visibility callbacks
 // run under the Wayland backend lock and must never re-enter it for credentials.

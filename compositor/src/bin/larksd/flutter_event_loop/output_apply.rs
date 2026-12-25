@@ -661,6 +661,8 @@ impl Session<'_, '_> {
             *rotation_freeze = None;
         }
         let pending_sensor_rotation = *pending_sensor_rotation;
+        #[cfg(feature = "xwayland")]
+        events.frontend_mut().sync_x11_outputs();
         let frontend = events.frontend();
         // As on Android: with home rotation off, home and the lock screen stay
         // upright, even when the lock was taken in landscape inside an app (a

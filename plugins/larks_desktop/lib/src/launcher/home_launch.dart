@@ -63,7 +63,7 @@ Future<void> launchHomeApp(
   final requestId = shell.beginAppLaunch(
     appName: desktop.name,
     iconPath: desktop.iconPath,
-    expectedAppIds: expectedAppIds,
+    expectedAppIds: launcher.launchWindowAppIds(desktop),
     sourceRect: iconRect,
     sourceItemId: app.id,
   );
@@ -93,7 +93,7 @@ Future<void> launchHomeAppNewWindow(
   final requestId = shell.beginAppLaunch(
     appName: desktop.name,
     iconPath: desktop.iconPath,
-    expectedAppIds: expectedAppIds,
+    expectedAppIds: launcher.launchWindowAppIds(desktop),
     sourceRect: iconRect,
     sourceItemId: app.id,
   );
@@ -144,7 +144,7 @@ Future<void> launchHomeAppShortcut(
   final requestId = shell.beginAppLaunch(
     appName: desktop.name,
     iconPath: desktop.iconPath,
-    expectedAppIds: expectedAppIds,
+    expectedAppIds: launcher.launchWindowAppIds(desktop),
     sourceRect: iconRect,
     sourceItemId: app.id,
   );

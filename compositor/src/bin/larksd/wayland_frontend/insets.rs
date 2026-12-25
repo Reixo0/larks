@@ -162,6 +162,12 @@ fn reserved_bars((top, bottom): (i32, i32), whole: bool, behind_navigation: bool
 /// as Android's immersive mode. X11 clients keep this in _NET_WM_STATE.
 struct MobileFullscreen(std::sync::Mutex<bool>);
 
+/// `size` lying on its side: what a landscape game keeps while the screen
+/// stands upright behind it.
+fn landscape(size: Size<i32, Logical>) -> Size<i32, Logical> {
+    Size::from((size.w.max(size.h), size.w.min(size.h)))
+}
+
 pub(super) fn mobile_fullscreen_requested(surface: &WlSurface) -> bool {
     with_states(surface, |states| {
         states
@@ -558,6 +564,9 @@ impl WaylandFrontend {
         );
         geometry.loc.y += top;
         geometry.size.h -= top + bottom;
+        if super::minimized::holds_landscape(window) {
+            geometry.size = landscape(geometry.size);
+        }
         Some(geometry)
     }
 
@@ -566,7 +575,9 @@ impl WaylandFrontend {
     pub(super) fn mobile_window_fullscreen(&self, window: &Window) -> bool {
         #[cfg(feature = "xwayland")]
         if let Some(surface) = window.x11_surface() {
-            return surface.is_fullscreen();
+            // A game in a window draws for the whole screen all the same: with
+            // the bars' strips taken off, its picture hung below the screen.
+            return surface.is_fullscreen() || super::minimized::holds_landscape(window);
         }
         self.window_root_surface(window)
             .is_some_and(|root| mobile_fullscreen_requested(&root))

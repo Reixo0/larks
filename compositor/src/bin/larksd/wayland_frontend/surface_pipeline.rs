@@ -2068,6 +2068,7 @@ impl WaylandFrontend {
         }
         self.input_visibility_known = true;
         let previous = self.input_layout.replace(layout);
+        self.unpark_running_windows();
         if routing_changed {
             self.client_input_route_cache = None;
         }

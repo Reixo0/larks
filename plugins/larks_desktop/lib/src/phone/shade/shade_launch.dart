@@ -694,7 +694,7 @@ Future<void> launchEntryFromShade(
     origin: grows ? origin : null,
     appName: app?.name ?? '',
     iconPath: app?.iconPath,
-    appIds: app == null ? const <String>[] : launcher.expectedWindowAppIds(app),
+    appIds: app == null ? const <String>[] : launcher.launchWindowAppIds(app),
     running: running,
     start: (requestId) => start(requestId, running),
   );

@@ -48,6 +48,25 @@ pub(super) struct MinimizedWindows {
     over_lock: Option<ObjectId>,
 }
 
+/// Whether `app_id` is a game Steam started.
+pub(super) fn is_steam_game(app_id: &str) -> bool {
+    app_id
+        .strip_prefix("steam_app_")
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Whether `window` is a game made for a landscape screen: Steam's games, in
+/// a window or fullscreen, and other fullscreen X11 windows (Steam's Big
+/// Picture among them). They cannot cleanly survive a portrait aspect flip, so
+/// the phone stays in landscape for them and they keep their size behind home.
+pub(super) fn holds_landscape(window: &Window) -> bool {
+    window.x11_surface().is_some_and(|surface| {
+        !surface.is_override_redirect()
+            && (surface.is_fullscreen()
+                || (surface.is_transient_for().is_none() && is_steam_game(&surface.class())))
+    })
+}
+
 impl WaylandFrontend {
     fn is_steam_window(&self, root: &ObjectId) -> bool {
         self.space.elements().any(|window| {
@@ -91,6 +110,52 @@ impl WaylandFrontend {
                 self.minimized_windows.parked.insert(root);
             }
         }
+    }
+
+    /// Gives parked windows their frames again once nothing pauses them any
+    /// more. Steam's window is parked while home or the lock screen shows, and
+    /// is not restored when a game comes back to the front: without this the
+    /// overlay it draws in the game stays stalled.
+    pub(super) fn unpark_running_windows(&mut self) {
+        if self.minimized_windows.parked.is_empty() {
+            return;
+        }
+        let running = self
+            .minimized_windows
+            .parked
+            .iter()
+            .filter(|root| self.frame_pace(root) == FramePace::Output)
+            .cloned()
+            .collect::<Vec<_>>();
+        for root in running {
+            self.minimized_windows.parked.remove(&root);
+            self.pending_frame_callback_windows.insert(root);
+        }
+    }
+
+    /// Whether `window`, or the app its dialog belongs to, is behind the app
+    /// in front.
+    pub(super) fn window_in_background(&self, window: &Window) -> bool {
+        [window.clone(), self.transient_family_root(window)]
+            .iter()
+            .filter_map(|window| self.window_root_surface(window))
+            .any(|root| self.surface_is_minimized(&root.id()))
+    }
+
+    /// Whether `window` is a Steam game behind home or another app than Steam,
+    /// whose own Resume brings the game forward.
+    #[cfg(feature = "xwayland")]
+    pub(super) fn waiting_game(&self, window: &Window) -> bool {
+        self.mobile_shell
+            && window
+                .x11_surface()
+                .is_some_and(|surface| is_steam_game(&surface.class()))
+            && self.window_in_background(window)
+            && !self.foreground_window().is_some_and(|front| {
+                front
+                    .x11_surface()
+                    .is_some_and(|surface| surface.class() == "steam")
+            })
     }
 
     /// Follows the window rooted at `root` being minimized or restored.
@@ -143,24 +208,45 @@ impl WaylandFrontend {
                 .is_some_and(|layout| layout.overview_shown())
     }
 
+    /// The app window in front, none while home shows. Menus and splash
+    /// windows do not count: they come and go over an app, and the app below
+    /// them still says how the screen turns.
+    pub(super) fn foreground_window(&self) -> Option<Window> {
+        self.topmost_window_where(|window| {
+            !window.x11_surface().is_some_and(|surface| {
+                surface.is_override_redirect()
+                    || (surface.is_transient_for().is_some() && !surface.is_fullscreen())
+            })
+        })
+    }
+
+    /// The window in front, an app's dialog or menu included.
+    #[cfg(feature = "xwayland")]
+    pub(super) fn topmost_window(&self) -> Option<Window> {
+        self.topmost_window_where(|_| true)
+    }
+
+    fn topmost_window_where(&self, wanted: impl Fn(&Window) -> bool) -> Option<Window> {
+        if !self.mobile_shell || self.home_showing() {
+            return None;
+        }
+        self.input_layout
+            .as_ref()?
+            .windows
+            .iter()
+            .filter(|region| region.visible())
+            .filter_map(|region| Some((region.z, self.window_for_id(region.window_id)?)))
+            .filter(|(_, window)| wanted(window))
+            .max_by_key(|(z, _)| *z)
+            .map(|(_, window)| window)
+    }
+
     /// The orientation the front application window asks for: the visible
     /// window highest in the shell's stacking order. Unspecified on the
     /// desktop, on the home and lock screens, and for windows that ask for
     /// nothing.
     pub(crate) fn foreground_orientation(&self) -> super::orientation::RequestedOrientation {
-        if !self.mobile_shell || self.home_showing() {
-            return Default::default();
-        }
-        self.input_layout
-            .as_ref()
-            .and_then(|layout| {
-                layout
-                    .windows
-                    .iter()
-                    .filter(|window| window.visible())
-                    .max_by_key(|window| window.z)
-            })
-            .and_then(|front| self.window_for_id(front.window_id))
+        self.foreground_window()
             .map(|window| {
                 let explicit = self
                     .window_root_surface(&window)
@@ -169,14 +255,7 @@ impl WaylandFrontend {
                 if explicit != super::orientation::RequestedOrientation::Unspecified {
                     return explicit;
                 }
-                // Fullscreen XWayland windows (Steam Big Picture, Proton/Wine/X11
-                // games) cannot cleanly survive a portrait aspect flip; hold them
-                // in SensorLandscape so tilting the phone upright mid-game doesn't
-                // break their swapchain.
-                if window
-                    .x11_surface()
-                    .is_some_and(|surface| surface.is_fullscreen())
-                {
+                if holds_landscape(&window) {
                     return super::orientation::RequestedOrientation::SensorLandscape;
                 }
                 explicit
@@ -269,6 +348,7 @@ impl WaylandFrontend {
                 .is_some_and(|root| self.surface_is_minimized(&root.id()));
             managed.prepare_suspended(covered || minimized);
         }
+        self.unpark_running_windows();
     }
 
     #[cfg(feature = "flutter")]
@@ -313,5 +393,18 @@ impl WaylandFrontend {
     pub(super) fn forget_minimized_window(&mut self, root: &ObjectId) {
         self.minimized_windows.parked.remove(root);
         self.minimized_windows.thawing.remove(root);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_steam_game;
+
+    #[test]
+    fn steam_games_are_told_from_steam_and_other_apps() {
+        assert!(is_steam_game("steam_app_413150"));
+        for other in ["steam", "steam_app_", "steam_app_12a", "dolphin-emu", ""] {
+            assert!(!is_steam_game(other), "{other}");
+        }
     }
 }

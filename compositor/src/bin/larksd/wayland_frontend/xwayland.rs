@@ -426,6 +426,12 @@ pub(super) fn publish_settings(
 }
 
 impl super::WaylandFrontend {
+    /// X11 pixels per logical one, while Xwayland runs.
+    pub(super) fn xwayland_client_scale(&self) -> Option<f64> {
+        let active = self.xwayland.active.as_ref()?;
+        Some(client_scale(active.scale_120))
+    }
+
     pub(super) fn set_xwayland_scale(
         &mut self,
         engine_scale_120: u32,
@@ -730,9 +736,12 @@ fn unmap_x11_window(state: &mut RuntimeState, surface: &X11Surface) {
                 .space
                 .elements()
                 .rfind(|candidate| {
+                    // Not an app behind the one in front: on the phone that
+                    // brought up a hidden app whenever a game closed.
                     candidate
                         .x11_surface()
                         .is_none_or(|x11| !x11.is_override_redirect())
+                        && !frontend.window_in_background(candidate)
                 })
                 .cloned();
             for candidate in frontend.space.elements() {
@@ -1158,6 +1167,13 @@ impl XwmHandler for RuntimeState {
         let Some(window) = window_for_x11(self, &window) else {
             return;
         };
+        // As on Android, a game that waits in the background does not come
+        // forward by itself: Wine asks for it when the screens change.
+        #[cfg(feature = "flutter")]
+        if self.frontend().waiting_game(&window) {
+            info!("kept a game in the background from coming forward by itself");
+            return;
+        }
         if activate_window(self, &window, SERIAL_COUNTER.next_serial()) {
             debug!("honored X11 active-window request");
         }

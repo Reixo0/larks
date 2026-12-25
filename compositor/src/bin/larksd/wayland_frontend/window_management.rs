@@ -310,7 +310,7 @@ pub(super) fn activate_topmost_window(state: &mut RuntimeState) -> bool {
                     .is_some_and(|managed| !managed.facts().override_redirect)
                     && frontend.window_root_surface(candidate).is_some_and(|root| {
                         root.is_alive()
-                            && !frontend.surface_is_minimized(&root.id())
+                            && !frontend.window_in_background(candidate)
                             && frontend
                                 .surface_id(&root)
                                 .is_some_and(|id| frontend.window_is_on_active_workspace(id))

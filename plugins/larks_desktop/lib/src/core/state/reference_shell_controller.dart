@@ -197,6 +197,9 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       _launchRequestTimer?.cancel();
       _launchRequestTimer = null;
       _appSwitchOrderTimer?.cancel();
+      for (final timer in _dismissTimers.values) {
+        timer.cancel();
+      }
       _appSwitchOrderTimer = null;
       _systemBarsTimer?.cancel();
       _systemBarsTimer = null;
@@ -331,6 +334,9 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
 
   /// Apps dismissed from recents whose windows have not closed yet.
   final Set<int> _dismissedIds = <int>{};
+  final Map<int, Timer> _dismissTimers = <int, Timer>{};
+  static const Duration _dismissRetry = Duration(seconds: 1);
+  static const Duration _dismissGiveUp = Duration(seconds: 3);
   double _quickSettingsReleaseVelocity = 0;
 
   /// Vertical velocity, in logical pixels per second, with which the last
@@ -427,6 +433,10 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     _keyboardRestoreTimer?.cancel();
     _keyboardRestoreTimer = null;
     _dismissedIds.clear();
+    for (final timer in _dismissTimers.values) {
+      timer.cancel();
+    }
+    _dismissTimers.clear();
     _recent.clear();
     _edgePanelDragStartedOpen = false;
     _edgePanelDragMoved = false;
@@ -1074,11 +1084,44 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
 
   /// A card swiped away in recents: the row closes its gap at once, and the
   /// app closes. Recents with no app left closes for home.
+  ///
+  /// An open dialog can keep its app from closing (Qt ignores the request
+  /// while one is up), so the dialogs close first and the app is asked twice.
+  /// One still open after that, asking whether to save, shows in recents
+  /// again instead of running on unseen.
   void dismissFromRecents(LarksWindow window) {
-    _dismissedIds.add(window.objectId);
-    KeyboardMemory.instance.forget(window.objectId);
+    final id = window.objectId;
+    _dismissedIds.add(id);
+    KeyboardMemory.instance.forget(id);
     _deck.reorder(_presentedOrder(), ShellSprings.appStrip);
     if (_deck.length == 0) closeOverview();
+    _closeWithDialogs(window);
+    _dismissTimers.remove(id)?.cancel();
+    _dismissTimers[id] = Timer(_dismissRetry, () {
+      final open = state.openAppWindowsByObjectId[id];
+      // Opened again meanwhile: it stays.
+      if (state.foregroundObjectId == id) _dismissedIds.remove(id);
+      if (open == null || !_dismissedIds.contains(id)) {
+        _dismissTimers.remove(id);
+        return;
+      }
+      _closeWithDialogs(open);
+      _dismissTimers[id] = Timer(_dismissGiveUp, () {
+        _dismissTimers.remove(id);
+        if (!_dismissedIds.remove(id)) return;
+        if (_deck.presenting.value) {
+          _deck.reorder(_presentedOrder(), ShellSprings.appStrip);
+        } else {
+          _arrangeDeck();
+        }
+      });
+    });
+  }
+
+  void _closeWithDialogs(LarksWindow window) {
+    for (final dialog in state.platform.dialogsOf(window.objectId).reversed) {
+      _platform.closeWindow(dialog);
+    }
     _platform.closeWindow(window);
   }
 
@@ -1170,6 +1213,8 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     }
     for (final window in state.windows) {
       if (window.windowId == windowId && window.isUserApp) {
+        // Swiped away and still closing: it does not come back by itself.
+        if (_dismissedIds.contains(window.objectId)) return;
         final appId = AppLaunchRequest.normalizeAppId(window.appId);
         if (_backgroundLaunchAppIds.remove(appId)) {
           return;

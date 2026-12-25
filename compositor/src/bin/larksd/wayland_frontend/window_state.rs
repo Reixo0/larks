@@ -127,7 +127,7 @@ impl WaylandFrontend {
             .cloned()
     }
 
-    fn transient_family_root(&self, window: &Window) -> Window {
+    pub(super) fn transient_family_root(&self, window: &Window) -> Window {
         let mut root = window.clone();
         // A client must not be able to make compositor traversal unbounded
         // with a malformed transient cycle. Every successful step consumes
@@ -1171,6 +1171,19 @@ impl WaylandFrontend {
         self.space.relocate_element(window, target.loc);
         self.update_window_output_membership(window);
         self.refresh_image_copy_constraints_if_changed();
+    }
+
+    /// Tells the client its size anew, as if the target had just been set.
+    #[cfg(all(feature = "flutter", feature = "xwayland"))]
+    pub(super) fn settle_window_geometry_target(&mut self, window: &Window) {
+        if let Some(root) = self.window_root_surface(window)
+            && let Some(intent) = self
+                .window_record_for_surface_mut(&root.id())
+                .and_then(|record| record.geometry_intent.as_mut())
+        {
+            intent.reassertion = WindowGeometryReassertion::Available;
+        }
+        self.reassert_window_geometry_target(window);
     }
 
     pub(crate) fn prepare_window_interactive_resize(
