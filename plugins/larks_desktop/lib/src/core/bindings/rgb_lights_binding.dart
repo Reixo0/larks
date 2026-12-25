@@ -8,6 +8,7 @@ import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
+import '../state/game_performance.dart' show gameLightsProvider;
 import '../state/reference_shell_controller.dart';
 
 /// Puts the RGB lights back as the Lights settings page left them when the
@@ -112,6 +113,11 @@ class _RgbLightsBindingState extends ConsumerState<RgbLightsBinding> {
         ),
       ),
       (_, _) => _show(),
+    );
+    // An effect that shows goes on; the lights behind it follow after.
+    ref.listenManual(
+      gameLightsProvider,
+      (_, _) => _show(force: _shown == null),
     );
     final signals = ref.read(rgbLightSignalsProvider);
     _subscriptions
@@ -238,7 +244,7 @@ class _RgbLightsBindingState extends ConsumerState<RgbLightsBinding> {
     if (!force && _shownAny && event == _shown) return;
     _shown = event;
     _shownAny = true;
-    final settings = _settings;
+    final settings = _settings.dimmed(ref.read(gameLightsProvider));
     _writes = _writes.then((_) async {
       try {
         if (event == null) {

@@ -2382,6 +2382,366 @@ abstract class AppLocalizations {
   /// **'Stats overlay'**
   String get gameMenuOverlay;
 
+  /// A performance profile of a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Eco'**
+  String get gamePowerEco;
+
+  /// Under Eco.
+  ///
+  /// In en, this message translates to:
+  /// **'Lower clocks, less heat, longer battery'**
+  String get gamePowerEcoAbout;
+
+  /// A performance profile of a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get gamePowerBalanced;
+
+  /// Under Balanced.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone decides, as it does without a game'**
+  String get gamePowerBalancedAbout;
+
+  /// A performance profile of a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get gamePowerHigh;
+
+  /// Under Performance.
+  ///
+  /// In en, this message translates to:
+  /// **'Quicker to react, with fan and liquid cooling on'**
+  String get gamePowerHighAbout;
+
+  /// A performance profile of a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get gamePowerMax;
+
+  /// Under Max.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest clocks, with fan and pump at full speed'**
+  String get gamePowerMaxAbout;
+
+  /// Performance profile of a game that ignores how hot the case gets
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get gamePowerUnlimited;
+
+  /// What the unlimited performance profile does
+  ///
+  /// In en, this message translates to:
+  /// **'Max, without slowing down when the phone gets hot'**
+  String get gamePowerUnlimitedAbout;
+
+  /// A performance profile of a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get gamePowerCustom;
+
+  /// Under Custom.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own limits for this game'**
+  String get gamePowerCustomAbout;
+
+  /// The highest clock of the phone's cores.
+  ///
+  /// In en, this message translates to:
+  /// **'CPU limit'**
+  String get gamePowerCpu;
+
+  /// The highest clock of the fastest cores.
+  ///
+  /// In en, this message translates to:
+  /// **'Prime CPU limit'**
+  String get gamePowerCpuPrime;
+
+  /// The highest clock of the graphics.
+  ///
+  /// In en, this message translates to:
+  /// **'GPU limit'**
+  String get gamePowerGpu;
+
+  /// How bright the lights are in a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Lights'**
+  String get gamePowerLights;
+
+  /// A fan or pump mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get gamePowerAuto;
+
+  /// A fan or pump mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get gamePowerOff;
+
+  /// A fan mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get gamePowerLow;
+
+  /// A fan mode.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get gamePowerFanHigh;
+
+  /// A pump mode.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get gamePowerOn;
+
+  /// Button before a slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Lower'**
+  String get gamePowerLower;
+
+  /// Button after a slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Raise'**
+  String get gamePowerRaise;
+
+  /// Under the performance profiles.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone still slows down by itself when it gets too hot'**
+  String get gamePowerHeat;
+
+  /// Warning under the unlimited performance profile
+  ///
+  /// In en, this message translates to:
+  /// **'The phone can get too hot to hold. It only slows down to protect itself, and drains the battery faster.'**
+  String get gamePowerUnlimitedHeat;
+
+  /// No stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get gameStatsOff;
+
+  /// Under Off.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing over the game'**
+  String get gameStatsOffAbout;
+
+  /// A level of stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame rate'**
+  String get gameStatsFps;
+
+  /// Under Frame rate.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the frame rate'**
+  String get gameStatsFpsAbout;
+
+  /// A level of stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Bar'**
+  String get gameStatsBar;
+
+  /// Under Bar.
+  ///
+  /// In en, this message translates to:
+  /// **'One line with load, heat and power'**
+  String get gameStatsBarAbout;
+
+  /// A level of stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Detailed'**
+  String get gameStatsDetailed;
+
+  /// Under Detailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The same as a list, with the frame time and the lowest, average and highest FPS'**
+  String get gameStatsDetailedAbout;
+
+  /// A level of stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get gameStatsFull;
+
+  /// Under Full.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything, with a graph of the frame times'**
+  String get gameStatsFullAbout;
+
+  /// A choice of stats over a game
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get gameStatsCustom;
+
+  /// What the custom choice does
+  ///
+  /// In en, this message translates to:
+  /// **'What you pick below, for every game'**
+  String get gameStatsCustomAbout;
+
+  /// Title: line or list
+  ///
+  /// In en, this message translates to:
+  /// **'Layout'**
+  String get gameStatsLayout;
+
+  /// Layout of the stats
+  ///
+  /// In en, this message translates to:
+  /// **'One line'**
+  String get gameStatsLine;
+
+  /// Layout of the stats
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get gameStatsList;
+
+  /// Title over the stats to pick
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get gameStatsShown;
+
+  /// Lowest, average and highest frame rate; short
+  ///
+  /// In en, this message translates to:
+  /// **'Min/avg/max'**
+  String get gameStatsRange;
+
+  /// Time of one frame; short
+  ///
+  /// In en, this message translates to:
+  /// **'Frame'**
+  String get gameStatsFrame;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'CPU load'**
+  String get gameStatsCpuLoad;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'CPU clock'**
+  String get gameStatsCpuClock;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'CPU temperature'**
+  String get gameStatsCpuHeat;
+
+  /// A stat over a game: how busy the GPU is
+  ///
+  /// In en, this message translates to:
+  /// **'GPU load'**
+  String get gameStatsGpuLoad;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'GPU clock'**
+  String get gameStatsGpuClock;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'GPU temperature'**
+  String get gameStatsGpuHeat;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'Phone temperature'**
+  String get gameStatsPhoneHeat;
+
+  /// A stat over a game: the battery level
+  ///
+  /// In en, this message translates to:
+  /// **'Battery'**
+  String get gameStatsBattery;
+
+  /// A stat over a game
+  ///
+  /// In en, this message translates to:
+  /// **'Battery temperature'**
+  String get gameStatsBatteryHeat;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'Frame time'**
+  String get gameStatsFrameTime;
+
+  /// A stat
+  ///
+  /// In en, this message translates to:
+  /// **'Frame graph'**
+  String get gameStatsGraph;
+
+  /// Under the levels of stats.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the stats to move them. Touches on them do not reach the game.'**
+  String get gameStatsHold;
+
+  /// What the flame icon beside the CPU or GPU in the stats means
+  ///
+  /// In en, this message translates to:
+  /// **'Heat is slowing this part down'**
+  String get gameStatsHeatNote;
+
+  /// The phone's temperature, in the stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get gameStatsPhone;
+
+  /// The power the battery gives, in the stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Power'**
+  String get gameStatsPower;
+
+  /// Memory in use, in the stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'RAM'**
+  String get gameStatsMemory;
+
+  /// The fan's speed, in the stats over a game.
+  ///
+  /// In en, this message translates to:
+  /// **'Fan'**
+  String get gameStatsFan;
+
   /// English UI text for lockPinAfterLockdown.
   ///
   /// In en, this message translates to:

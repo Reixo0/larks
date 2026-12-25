@@ -536,6 +536,10 @@ class LarksBridge {
 
   void holdDisplayOn(bool hold) => _session.holdDisplayOn(hold);
 
+  /// How many frames a window has drawn, and the gaps between the new ones.
+  Future<({int frames, List<double> gaps})?> windowFrames(int windowObjectId) =>
+      _session.windowFrames(windowObjectId);
+
   /// True when the panel is about to keep only the always-on picture lit:
   /// the lock screen fades everything else to black, then calls
   /// [ambientDisplayReady]. False when the panel lights up again.

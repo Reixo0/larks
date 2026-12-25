@@ -653,6 +653,12 @@ impl WaylandFrontend {
                 continue;
             };
             super::presentation::capture_surface_feedback(&surface);
+            if !cursor_fast_path
+                && let Some(id) = self.surface_id(&surface)
+                && let Some(window) = self.scene_surface_windows.get(&id)
+            {
+                crate::game_frames::note(*window, id);
+            }
             let current_buffer = with_renderer_surface_state(&surface, |state| {
                 state.buffer().map(|buffer| (**buffer).clone())
             })

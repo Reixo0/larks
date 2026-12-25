@@ -44,6 +44,16 @@ class RgbLightSetting {
   /// trigger-left, trigger-right, fan for every fan zone); null for all.
   final Set<String>? groups;
 
+  /// As bright as [level] of this; dark at nothing.
+  RgbLightSetting dimmed(double level) => RgbLightSetting(
+    on: on && level > 0,
+    color: color,
+    brightness: brightness * level,
+    effect: effect,
+    speed: speed,
+    groups: groups,
+  );
+
   /// Whether an event's effect shows on `led`.
   bool covers(String led) {
     final groups = this.groups;
@@ -116,6 +126,18 @@ class RgbLightsSettings {
     return lights[light] ?? const RgbLightSetting();
   }
 
+  /// The lights at [level] of what they are set to; events keep theirs.
+  RgbLightsSettings dimmed(double level) => level >= 1
+      ? this
+      : RgbLightsSettings(
+          lights: {
+            for (final MapEntry(:key, :value) in lights.entries)
+              key: value.dimmed(level),
+          },
+          fanZonesSeparate: fanZonesSeparate,
+          events: events,
+        );
+
   static RgbLightsSettings fromJson(Object? json) {
     if (json is! Map) {
       return const RgbLightsSettings();
@@ -148,8 +170,7 @@ class RgbLights {
 
   final RuntimePaths _paths;
 
-  File get _file =>
-      File(p.join(_paths.configHome, 'larks', 'rgb-lights.json'));
+  File get _file => File(p.join(_paths.configHome, 'larks', 'rgb-lights.json'));
 
   /// Where the settings are kept, to follow their changes.
   String get settingsPath => _file.path;

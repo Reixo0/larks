@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import 'game_power.dart';
+
+export 'game_power.dart';
+
 /// How notifications arrive while a game is in front (Game Space's
 /// notification mode).
 enum GameNotifications {
@@ -20,12 +24,130 @@ enum GameNotifications {
   }
 }
 
+/// How much the stats over a game tell, as MangoHud's levels.
+enum GameStatsLevel {
+  off,
+
+  /// The frame rate alone.
+  fps,
+
+  /// One line: frame rate, load, heat and power.
+  bar,
+
+  /// The same as a list, with the frame time.
+  detailed,
+
+  /// All there is, with a graph of the frame times.
+  full,
+
+  /// What the owner put together, for all games.
+  custom;
+
+  static GameStatsLevel? named(Object? name) {
+    for (final level in values) {
+      if (level.name == name) return level;
+    }
+    return null;
+  }
+}
+
+/// What the stats can tell, in the order they do.
+enum GameStat {
+  fps,
+
+  /// The lowest, the average and the highest rate of the last minute.
+  range,
+  low,
+  cpuLoad,
+  cpuClock,
+  cpuHeat,
+  gpuLoad,
+  gpuClock,
+  gpuHeat,
+  phoneHeat,
+  power,
+  battery,
+  batteryHeat,
+  memory,
+  fan,
+  frameTime,
+  graph,
+}
+
+/// What the stats tell and whether they do in one line, not a list.
+class GameStatsLook {
+  const GameStatsLook(this.items, {this.line = false});
+
+  factory GameStatsLook.fromJson(Object? json) {
+    final items = json is Map ? json['items'] : null;
+    if (json is! Map || items is! List) return standard;
+    return GameStatsLook({
+      for (final item in GameStat.values)
+        if (items.contains(item.name)) item,
+    }, line: json['line'] == true);
+  }
+
+  /// What the custom one starts from.
+  static const standard = GameStatsLook({
+    GameStat.fps,
+    GameStat.range,
+    GameStat.cpuHeat,
+    GameStat.gpuHeat,
+    GameStat.power,
+  });
+
+  static const _bar = {
+    GameStat.fps,
+    GameStat.cpuLoad,
+    GameStat.cpuHeat,
+    GameStat.gpuLoad,
+    GameStat.gpuClock,
+    GameStat.gpuHeat,
+    GameStat.phoneHeat,
+    GameStat.power,
+  };
+
+  factory GameStatsLook.of(GameStatsLevel level, GameStatsLook custom) =>
+      switch (level) {
+        GameStatsLevel.off => const GameStatsLook({}),
+        GameStatsLevel.fps => const GameStatsLook({GameStat.fps}, line: true),
+        GameStatsLevel.bar => const GameStatsLook(_bar, line: true),
+        GameStatsLevel.detailed => const GameStatsLook({
+          ..._bar,
+          GameStat.range,
+          GameStat.battery,
+          GameStat.batteryHeat,
+          GameStat.frameTime,
+        }),
+        GameStatsLevel.full => GameStatsLook(GameStat.values.toSet()),
+        GameStatsLevel.custom => custom,
+      };
+
+  final Set<GameStat> items;
+  final bool line;
+
+  GameStatsLook toggled(GameStat item) => GameStatsLook({
+    for (final each in GameStat.values)
+      if (items.contains(each) != (each == item)) each,
+  }, line: line);
+
+  GameStatsLook inLine(bool line) => GameStatsLook(items, line: line);
+
+  Map<String, Object?> toJson() => {
+    'items': [for (final item in items) item.name],
+    'line': line,
+  };
+}
+
 /// What one game is played with. The defaults are Game Space's.
 class GameProfile {
   const GameProfile({
     this.steadyBrightness = true,
     this.keepAwake = false,
     this.notifications = GameNotifications.headsUp,
+    this.performance = GamePerformance.balanced,
+    this.limits,
+    this.stats = GameStatsLevel.off,
   });
 
   factory GameProfile.fromJson(Object? json) {
@@ -33,12 +155,17 @@ class GameProfile {
     if (json is! Map) return defaults;
     final steady = json['steadyBrightness'];
     final awake = json['keepAwake'];
+    final limits = json['limits'];
     return GameProfile(
       steadyBrightness: steady is bool ? steady : defaults.steadyBrightness,
       keepAwake: awake is bool ? awake : defaults.keepAwake,
       notifications:
           GameNotifications.named(json['notifications']) ??
           defaults.notifications,
+      performance:
+          GamePerformance.named(json['performance']) ?? defaults.performance,
+      limits: limits is Map ? GameLimits.fromJson(limits) : null,
+      stats: GameStatsLevel.named(json['stats']) ?? defaults.stats,
     );
   }
 
@@ -48,21 +175,36 @@ class GameProfile {
   /// The screen does not time out while the game is in front.
   final bool keepAwake;
   final GameNotifications notifications;
+  final GamePerformance performance;
+
+  /// The game's own, once it was set to them.
+  final GameLimits? limits;
+
+  final GameStatsLevel stats;
 
   GameProfile copyWith({
     bool? steadyBrightness,
     bool? keepAwake,
     GameNotifications? notifications,
+    GamePerformance? performance,
+    GameLimits? limits,
+    GameStatsLevel? stats,
   }) => GameProfile(
     steadyBrightness: steadyBrightness ?? this.steadyBrightness,
     keepAwake: keepAwake ?? this.keepAwake,
     notifications: notifications ?? this.notifications,
+    performance: performance ?? this.performance,
+    limits: limits ?? this.limits,
+    stats: stats ?? this.stats,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
     'steadyBrightness': steadyBrightness,
     'keepAwake': keepAwake,
     'notifications': notifications.name,
+    'performance': performance.name,
+    if (limits != null) 'limits': limits!.toJson(),
+    'stats': stats.name,
   };
 
   @override
@@ -70,10 +212,20 @@ class GameProfile {
       other is GameProfile &&
       other.steadyBrightness == steadyBrightness &&
       other.keepAwake == keepAwake &&
-      other.notifications == notifications;
+      other.notifications == notifications &&
+      other.performance == performance &&
+      other.limits == limits &&
+      other.stats == stats;
 
   @override
-  int get hashCode => Object.hash(steadyBrightness, keepAwake, notifications);
+  int get hashCode => Object.hash(
+    steadyBrightness,
+    keepAwake,
+    notifications,
+    performance,
+    limits,
+    stats,
+  );
 }
 
 /// Where the handle that opens the game menu rests.
@@ -113,6 +265,10 @@ class GameHandle {
   @override
   int get hashCode => Object.hash(right, y);
 }
+
+/// Where the owner put the stats over games: how far along the way they can
+/// go, 0 to 1 across and down.
+typedef GameStatsSpot = ({double x, double y});
 
 /// `~/.config/larks/games.json`: the apps the owner calls games (or not),
 /// written by Phone Settings, and each game's profile and the handle's
@@ -162,6 +318,28 @@ class GameLibrary {
 
   GameLibrary withHandle(GameHandle handle) =>
       GameLibrary._(<String, Object?>{..._document, 'handle': handle.toJson()});
+
+  /// Null until it was moved: across from the handle.
+  GameStatsSpot? get statsSpot {
+    final spot = _section('stats');
+    final (x, y) = (spot['x'], spot['y']);
+    if (x is! num || y is! num || !x.isFinite || !y.isFinite) return null;
+    return (x: x.toDouble().clamp(0.0, 1.0), y: y.toDouble().clamp(0.0, 1.0));
+  }
+
+  GameLibrary withStatsSpot(GameStatsSpot spot) =>
+      GameLibrary._(<String, Object?>{
+        ..._document,
+        'stats': {..._section('stats'), 'x': spot.x, 'y': spot.y},
+      });
+
+  GameStatsLook get customStats => GameStatsLook.fromJson(_section('stats'));
+
+  GameLibrary withCustomStats(GameStatsLook look) =>
+      GameLibrary._(<String, Object?>{
+        ..._document,
+        'stats': {..._section('stats'), ...look.toJson()},
+      });
 
   String encode() => const JsonEncoder.withIndent('  ').convert(_document);
 }

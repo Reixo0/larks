@@ -57,6 +57,12 @@ class GameLibraryStore extends Notifier<GameLibrary> {
   void setHandle(GameHandle handle) =>
       _change((library) => library.withHandle(handle));
 
+  void setCustomStats(GameStatsLook look) =>
+      _change((library) => library.withCustomStats(look));
+
+  void setStatsSpot(GameStatsSpot spot) =>
+      _change((library) => library.withStatsSpot(spot));
+
   void _change(GameLibrary Function(GameLibrary library) change) {
     // From the file, not the state: Phone Settings may just have written.
     final next = change(_read());
@@ -138,6 +144,15 @@ final gameProfileProvider = Provider<GameProfile?>((ref) {
   final game = ref.watch(gameInFrontProvider);
   if (game == null) return null;
   return ref.watch(gameLibraryProvider.select((l) => l.profile(game.id)));
+});
+
+/// What the stats over the game in front tell.
+final gameStatsLookProvider = Provider<GameStatsLook>((ref) {
+  final level = ref.watch(gameProfileProvider.select((p) => p?.stats));
+  return GameStatsLook.of(
+    level ?? GameStatsLevel.off,
+    ref.watch(gameLibraryProvider).customStats,
+  );
 });
 
 /// The game's name and icon for the menu.

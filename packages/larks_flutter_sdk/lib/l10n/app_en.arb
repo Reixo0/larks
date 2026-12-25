@@ -1938,6 +1938,246 @@
   "@gameMenuOverlay": {
     "description": "The menu over a game: Performance overlay."
   },
+  "gamePowerEco": "Eco",
+  "@gamePowerEco": {
+    "description": "A performance profile of a game."
+  },
+  "gamePowerEcoAbout": "Lower clocks, less heat, longer battery",
+  "@gamePowerEcoAbout": {
+    "description": "Under Eco."
+  },
+  "gamePowerBalanced": "Balanced",
+  "@gamePowerBalanced": {
+    "description": "A performance profile of a game."
+  },
+  "gamePowerBalancedAbout": "The phone decides, as it does without a game",
+  "@gamePowerBalancedAbout": {
+    "description": "Under Balanced."
+  },
+  "gamePowerHigh": "Performance",
+  "@gamePowerHigh": {
+    "description": "A performance profile of a game."
+  },
+  "gamePowerHighAbout": "Quicker to react, with fan and liquid cooling on",
+  "@gamePowerHighAbout": {
+    "description": "Under Performance."
+  },
+  "gamePowerMax": "Max",
+  "@gamePowerMax": {
+    "description": "A performance profile of a game."
+  },
+  "gamePowerMaxAbout": "Highest clocks, with fan and pump at full speed",
+  "@gamePowerMaxAbout": {
+    "description": "Under Max."
+  },
+  "gamePowerUnlimited": "Unlimited",
+  "@gamePowerUnlimited": {
+    "description": "Performance profile of a game that ignores how hot the case gets"
+  },
+  "gamePowerUnlimitedAbout": "Max, without slowing down when the phone gets hot",
+  "@gamePowerUnlimitedAbout": {
+    "description": "What the unlimited performance profile does"
+  },
+  "gamePowerCustom": "Custom",
+  "@gamePowerCustom": {
+    "description": "A performance profile of a game."
+  },
+  "gamePowerCustomAbout": "Your own limits for this game",
+  "@gamePowerCustomAbout": {
+    "description": "Under Custom."
+  },
+  "gamePowerCpu": "CPU limit",
+  "@gamePowerCpu": {
+    "description": "The highest clock of the phone's cores."
+  },
+  "gamePowerCpuPrime": "Prime CPU limit",
+  "@gamePowerCpuPrime": {
+    "description": "The highest clock of the fastest cores."
+  },
+  "gamePowerGpu": "GPU limit",
+  "@gamePowerGpu": {
+    "description": "The highest clock of the graphics."
+  },
+  "gamePowerLights": "Lights",
+  "@gamePowerLights": {
+    "description": "How bright the lights are in a game."
+  },
+  "gamePowerAuto": "Auto",
+  "@gamePowerAuto": {
+    "description": "A fan or pump mode."
+  },
+  "gamePowerOff": "Off",
+  "@gamePowerOff": {
+    "description": "A fan or pump mode."
+  },
+  "gamePowerLow": "Low",
+  "@gamePowerLow": {
+    "description": "A fan mode."
+  },
+  "gamePowerFanHigh": "High",
+  "@gamePowerFanHigh": {
+    "description": "A fan mode."
+  },
+  "gamePowerOn": "On",
+  "@gamePowerOn": {
+    "description": "A pump mode."
+  },
+  "gamePowerLower": "Lower",
+  "@gamePowerLower": {
+    "description": "Button before a slider."
+  },
+  "gamePowerRaise": "Raise",
+  "@gamePowerRaise": {
+    "description": "Button after a slider."
+  },
+  "gamePowerHeat": "The phone still slows down by itself when it gets too hot",
+  "@gamePowerHeat": {
+    "description": "Under the performance profiles."
+  },
+  "gamePowerUnlimitedHeat": "The phone can get too hot to hold. It only slows down to protect itself, and drains the battery faster.",
+  "@gamePowerUnlimitedHeat": {
+    "description": "Warning under the unlimited performance profile"
+  },
+  "gameStatsOff": "Off",
+  "@gameStatsOff": {
+    "description": "No stats over a game."
+  },
+  "gameStatsOffAbout": "Nothing over the game",
+  "@gameStatsOffAbout": {
+    "description": "Under Off."
+  },
+  "gameStatsFps": "Frame rate",
+  "@gameStatsFps": {
+    "description": "A level of stats over a game."
+  },
+  "gameStatsFpsAbout": "Only the frame rate",
+  "@gameStatsFpsAbout": {
+    "description": "Under Frame rate."
+  },
+  "gameStatsBar": "Bar",
+  "@gameStatsBar": {
+    "description": "A level of stats over a game."
+  },
+  "gameStatsBarAbout": "One line with load, heat and power",
+  "@gameStatsBarAbout": {
+    "description": "Under Bar."
+  },
+  "gameStatsDetailed": "Detailed",
+  "@gameStatsDetailed": {
+    "description": "A level of stats over a game."
+  },
+  "gameStatsDetailedAbout": "The same as a list, with the frame time and the lowest, average and highest FPS",
+  "@gameStatsDetailedAbout": {
+    "description": "Under Detailed."
+  },
+  "gameStatsFull": "Full",
+  "@gameStatsFull": {
+    "description": "A level of stats over a game."
+  },
+  "gameStatsFullAbout": "Everything, with a graph of the frame times",
+  "@gameStatsFullAbout": {
+    "description": "Under Full."
+  },
+  "gameStatsCustom": "Custom",
+  "@gameStatsCustom": {
+    "description": "A choice of stats over a game"
+  },
+  "gameStatsCustomAbout": "What you pick below, for every game",
+  "@gameStatsCustomAbout": {
+    "description": "What the custom choice does"
+  },
+  "gameStatsLayout": "Layout",
+  "@gameStatsLayout": {
+    "description": "Title: line or list"
+  },
+  "gameStatsLine": "One line",
+  "@gameStatsLine": {
+    "description": "Layout of the stats"
+  },
+  "gameStatsList": "List",
+  "@gameStatsList": {
+    "description": "Layout of the stats"
+  },
+  "gameStatsShown": "Show",
+  "@gameStatsShown": {
+    "description": "Title over the stats to pick"
+  },
+  "gameStatsRange": "Min/avg/max",
+  "@gameStatsRange": {
+    "description": "Lowest, average and highest frame rate; short"
+  },
+  "gameStatsFrame": "Frame",
+  "@gameStatsFrame": {
+    "description": "Time of one frame; short"
+  },
+  "gameStatsCpuLoad": "CPU load",
+  "@gameStatsCpuLoad": {
+    "description": "A stat"
+  },
+  "gameStatsCpuClock": "CPU clock",
+  "@gameStatsCpuClock": {
+    "description": "A stat"
+  },
+  "gameStatsCpuHeat": "CPU temperature",
+  "@gameStatsCpuHeat": {
+    "description": "A stat"
+  },
+  "gameStatsGpuLoad": "GPU load",
+  "@gameStatsGpuLoad": {
+    "description": "A stat over a game: how busy the GPU is"
+  },
+  "gameStatsGpuClock": "GPU clock",
+  "@gameStatsGpuClock": {
+    "description": "A stat"
+  },
+  "gameStatsGpuHeat": "GPU temperature",
+  "@gameStatsGpuHeat": {
+    "description": "A stat"
+  },
+  "gameStatsPhoneHeat": "Phone temperature",
+  "@gameStatsPhoneHeat": {
+    "description": "A stat"
+  },
+  "gameStatsBattery": "Battery",
+  "@gameStatsBattery": {
+    "description": "A stat over a game: the battery level"
+  },
+  "gameStatsBatteryHeat": "Battery temperature",
+  "@gameStatsBatteryHeat": {
+    "description": "A stat over a game"
+  },
+  "gameStatsFrameTime": "Frame time",
+  "@gameStatsFrameTime": {
+    "description": "A stat"
+  },
+  "gameStatsGraph": "Frame graph",
+  "@gameStatsGraph": {
+    "description": "A stat"
+  },
+  "gameStatsHold": "Hold the stats to move them. Touches on them do not reach the game.",
+  "@gameStatsHold": {
+    "description": "Under the levels of stats."
+  },
+  "gameStatsHeatNote": "Heat is slowing this part down",
+  "@gameStatsHeatNote": {
+    "description": "What the flame icon beside the CPU or GPU in the stats means"
+  },
+  "gameStatsPhone": "Phone",
+  "@gameStatsPhone": {
+    "description": "The phone's temperature, in the stats over a game."
+  },
+  "gameStatsPower": "Power",
+  "@gameStatsPower": {
+    "description": "The power the battery gives, in the stats over a game."
+  },
+  "gameStatsMemory": "RAM",
+  "@gameStatsMemory": {
+    "description": "Memory in use, in the stats over a game."
+  },
+  "gameStatsFan": "Fan",
+  "@gameStatsFan": {
+    "description": "The fan's speed, in the stats over a game."
+  },
   "lockPinAfterLockdown": "PIN is required after lockdown",
   "@lockPinAfterLockdown": {
     "description": "English UI text for lockPinAfterLockdown."

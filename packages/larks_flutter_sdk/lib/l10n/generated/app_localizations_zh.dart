@@ -1302,6 +1302,195 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameMenuOverlay => 'Stats overlay';
 
   @override
+  String get gamePowerEco => 'Eco';
+
+  @override
+  String get gamePowerEcoAbout => 'Lower clocks, less heat, longer battery';
+
+  @override
+  String get gamePowerBalanced => 'Balanced';
+
+  @override
+  String get gamePowerBalancedAbout =>
+      'The phone decides, as it does without a game';
+
+  @override
+  String get gamePowerHigh => 'Performance';
+
+  @override
+  String get gamePowerHighAbout =>
+      'Quicker to react, with fan and liquid cooling on';
+
+  @override
+  String get gamePowerMax => 'Max';
+
+  @override
+  String get gamePowerMaxAbout =>
+      'Highest clocks, with fan and pump at full speed';
+
+  @override
+  String get gamePowerUnlimited => 'Unlimited';
+
+  @override
+  String get gamePowerUnlimitedAbout =>
+      'Max, without slowing down when the phone gets hot';
+
+  @override
+  String get gamePowerCustom => 'Custom';
+
+  @override
+  String get gamePowerCustomAbout => 'Your own limits for this game';
+
+  @override
+  String get gamePowerCpu => 'CPU limit';
+
+  @override
+  String get gamePowerCpuPrime => 'Prime CPU limit';
+
+  @override
+  String get gamePowerGpu => 'GPU limit';
+
+  @override
+  String get gamePowerLights => 'Lights';
+
+  @override
+  String get gamePowerAuto => 'Auto';
+
+  @override
+  String get gamePowerOff => 'Off';
+
+  @override
+  String get gamePowerLow => 'Low';
+
+  @override
+  String get gamePowerFanHigh => 'High';
+
+  @override
+  String get gamePowerOn => 'On';
+
+  @override
+  String get gamePowerLower => 'Lower';
+
+  @override
+  String get gamePowerRaise => 'Raise';
+
+  @override
+  String get gamePowerHeat =>
+      'The phone still slows down by itself when it gets too hot';
+
+  @override
+  String get gamePowerUnlimitedHeat =>
+      'The phone can get too hot to hold. It only slows down to protect itself, and drains the battery faster.';
+
+  @override
+  String get gameStatsOff => 'Off';
+
+  @override
+  String get gameStatsOffAbout => 'Nothing over the game';
+
+  @override
+  String get gameStatsFps => 'Frame rate';
+
+  @override
+  String get gameStatsFpsAbout => 'Only the frame rate';
+
+  @override
+  String get gameStatsBar => 'Bar';
+
+  @override
+  String get gameStatsBarAbout => 'One line with load, heat and power';
+
+  @override
+  String get gameStatsDetailed => 'Detailed';
+
+  @override
+  String get gameStatsDetailedAbout =>
+      'The same as a list, with the frame time and the lowest, average and highest FPS';
+
+  @override
+  String get gameStatsFull => 'Full';
+
+  @override
+  String get gameStatsFullAbout =>
+      'Everything, with a graph of the frame times';
+
+  @override
+  String get gameStatsCustom => 'Custom';
+
+  @override
+  String get gameStatsCustomAbout => 'What you pick below, for every game';
+
+  @override
+  String get gameStatsLayout => 'Layout';
+
+  @override
+  String get gameStatsLine => 'One line';
+
+  @override
+  String get gameStatsList => 'List';
+
+  @override
+  String get gameStatsShown => 'Show';
+
+  @override
+  String get gameStatsRange => 'Min/avg/max';
+
+  @override
+  String get gameStatsFrame => 'Frame';
+
+  @override
+  String get gameStatsCpuLoad => 'CPU load';
+
+  @override
+  String get gameStatsCpuClock => 'CPU clock';
+
+  @override
+  String get gameStatsCpuHeat => 'CPU temperature';
+
+  @override
+  String get gameStatsGpuLoad => 'GPU load';
+
+  @override
+  String get gameStatsGpuClock => 'GPU clock';
+
+  @override
+  String get gameStatsGpuHeat => 'GPU temperature';
+
+  @override
+  String get gameStatsPhoneHeat => 'Phone temperature';
+
+  @override
+  String get gameStatsBattery => 'Battery';
+
+  @override
+  String get gameStatsBatteryHeat => 'Battery temperature';
+
+  @override
+  String get gameStatsFrameTime => 'Frame time';
+
+  @override
+  String get gameStatsGraph => 'Frame graph';
+
+  @override
+  String get gameStatsHold =>
+      'Hold the stats to move them. Touches on them do not reach the game.';
+
+  @override
+  String get gameStatsHeatNote => 'Heat is slowing this part down';
+
+  @override
+  String get gameStatsPhone => 'Phone';
+
+  @override
+  String get gameStatsPower => 'Power';
+
+  @override
+  String get gameStatsMemory => 'RAM';
+
+  @override
+  String get gameStatsFan => 'Fan';
+
+  @override
   String get lockPinAfterLockdown => '锁定手机后需要输入 PIN 码';
 
   @override

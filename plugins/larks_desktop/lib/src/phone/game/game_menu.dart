@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show ColorScheme, IconData, Icons;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/localization.dart';
@@ -16,8 +17,10 @@ import 'package:larks_flutter_sdk/rendering.dart' show AppIconImage;
 
 import '../../core/motion/android_motion.dart';
 import '../../core/output/phone_desk.dart';
+import '../../core/state/adaptive_brightness.dart';
 import '../../core/state/cooling.dart';
 import '../../core/state/game_session.dart';
+import '../../core/state/game_stats.dart';
 import '../../core/state/quick_settings.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../shade/edge_stretch.dart';
@@ -32,8 +35,12 @@ import '../shade/shade_launch.dart' show openPhoneSettingsFromShade;
 import '../theme/phone_scheme.dart';
 import 'game_menu_link.dart';
 import 'game_panel.dart';
+import 'game_performance_panel.dart';
+
+import 'game_stats_panel.dart';
 import 'game_tile_face.dart';
 import 'game_tile_layout.dart';
+import 'glide_box.dart';
 
 /// Whether the game menu is up, and how to end it.
 final gameMenuProvider = NotifierProvider<GameMenuController, bool>(
@@ -110,21 +117,20 @@ class _GameTile {
   /// Switches it, where [run] opens a panel.
   final VoidCallback? hold;
 
-  Widget build({bool selected = false}) => GameTileFace(
+  Widget build() => GameTileFace(
     icon: icon,
     svg: svg,
     title: title,
     state: subtitle,
     active: active,
     enabled: enabled,
-    selected: selected,
     onTap: run,
     onHold: hold,
   );
 }
 
 class _GameMenuState extends ConsumerState<GameMenu>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const double _width = 360;
   static const double _margin = 8;
 
@@ -138,7 +144,7 @@ class _GameMenuState extends ConsumerState<GameMenu>
     curve: AndroidInterpolators.fastOutSlowIn,
     reverseCurve: AndroidInterpolators.fastOutSlowIn.flipped,
   );
-  late final GameMenuLink _link = GameMenuLink(_key);
+  late final GameMenuLink _link = GameMenuLink(_key, _slideBy);
   final _keys = <String, GlobalKey>{};
 
   /// Quick settings' panel over the menu, when one is open.
@@ -158,8 +164,21 @@ class _GameMenuState extends ConsumerState<GameMenu>
   List<TilePlace> _places = const <TilePlace>[];
   bool _editing = false;
 
-  /// What a controller or keyboard is on; nothing until one is used.
+  /// What a controller or keyboard is on, a tile or a slider; nothing until
+  /// one is used.
   String? _selected;
+  static const _sliders = ['slider:brightness', 'slider:volume'];
+
+  /// The tile to go back to from the sliders.
+  String? _tileBefore;
+  final _ring = GlideControl();
+
+  /// How far out the right stick is, and the slider it moves meanwhile.
+  double _push = 0;
+  QsSlide? _held;
+  double _heldAt = 0;
+  Duration _heldLast = Duration.zero;
+  late final Ticker _holding = createTicker(_moveHeld);
   bool _quitAsked = false;
 
   /// A controller or keyboard is pressing the tile, not a finger.
@@ -186,6 +205,12 @@ class _GameMenuState extends ConsumerState<GameMenu>
   @override
   void dispose() {
     _link.close();
+    _holding.dispose();
+    if (_held case final held?) {
+      final at = _heldAt;
+      scheduleMicrotask(() => held.end(at));
+    }
+    _ring.dispose();
     _slide.dispose();
     // Taken away with every other popup as the phone locks.
     if (!_leaving) scheduleMicrotask(_menu.close);
@@ -195,6 +220,7 @@ class _GameMenuState extends ConsumerState<GameMenu>
   void _leave() {
     if (_leaving) return;
     _leaving = true;
+    _letSliderGo();
     // The controllers go back to the game now, not after the animation.
     _link.close();
     _panel.currentState?.close();
@@ -204,6 +230,99 @@ class _GameMenuState extends ConsumerState<GameMenu>
     _slide.reverse().whenComplete(() {
       if (mounted) widget.onClosed();
     });
+  }
+
+  QsSlide? _slideOf(String? id) => switch (id) {
+    'slider:brightness' => qsBrightnessSlide(context, ref),
+    'slider:volume' => qsVolumeSlide(ref),
+    _ => null,
+  };
+
+  void _slideBy(double push) {
+    if (!mounted) return;
+    _push = push;
+    if (push == 0 || _leaving || _editing || _panel.currentState != null) {
+      _letSliderGo();
+      return;
+    }
+    if (_held != null) return;
+    final slide = _slideOf(_selected);
+    if (slide == null) return;
+    slide.begin();
+    _held = slide;
+    _heldAt = slide.value;
+    _heldLast = Duration.zero;
+    unawaited(_holding.start());
+  }
+
+  /// Slowly near the middle, for the last few steps; from end to end in a
+  /// little over a second.
+  void _moveHeld(Duration elapsed) {
+    final seconds = (elapsed - _heldLast).inMicroseconds / 1e6;
+    _heldLast = elapsed;
+    final by = _push * math.sqrt(_push.abs()) * 0.8 * seconds;
+    final next = (_heldAt + by).clamp(0.0, 1.0);
+    if (next == _heldAt) return;
+    if (next == 0 || next == 1) Haptic.tick.play();
+    _heldAt = next;
+    _held?.change(next);
+  }
+
+  void _letSliderGo() {
+    final held = _held;
+    if (held == null) return;
+    _held = null;
+    _holding.stop();
+    held.end(_heldAt);
+  }
+
+  /// A step with the D-pad or a key.
+  void _stepSlider(double by) {
+    if (_held != null) return;
+    final slide = _slideOf(_selected);
+    if (slide == null) return;
+    final next = (slide.value + by).clamp(0.0, 1.0);
+    if (next == slide.value) return;
+    Haptic.tick.play();
+    slide.begin();
+    slide.change(next);
+    slide.end(next);
+  }
+
+  void _sliderKey(GameMenuKey key) {
+    final at = _sliders.indexOf(_selected!);
+    switch (key) {
+      case GameMenuKey.up:
+        if (at > 0) _select(_sliders[at - 1]);
+      case GameMenuKey.down:
+        if (at < _sliders.length - 1) {
+          _select(_sliders[at + 1]);
+        } else if (_tiles.isNotEmpty) {
+          _select(
+            _tiles.any((tile) => tile.id == _tileBefore)
+                ? _tileBefore!
+                : _tiles.first.id,
+          );
+        }
+      case GameMenuKey.left:
+        _stepSlider(-0.05);
+      case GameMenuKey.right:
+        _stepSlider(0.05);
+      case GameMenuKey.accept:
+        // The button beside it.
+        final qs = ref.read(shellSettingsProvider).quickSettings;
+        if (at == 1 && qs.showRingerMode) {
+          Haptic.switchToggle.play();
+          nextRingerMode(ref);
+        } else if (at == 0 &&
+            qs.autoBrightnessButton &&
+            ref.read(adaptiveBrightnessProvider).available) {
+          Haptic.switchToggle.play();
+          ref.read(adaptiveBrightnessProvider.notifier).toggle();
+        }
+      case GameMenuKey.back:
+        break;
+    }
   }
 
   void _back() => _editing ? setState(() => _editing = false) : _leave();
@@ -219,14 +338,26 @@ class _GameMenuState extends ConsumerState<GameMenu>
       return;
     }
     if (_editing) return;
+    if (_sliders.contains(_selected)) {
+      _sliderKey(key);
+      return;
+    }
     if (_tiles.isEmpty) return;
     final at = _tiles.indexWhere((tile) => tile.id == _selected);
     if (at < 0) {
       _select(_tiles.first.id);
       return;
     }
-    void go({int dx = 0, int dy = 0}) =>
-        _select(_tiles[tileToward(_places, at, dx: dx, dy: dy)].id);
+    void go({int dx = 0, int dy = 0}) {
+      final next = tileToward(_places, at, dx: dx, dy: dy);
+      if (next == at && dy < 0) {
+        _tileBefore = _tiles[at].id;
+        _select(_sliders.last);
+      } else {
+        _select(_tiles[next].id);
+      }
+    }
+
     switch (key) {
       case GameMenuKey.up:
         go(dy: -1);
@@ -284,10 +415,14 @@ class _GameMenuState extends ConsumerState<GameMenu>
   void _select(String id) {
     if (_selected == id) return;
     Haptic.tick.play();
+    _letSliderGo();
     setState(() {
       _selected = id;
       if (id != 'quit') _quitAsked = false;
     });
+    _ring.go();
+    // The stick is out already.
+    if (_push != 0) _slideBy(_push);
     final shown = _keys[id]?.currentContext;
     if (shown != null) {
       unawaited(
@@ -461,20 +596,39 @@ class _GameMenuState extends ConsumerState<GameMenu>
         () => _set(profile.copyWith(keepAwake: !profile.keepAwake)),
         active: profile.keepAwake,
       ),
-      // Still to come: shown, but nothing to press.
       _GameTile(
         'performance',
-        Icons.speed_rounded,
+        gamePerformanceIcon(profile.performance),
         l10n.gameMenuPerformance,
-        () {},
-        enabled: false,
+        () => _open(
+          'performance',
+          (ref, {required origin, required openPage, wrap}) =>
+              showGamePerformancePanel(
+                ref,
+                game: _game.id,
+                origin: origin,
+                wrap: wrap!,
+              ),
+        ),
+        subtitle: gamePerformanceName(l10n, profile.performance),
+        active: profile.performance != GamePerformance.balanced,
       ),
       _GameTile(
         'overlay',
         Icons.monitor_heart_rounded,
         l10n.gameMenuOverlay,
-        () {},
-        enabled: false,
+        () => _open(
+          'overlay',
+          (ref, {required origin, required openPage, wrap}) =>
+              showGameStatsPanel(
+                ref,
+                game: _game.id,
+                origin: origin,
+                wrap: wrap!,
+              ),
+        ),
+        subtitle: gameStatsName(l10n, profile.stats),
+        active: profile.stats != GameStatsLevel.off,
       ),
       _GameTile(
         'silent',
@@ -570,6 +724,26 @@ class _GameMenuState extends ConsumerState<GameMenu>
     ];
   }
 
+  /// Around the selected tile's icon, or the slider.
+  RRect? _outline(RenderBox within) {
+    final id = _selected;
+    final box = _keys[id]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    const circle = GameTileFace.circle;
+    final slider = _sliders.contains(id);
+    final place = MatrixUtils.transformRect(
+      box.getTransformTo(within),
+      slider
+          ? Offset.zero & box.size
+          : Offset((box.size.width - circle) / 2, 0) &
+                const Size.square(circle),
+    ).inflate(4);
+    return RRect.fromRectAndRadius(
+      place,
+      Radius.circular(place.shortestSide / 2),
+    );
+  }
+
   Widget _grid(List<QsTileSlot> slots, double width) {
     final rects = tileRects(slots, width, height: GameTileFace.height);
     return SizedBox(
@@ -581,7 +755,7 @@ class _GameMenuState extends ConsumerState<GameMenu>
             Positioned.fromRect(
               key: _keys.putIfAbsent(_tiles[at].id, GlobalKey.new),
               rect: rect,
-              child: _tiles[at].build(selected: _tiles[at].id == _selected),
+              child: _tiles[at].build(),
             ),
         ],
       ),
@@ -648,29 +822,54 @@ class _GameMenuState extends ConsumerState<GameMenu>
                   ],
                 ),
               )
-            : EdgeStretch(
-                child: SingleChildScrollView(
-                  physics: stretchingScroll,
-                  padding: const EdgeInsets.all(PixelQs.margin),
-                  child: RedrawnWhole(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Header(
-                          scheme: scheme,
-                          icon: app?.iconPath,
-                          name: app?.name ?? _window()?.title ?? '',
-                          onEdit: () => setState(() {
-                            _editing = true;
-                            _selected = null;
-                            _quitAsked = false;
-                          }),
+            : GlideBox(
+                control: _ring,
+                target: _outline,
+                color: scheme.onSurface,
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (_) {
+                    _ring.follow();
+                    return false;
+                  },
+                  child: EdgeStretch(
+                    child: SingleChildScrollView(
+                      physics: stretchingScroll,
+                      padding: const EdgeInsets.all(PixelQs.margin),
+                      child: RedrawnWhole(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _Header(
+                              scheme: scheme,
+                              icon: app?.iconPath,
+                              name: app?.name ?? _window()?.title ?? '',
+                              onEdit: () => setState(() {
+                                _editing = true;
+                                _selected = null;
+                                _quitAsked = false;
+                              }),
+                            ),
+                            QsBrightness(
+                              key: _keys.putIfAbsent(
+                                _sliders[0],
+                                GlobalKey.new,
+                              ),
+                              dense: true,
+                            ),
+                            const SizedBox(height: 4),
+                            QsVolume(
+                              key: _keys.putIfAbsent(
+                                _sliders[1],
+                                GlobalKey.new,
+                              ),
+                              dense: true,
+                            ),
+                            const SizedBox(height: 16),
+                            _grid(slots, width - 2 * PixelQs.margin),
+                          ],
                         ),
-                        QsSliders(onDraggingChanged: (_) {}, dense: true),
-                        const SizedBox(height: 16),
-                        _grid(slots, width - 2 * PixelQs.margin),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -743,6 +942,7 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final stats = ref.watch(gameStatsProvider);
     final battery = ref.watch(
       effectivePowerStatusProvider.select((power) => power.capacity),
     );
@@ -756,16 +956,39 @@ class _Header extends ConsumerWidget {
           SizedBox.square(dimension: 40, child: AppIconImage(iconPath: icon)),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                height: 24 / 18,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurface,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    height: 24 / 18,
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                // As EvolutionX's: how warm it is and what it takes.
+                Text(
+                  [
+                    if (stats.skinCelsius case final skin?) '$skin °C',
+                    if (stats.watts case final watts?)
+                      '${watts.toStringAsFixed(1)} W',
+                    if (stats.fps case final fps?) '$fps FPS',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 16 / 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 12),

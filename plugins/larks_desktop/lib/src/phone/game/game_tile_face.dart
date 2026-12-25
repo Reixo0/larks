@@ -16,7 +16,6 @@ class GameTileFace extends StatefulWidget {
     this.state,
     this.active = false,
     this.enabled = true,
-    this.selected = false,
     this.onTap,
     this.onHold,
   });
@@ -31,9 +30,6 @@ class GameTileFace extends StatefulWidget {
   final bool active;
   final bool enabled;
 
-  /// What a controller is on.
-  final bool selected;
-
   /// Without one it only shows, for the editor.
   final VoidCallback? onTap;
 
@@ -45,8 +41,6 @@ class GameTileFace extends StatefulWidget {
 }
 
 class _GameTileFaceState extends State<GameTileFace> {
-  static const double _ring = 4;
-
   bool _pressed = false;
 
   void _press(bool pressed) {
@@ -99,18 +93,6 @@ class _GameTileFaceState extends State<GameTileFace> {
             ),
           ),
         ),
-        if (widget.selected)
-          Positioned(
-            top: -_ring,
-            child: Container(
-              width: GameTileFace.circle + 2 * _ring,
-              height: GameTileFace.circle + 2 * _ring,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(width: 2, color: scheme.onSurface),
-              ),
-            ),
-          ),
         // Into the gaps, so that a long word stays whole.
         Positioned(
           top: GameTileFace.circle + 4,

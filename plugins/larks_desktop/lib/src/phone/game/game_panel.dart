@@ -1,12 +1,13 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
+import '../shade/quick_settings_dialogs.dart' show QsDialogButton;
 import '../theme/phone_scheme.dart';
 import 'game_menu_link.dart';
+import 'glide_box.dart';
 import 'pad_spots.dart';
 
 /// The keyboard's way through the game menu and its panels.
@@ -46,7 +47,7 @@ class GamePanel extends StatefulWidget {
 }
 
 class GamePanelState extends State<GamePanel> {
-  final _moved = ValueNotifier<int>(0);
+  final _ring = GlideControl();
 
   Element? _on;
 
@@ -60,14 +61,22 @@ class GamePanelState extends State<GamePanel> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _on != null) return;
         final spots = _spots();
-        if (spots.isNotEmpty) _go(spots.first);
+        if (spots.isEmpty) return;
+        // Done may be at the top.
+        _go(
+          spots.firstWhere(
+            (spot) =>
+                spot.findAncestorWidgetOfExactType<QsDialogButton>() == null,
+            orElse: () => spots.first,
+          ),
+        );
       });
     }
   }
 
   @override
   void dispose() {
-    _moved.dispose();
+    _ring.dispose();
     super.dispose();
   }
 
@@ -110,7 +119,7 @@ class GamePanelState extends State<GamePanel> {
   void _go(Element spot) {
     _on = spot;
     _was = _rectOf(spot);
-    _moved.value++;
+    _ring.go();
     unawaited(
       Scrollable.ensureVisible(
         spot,
@@ -182,16 +191,14 @@ class GamePanelState extends State<GamePanel> {
     bindings: gameMenuShortcuts(key),
     child: Focus(
       autofocus: true,
-      child: CustomPaint(
-        foregroundPainter: _Ring(
-          moved: _moved,
-          rect: () => _rectOf(_on),
-          color: phoneSchemeOf(context).onSurface,
-        ),
+      child: GlideBox(
+        control: _ring,
+        target: (box) => outlineOf(_on, box),
+        color: phoneSchemeOf(context).onSurface,
         // The list is drawn by itself as it scrolls: the ring goes along.
         child: NotificationListener<ScrollUpdateNotification>(
           onNotification: (_) {
-            _moved.value++;
+            _ring.follow();
             return false;
           },
           child: widget.child,
@@ -199,32 +206,4 @@ class GamePanelState extends State<GamePanel> {
       ),
     ),
   );
-}
-
-class _Ring extends CustomPainter {
-  _Ring({required this.moved, required this.rect, required this.color})
-    : super(repaint: moved);
-
-  final Listenable moved;
-  final Rect? Function() rect;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final around = rect()?.intersect(Offset.zero & size).deflate(3);
-    if (around == null || around.width <= 0 || around.height <= 0) return;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        around,
-        Radius.circular(math.min(around.shortestSide / 2, 28)),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Ring old) => true;
 }

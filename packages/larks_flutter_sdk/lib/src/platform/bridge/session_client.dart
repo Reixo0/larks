@@ -20,6 +20,7 @@ final class BridgeSessionClient {
   static const String _hapticsChannel = 'larks/haptics';
   static const String _idlePolicyChannel = 'larks/idle_policy';
   static const String _displayPowerChannel = 'larks/display_power';
+  static const String _windowFramesChannel = 'larks/window_frames';
   static const String _systemCommandChannel = 'larks/system_command';
   static const String ambientDisplayChannel = 'larks/ambient_display';
   static const int _ambientEnter = 1;
@@ -124,6 +125,28 @@ final class BridgeSessionClient {
   /// Keeps the screen from timing out, until it is let go again. The power
   /// button still turns it off.
   void holdDisplayOn(bool hold) => _sendDisplayPower(hold ? 3 : 4);
+
+  /// How many frames the window has drawn since it was first asked about, and
+  /// the milliseconds between those that are new since the last time; null when that is not known. Larks counts while it is asked every few
+  /// seconds.
+  Future<({int frames, List<double> gaps})?> windowFrames(
+    int windowObjectId,
+  ) async {
+    final data = ByteData(8)..setUint64(0, windowObjectId, Endian.little);
+    try {
+      final answer = await _context.platform.send(_windowFramesChannel, data);
+      if (answer == null || answer.lengthInBytes < 8) return null;
+      return (
+        frames: answer.getUint64(0, Endian.little),
+        gaps: [
+          for (var at = 8; at + 1 < answer.lengthInBytes; at += 2)
+            answer.getUint16(at, Endian.little) / 10,
+        ],
+      );
+    } on Object {
+      return null;
+    }
+  }
 
   void _sendDisplayPower(int command) {
     final data = ByteData(1)..setUint8(0, command);

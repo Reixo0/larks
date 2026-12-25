@@ -8,9 +8,12 @@ enum GameMenuKey { up, down, left, right, accept, back }
 /// The socket the controller service (`nx809j-gamepad`) looks for: while it
 /// is there, controllers move through the menu and the game gets nothing.
 class GameMenuLink {
-  GameMenuLink(this.onKey);
+  GameMenuLink(this.onKey, this.onSlide);
 
   final void Function(GameMenuKey key) onKey;
+
+  /// The right stick is this far out sideways, -1 to 1.
+  final void Function(double push) onSlide;
 
   ServerSocket? _server;
   final _clients = <Socket>[];
@@ -52,11 +55,22 @@ class GameMenuLink {
         .transform(const LineSplitter())
         .listen(
           (line) {
+            if (_closed) return;
+            if (line.startsWith('slide ')) {
+              final push = double.tryParse(line.substring(6));
+              if (push != null && push.isFinite) onSlide(push.clamp(-1, 1));
+              return;
+            }
             for (final key in GameMenuKey.values) {
-              if (key.name == line && !_closed) onKey(key);
+              if (key.name == line) onKey(key);
             }
           },
-          onError: (Object _) {},
+          onError: (Object _) {
+            if (!_closed) onSlide(0);
+          },
+          onDone: () {
+            if (!_closed) onSlide(0);
+          },
           cancelOnError: true,
         );
   }

@@ -4,13 +4,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'game_performance.dart' show gamePerformanceProvider;
+
 /// The fan and the liquid cooling pump as Quick Settings tiles: each is
 /// Auto (its thermal zone runs it) or Off (`pwm1_enable` 1 or 0; group
 /// video may write it, see the image's 70-nx809j-cooling.rules).
 ///
-/// Game Mode wins: while a game profile sets the fan or pump it keeps
-/// `$XDG_RUNTIME_DIR/nx809j/game-cooling`, and the tiles show that and do
-/// nothing until it is gone.
+/// Game Mode wins: while the profile of the game in front has the fan and
+/// pump, the tiles show that and do nothing.
 ///
 /// The user's choice is kept in `$XDG_STATE_HOME/larks/cooling.json` and
 /// set again whenever a part's switch appears (at start, after a reboot or
@@ -71,6 +72,14 @@ class CoolingController extends Notifier<CoolingState> {
     // Game Mode (and a root shell) may change them; sysfs sends no event.
     final timer = Timer.periodic(const Duration(seconds: 2), (_) => refresh());
     ref.onDispose(timer.cancel);
+    Timer? soon;
+    ref.onDispose(() => soon?.cancel());
+    ref.listen(gamePerformanceProvider, (_, _) {
+      refresh();
+      // The switches themselves go back a moment later.
+      soon?.cancel();
+      soon = Timer(const Duration(milliseconds: 300), refresh);
+    });
     return _read();
   }
 
@@ -199,8 +208,5 @@ class CoolingController extends Notifier<CoolingState> {
     return found;
   }
 
-  bool _gameModeHolds() {
-    final runtime = Platform.environment['XDG_RUNTIME_DIR'];
-    return runtime != null && File('$runtime/nx809j/game-cooling').existsSync();
-  }
+  bool _gameModeHolds() => ref.read(gamePerformanceProvider);
 }

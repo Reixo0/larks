@@ -27,6 +27,7 @@ import 'quick_settings_panel.dart' show PixelShadeViewport;
 import 'shade_launch.dart' show LaunchSource;
 import 'shade_expansion_motion.dart' show androidAnimatorScale, androidDuration;
 import 'bluetooth_device_art.dart';
+import 'edge_stretch.dart';
 import 'status_glyphs.dart' show SignalBars;
 import 'status_icon_art.dart' show networkType5gArt;
 
@@ -36,7 +37,8 @@ const double _iconSize = 22;
 
 /// Shows one of Android 17's quick-settings dialogs, grown out of the tile
 /// at [origin] (on screen). [builder] gets the dialog's close, which
-/// shrinks it back into the tile.
+/// shrinks it back into the tile. [wide] is for a [QsDialogPage], which
+/// takes the width there is with the phone on its side.
 void showQuickSettingsDialog(
   WidgetRef ref, {
   required String keyName,
@@ -45,6 +47,7 @@ void showQuickSettingsDialog(
   required Widget Function(QsDialogClose close) builder,
   Color? surfaceColor,
   double? radius,
+  bool wide = false,
 }) {
   ref
       .read(shellPopupControllerProvider.notifier)
@@ -60,6 +63,7 @@ void showQuickSettingsDialog(
           builder: builder,
           surfaceColor: surfaceColor,
           radius: radius,
+          wide: wide,
         ),
       );
 }
@@ -81,6 +85,7 @@ void showInternetPanel(
   keyName: mobile ? 'internet-details' : 'wifi-details',
   debugLabel: mobile ? 'Internet details' : 'Wi-Fi details',
   origin: origin,
+  wide: true,
   builder: (close) {
     void open(String page) {
       openPage(page);
@@ -109,6 +114,7 @@ void showBluetoothPanel(
   keyName: 'bluetooth-details',
   debugLabel: 'Bluetooth details',
   origin: origin,
+  wide: true,
   builder: (close) {
     void open(String page) {
       openPage(page);
@@ -140,6 +146,8 @@ final class QsDialogClose {
 
 /// Android's dialog geometry, in dp.
 abstract final class _QsDialog {
+  static const double width = 420;
+  static const double wideWidth = 760;
   static const double sideMargin = 16;
   static const double verticalMargin = 48;
   static const double radius = 28;
@@ -198,8 +206,10 @@ class QsDialogFrame extends StatefulWidget {
     required this.builder,
     this.surfaceColor,
     this.radius,
+    this.wide = false,
   });
 
+  final bool wide;
   final Rect origin;
   final VoidCallback onClosed;
   final Widget Function(QsDialogClose close) builder;
@@ -240,6 +250,15 @@ class _QsDialogFrameState extends State<QsDialogFrame>
   bool _gone = false;
 
   late final QsDialogClose _closer = QsDialogClose._(_close, _closeNow);
+
+  /// It has shrunk into its tile, and nothing of it shows any more.
+  static const double _shrunk = 0.03;
+
+  void _finish() {
+    if (_gone || !mounted) return;
+    _gone = true;
+    widget.onClosed();
+  }
 
   void _closeNow() {
     if (_gone) return;
@@ -309,9 +328,13 @@ class _QsDialogFrameState extends State<QsDialogFrame>
       _x.value = 0;
       _y.value = 0;
       _scale.value = 0;
-      if (mounted) widget.onClosed();
+      _finish();
       return;
     }
+    // Not once the springs rest: that is long after.
+    _scale.addListener(() {
+      if (_scale.value <= _shrunk) _finish();
+    });
     Future.wait<void>(<Future<void>>[
       _x
           .animateWith(
@@ -352,10 +375,13 @@ class _QsDialogFrameState extends State<QsDialogFrame>
           )
           .orCancel
           .catchError((_) {}),
-    ]).whenComplete(() {
-      if (mounted) widget.onClosed();
-    });
+    ]).whenComplete(_finish);
   }
+
+  /// The card goes as it closes in on the tile, which shows through it, as
+  /// Android fades the tile in over the shrinking dialog.
+  double _cardOpacity() =>
+      _closing ? ((_scale.value - _shrunk) / 0.4).clamp(0.0, 1.0) : 1;
 
   double _contentOpacity() {
     final p = _scale.value.clamp(0.0, 1.0);
@@ -378,11 +404,14 @@ class _QsDialogFrameState extends State<QsDialogFrame>
         builder: (context) {
           final scheme = phoneSchemeOf(context);
           final padding = MediaQuery.paddingOf(context);
+          final wide = widget.wide && QsDialogPage.wideIn(context);
           final insets = EdgeInsets.fromLTRB(
             _QsDialog.sideMargin + padding.left,
-            _QsDialog.verticalMargin + padding.top,
+            (wide ? _QsDialog.sideMargin : _QsDialog.verticalMargin) +
+                padding.top,
             _QsDialog.sideMargin + padding.right,
-            _QsDialog.verticalMargin + padding.bottom,
+            (wide ? _QsDialog.sideMargin : _QsDialog.verticalMargin) +
+                padding.bottom,
           );
           final content = DefaultTextStyle.merge(
             style: TextStyle(
@@ -421,6 +450,8 @@ class _QsDialogFrameState extends State<QsDialogFrame>
               _MorphingDialogBox(
                 origin: widget.origin,
                 insets: insets,
+                maxWidth: wide ? _QsDialog.wideWidth : _QsDialog.width,
+                opacity: _cardOpacity,
                 x: _x,
                 y: _y,
                 scale: _scale,
@@ -451,6 +482,8 @@ class _MorphingDialogBox extends SingleChildRenderObjectWidget {
   const _MorphingDialogBox({
     required this.origin,
     required this.insets,
+    required this.maxWidth,
+    required this.opacity,
     required this.x,
     required this.y,
     required this.scale,
@@ -462,6 +495,8 @@ class _MorphingDialogBox extends SingleChildRenderObjectWidget {
 
   final Rect origin;
   final EdgeInsets insets;
+  final double maxWidth;
+  final double Function() opacity;
   final Animation<double> x;
   final Animation<double> y;
   final Animation<double> scale;
@@ -472,15 +507,17 @@ class _MorphingDialogBox extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderMorphingDialogBox(
-        origin: origin,
-        insets: insets,
-        x: x,
-        y: y,
-        scale: scale,
-        motion: motion,
-        surfaceColor: surfaceColor,
-        radius: radius,
-      );
+          origin: origin,
+          insets: insets,
+          x: x,
+          y: y,
+          scale: scale,
+          motion: motion,
+          surfaceColor: surfaceColor,
+          radius: radius,
+        )
+        ..maxWidth = maxWidth
+        ..opacity = opacity;
 
   @override
   void updateRenderObject(
@@ -490,6 +527,8 @@ class _MorphingDialogBox extends SingleChildRenderObjectWidget {
     renderObject
       ..origin = origin
       ..insets = insets
+      ..maxWidth = maxWidth
+      ..opacity = opacity
       ..x = x
       ..y = y
       ..scale = scale
@@ -535,6 +574,17 @@ class _RenderMorphingDialogBox extends RenderProxyBox {
     _insets = value;
     markNeedsLayout();
   }
+
+  double _maxWidth = _QsDialog.width;
+  set maxWidth(double value) {
+    if (value == _maxWidth) return;
+    _maxWidth = value;
+    markNeedsLayout();
+  }
+
+  /// The card's; asked for at each step of the motion.
+  double Function() _opacity = () => 1;
+  set opacity(double Function() value) => _opacity = value;
 
   Animation<double> _x;
   set x(Animation<double> value) => _x = value;
@@ -602,7 +652,7 @@ class _RenderMorphingDialogBox extends RenderProxyBox {
     }
     child.layout(
       BoxConstraints(
-        maxWidth: math.min(420.0, math.max(0.0, available.width)),
+        maxWidth: math.min(_maxWidth, math.max(0.0, available.width)),
         maxHeight: math.max(0.0, available.height),
       ),
       parentUsesSize: true,
@@ -671,7 +721,10 @@ class _RenderMorphingDialogBox extends RenderProxyBox {
       (context, offset) {
         context.canvas.drawRect(
           rect.shift(offset),
-          Paint()..color = _surfaceColor,
+          Paint()
+            ..color = _surfaceColor.withValues(
+              alpha: _surfaceColor.a * _opacity(),
+            ),
         );
         final childTopLeft = Offset(
           cx - child.size.width / 2,
@@ -685,51 +738,6 @@ class _RenderMorphingDialogBox extends RenderProxyBox {
 }
 
 // Parts ----------------------------------------------------------------------
-
-class _DialogHeader extends StatelessWidget {
-  const _DialogHeader({
-    required this.title,
-    required this.subtitle,
-    required this.busy,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = phoneSchemeOf(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-      child: Column(
-        children: <Widget>[
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 24,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 14,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _ScanBar(busy: busy),
-        ],
-      ),
-    );
-  }
-}
 
 /// Android's thin progress line under the title: moving while it scans.
 class _ScanBar extends StatefulWidget {
@@ -1066,79 +1074,211 @@ class _IconAction extends StatelessWidget {
   );
 }
 
-/// Android's filled "Done" button at the dialog's end, after any [extra]
-/// bordered buttons (InternetDialog's "Turn off airplane mode").
-class _DialogButtons extends StatelessWidget {
-  const _DialogButtons({required this.onDone, this.extra = const []});
+typedef QsDialogAction = ({String label, VoidCallback onTap});
 
-  final VoidCallback onDone;
-  final List<({String label, VoidCallback onTap})> extra;
+/// One of a dialog's own buttons: Done, filled, or a bordered one.
+class QsDialogButton extends StatelessWidget {
+  const QsDialogButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.filled,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
-    Widget button(String label, VoidCallback onTap, {required bool filled}) =>
-        Semantics(
-          button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: SizedBox(
-              height: 48,
-              child: Center(
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: filled ? scheme.primary : null,
-                    border: filled ? null : Border.all(color: scheme.outline),
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: filled ? scheme.onPrimary : scheme.primary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: filled ? scheme.primary : null,
+                border: filled ? null : Border.all(color: scheme.outline),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: filled ? scheme.onPrimary : scheme.primary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
           ),
-        );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 32, 16, 18),
-      child: Row(
-        children: <Widget>[
-          for (final b in extra)
-            Flexible(child: button(b.label, b.onTap, filled: false)),
-          const Spacer(),
-          button(context.l10n.quickSettingsDone, onDone, filled: true),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// The rows between the header and the buttons, scrolling when the screen
-/// is short.
-class _DialogBody extends StatelessWidget {
-  const _DialogBody({required this.children});
+/// What a dialog holds. Upright it is Android's: the title, the rows and
+/// Done below each other. On its side there is little height and much
+/// width: Done goes beside the title, and [side] beside [rows].
+class QsDialogPage extends StatelessWidget {
+  const QsDialogPage({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.busy,
+    required this.onDone,
+    this.actions = const [],
+    required this.rows,
+    this.side = const [],
+    this.after = const [],
+  });
 
-  final List<Widget> children;
+  final String title;
+  final String? subtitle;
+
+  /// Whether the line under the title moves; null for no line.
+  final bool? busy;
+  final VoidCallback onDone;
+
+  /// Bordered buttons before Done.
+  final List<QsDialogAction> actions;
+  final List<Widget> rows;
+  final List<Widget> side;
+
+  /// Upright under [side], else under [rows].
+  final List<Widget> after;
+
+  static bool wideIn(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width > size.height && size.height < 600;
+  }
 
   @override
-  Widget build(BuildContext context) => Flexible(
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+  Widget build(BuildContext context) {
+    final wide = wideIn(context);
+    final scheme = phoneSchemeOf(context);
+    final subtitle = this.subtitle ?? '';
+    final buttons = <Widget>[
+      for (final action in actions)
+        Flexible(
+          child: QsDialogButton(
+            label: action.label,
+            onTap: action.onTap,
+            filled: false,
+          ),
+        ),
+      if (wide) const SizedBox(width: 8) else const Spacer(),
+      QsDialogButton(
+        label: context.l10n.quickSettingsDone,
+        onTap: onDone,
+        filled: true,
       ),
-    ),
-  );
+    ];
+    Widget column(List<Widget> children) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    final body = Flexible(
+      child: EdgeStretch(
+        child: SingleChildScrollView(
+          physics: stretchingScroll,
+          child: RedrawnWhole(
+            child: !wide
+                ? column([...rows, ...side, ...after])
+                : side.isEmpty
+                ? column([...rows, ...after])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: column([...rows, ...after])),
+                      Expanded(child: column(side)),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+    final style = TextStyle(
+      color: scheme.onSurface,
+      fontSize: wide ? 20 : 24,
+      height: 1.3,
+    );
+    final small = TextStyle(
+      color: scheme.onSurfaceVariant,
+      fontSize: wide ? 13 : 14,
+      height: 1.4,
+    );
+    if (wide) {
+      return column([
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 1, style: style),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                  ],
+                ),
+              ),
+              if (busy case final busy?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _ScanBar(busy: busy),
+                ),
+              ...buttons,
+            ],
+          ),
+        ),
+        body,
+        const SizedBox(height: 12),
+      ]);
+    }
+    return column([
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        child: Column(
+          children: [
+            Text(title, textAlign: TextAlign.center, style: style),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(subtitle, textAlign: TextAlign.center, style: small),
+            ],
+            if (busy case final busy?) ...[
+              const SizedBox(height: 12),
+              _ScanBar(busy: busy),
+            ],
+          ],
+        ),
+      ),
+      body,
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, busy == null ? 12 : 32, 16, 18),
+        child: Row(children: buttons),
+      ),
+    ]);
+  }
 }
 
 // Internet -------------------------------------------------------------------
@@ -1487,52 +1627,43 @@ class _QuickSettingsInternetDialogState
         : const <WifiNetwork>[];
     final hotspotShown =
         snapshot.serviceAvailable && snapshot.wifiDeviceAvailable;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _DialogHeader(
-          title: l10n.quickSettingsInternet,
-          subtitle: _subtitle(l10n, state, mobile, networks.isNotEmpty) ?? '',
-          busy: state.scanning || state.radioChanging,
+    return QsDialogPage(
+      title: l10n.quickSettingsInternet,
+      subtitle: _subtitle(l10n, state, mobile, networks.isNotEmpty) ?? '',
+      busy: state.scanning || state.radioChanging,
+      onDone: widget.onClose,
+      actions: <QsDialogAction>[
+        if (airplane.on && airplane.available)
+          (
+            label: l10n.quickSettingsTurnOffAirplane,
+            onTap: () =>
+                unawaited(ref.read(airplaneModeProvider.notifier).setOn(false)),
+          ),
+      ],
+      rows: <Widget>[
+        if (widget.canConfigMobileData &&
+            mobile != null &&
+            mobile.simPresence == MobileSimPresence.present)
+          KeyedSubtree(
+            key: _mobileKey,
+            child: _mobilePill(context, mobile, snapshot),
+          ),
+        if (hotspotShown) _hotspotPill(context, snapshot, controller),
+        _SwitchRow(
+          label: l10n.commonWifi,
+          value: snapshot.wirelessEnabled,
+          enabled: radioEnabled,
+          onChanged: controller.toggleWireless,
         ),
-        _DialogBody(
-          children: <Widget>[
-            if (widget.canConfigMobileData &&
-                mobile != null &&
-                mobile.simPresence == MobileSimPresence.present)
-              KeyedSubtree(
-                key: _mobileKey,
-                child: _mobilePill(context, mobile, snapshot),
-              ),
-            if (hotspotShown) _hotspotPill(context, snapshot, controller),
-            _SwitchRow(
-              label: l10n.commonWifi,
-              value: snapshot.wirelessEnabled,
-              enabled: radioEnabled,
-              onChanged: controller.toggleWireless,
-            ),
-            for (final network in networks) _wifiRow(context, network, state),
-            if (snapshot.wirelessEnabled)
-              _ItemRow(
-                leading: const Icon(Icons.chevron_right_rounded),
-                title: l10n.quickSettingsSeeAll,
-                onTap: widget.onOpenSettings,
-              ),
-          ],
-        ),
-        _DialogButtons(
-          onDone: widget.onClose,
-          extra: <({String label, VoidCallback onTap})>[
-            if (airplane.on && airplane.available)
-              (
-                label: l10n.quickSettingsTurnOffAirplane,
-                onTap: () => unawaited(
-                  ref.read(airplaneModeProvider.notifier).setOn(false),
-                ),
-              ),
-          ],
-        ),
+      ],
+      side: <Widget>[
+        for (final network in networks) _wifiRow(context, network, state),
+        if (snapshot.wirelessEnabled)
+          _ItemRow(
+            leading: const Icon(Icons.chevron_right_rounded),
+            title: l10n.quickSettingsSeeAll,
+            onTap: widget.onOpenSettings,
+          ),
       ],
     );
   }
@@ -1914,58 +2045,54 @@ class QuickSettingsBluetoothDialog extends ConsumerWidget {
     final sorted = [
       for (final kind in _BtKind.values) ...items.where((i) => i.$2 == kind),
     ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _DialogHeader(
-          title: l10n.commonBluetooth,
-          subtitle: l10n.quickSettingsBluetoothHint,
-          busy: state.scanning || state.powerChanging,
+    return QsDialogPage(
+      title: l10n.commonBluetooth,
+      subtitle: l10n.quickSettingsBluetoothHint,
+      busy: state.scanning || state.powerChanging,
+      onDone: onClose,
+      rows: <Widget>[
+        _SwitchRow(
+          label: l10n.quickSettingsUseBluetooth,
+          value: state.powered,
+          enabled: usable,
+          onChanged: controller.togglePower,
         ),
-        _DialogBody(
-          children: <Widget>[
-            _SwitchRow(
-              label: l10n.quickSettingsUseBluetooth,
-              value: state.powered,
-              enabled: usable,
-              onChanged: controller.togglePower,
+      ],
+      side: <Widget>[
+        for (final (device, kind, sink) in sorted.take(_shown))
+          _BluetoothDeviceRow(
+            device: device,
+            active: kind == _BtKind.activeMedia,
+            busy: state.busyDevices.contains(device.objectPath),
+            summary: _summary(
+              l10n,
+              device,
+              kind,
+              state.busyDevices.contains(device.objectPath),
             ),
-            for (final (device, kind, sink) in sorted.take(_shown))
-              _BluetoothDeviceRow(
-                device: device,
-                active: kind == _BtKind.activeMedia,
-                busy: state.busyDevices.contains(device.objectPath),
-                summary: _summary(
-                  l10n,
-                  device,
-                  kind,
-                  state.busyDevices.contains(device.objectPath),
-                ),
-                onTap: () {
-                  if (kind == _BtKind.availableMedia && sink != null) {
-                    ref.read(audioDevicesProvider.notifier).select(sink.name);
-                  } else {
-                    unawaited(controller.toggleConnection(device));
-                  }
-                },
-                onSettings: () => onOpenDevice(device.objectPath),
-              ),
-            if (sorted.length > _shown)
-              _BluetoothActionRow(
-                icon: Icons.arrow_forward_rounded,
-                label: l10n.quickSettingsSeeAll,
-                onTap: onOpenSettings,
-              ),
-            if (state.powered)
-              _BluetoothActionRow(
-                icon: Icons.add_rounded,
-                label: l10n.quickSettingsPairNewDevice,
-                onTap: onOpenSettings,
-              ),
-          ],
-        ),
-        _DialogButtons(onDone: onClose),
+            onTap: () {
+              if (kind == _BtKind.availableMedia && sink != null) {
+                ref.read(audioDevicesProvider.notifier).select(sink.name);
+              } else {
+                unawaited(controller.toggleConnection(device));
+              }
+            },
+            onSettings: () => onOpenDevice(device.objectPath),
+          ),
+        if (sorted.length > _shown)
+          _BluetoothActionRow(
+            icon: Icons.arrow_forward_rounded,
+            label: l10n.quickSettingsSeeAll,
+            onTap: onOpenSettings,
+          ),
+      ],
+      after: <Widget>[
+        if (state.powered)
+          _BluetoothActionRow(
+            icon: Icons.add_rounded,
+            label: l10n.quickSettingsPairNewDevice,
+            onTap: onOpenSettings,
+          ),
       ],
     );
   }
@@ -2436,42 +2563,37 @@ class _QuickSettingsActiveAppsDialogState
     };
     final apps = listed.values.toList()
       ..sort((a, b) => b.since.compareTo(a.since));
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _DialogHeader(
-          title: l10n.activeAppsTitle,
-          subtitle: l10n.activeAppsMessage,
-          busy: false,
-        ),
-        _DialogBody(
-          children: <Widget>[
-            for (final app in apps)
-              _ItemRow(
-                leading: SizedBox.square(
-                  dimension: 28,
-                  child: _ActiveAppIcon(app: app),
+    final rows = <Widget>[
+      for (final app in apps)
+        _ItemRow(
+          leading: SizedBox.square(
+            dimension: 28,
+            child: _ActiveAppIcon(app: app),
+          ),
+          title: app.label,
+          subtitle: _since(context, app.since),
+          onTap: null,
+          trailing: !app.stoppable
+              ? null
+              : _TextAction(
+                  label: _stopped.containsKey(app.package)
+                      ? l10n.activeAppsStopped
+                      : l10n.activeAppsStop,
+                  color: scheme.primary,
+                  onTap: _stopped.containsKey(app.package)
+                      ? null
+                      : () => _stop(app),
                 ),
-                title: app.label,
-                subtitle: _since(context, app.since),
-                onTap: null,
-                trailing: !app.stoppable
-                    ? null
-                    : _TextAction(
-                        label: _stopped.containsKey(app.package)
-                            ? l10n.activeAppsStopped
-                            : l10n.activeAppsStop,
-                        color: scheme.primary,
-                        onTap: _stopped.containsKey(app.package)
-                            ? null
-                            : () => _stop(app),
-                      ),
-              ),
-          ],
         ),
-        _DialogButtons(onDone: widget.onClose),
-      ],
+    ];
+    final half = (rows.length + 1) ~/ 2;
+    return QsDialogPage(
+      title: l10n.activeAppsTitle,
+      subtitle: l10n.activeAppsMessage,
+      busy: false,
+      onDone: widget.onClose,
+      rows: rows.sublist(0, half),
+      side: rows.sublist(half),
     );
   }
 }

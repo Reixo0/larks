@@ -1805,6 +1805,7 @@ class _PixelShadeState extends ConsumerState<_PixelShade>
                                     keyName: 'active-apps',
                                     debugLabel: 'Active apps',
                                     origin: origin,
+                                    wide: true,
                                     builder: (close) =>
                                         QuickSettingsActiveAppsDialog(
                                           onClose: close.call,
@@ -2202,15 +2203,113 @@ String? _scheduleLabel(
 
 /// Quick settings' sliders, as the owner set them up.
 class QsSliders extends ConsumerWidget {
-  const QsSliders({
-    super.key,
-    required this.onDraggingChanged,
-    this.dense = false,
-  });
+  const QsSliders({super.key, required this.onDraggingChanged});
 
   final ValueChanged<bool> onDraggingChanged;
 
-  /// The game menu's slimmer ones.
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(
+      shellSettingsProvider.select((s) => s.quickSettings.sliderMode),
+    );
+    return switch (mode) {
+      QsSliderMode.brightnessOnly => QsBrightness(
+        onDraggingChanged: onDraggingChanged,
+      ),
+      QsSliderMode.volumeOnly => const QsVolume(),
+      QsSliderMode.sideBySide => Row(
+        children: [
+          Expanded(
+            child: QsBrightness(
+              onDraggingChanged: onDraggingChanged,
+              alone: true,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: QsVolume(alone: true)),
+        ],
+      ),
+      QsSliderMode.volumeBelow => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          QsBrightness(onDraggingChanged: onDraggingChanged),
+          const SizedBox(height: 8),
+          const QsVolume(),
+        ],
+      ),
+    };
+  }
+}
+
+/// A slider in other hands than a finger's: its place now, and what to tell
+/// it. [end] follows every [begin].
+typedef QsSlide = ({
+  double value,
+  VoidCallback begin,
+  ValueChanged<double> change,
+  ValueChanged<double> end,
+});
+
+/// The brightness of the screen [context] is on; null without one.
+QsSlide? qsBrightnessSlide(BuildContext context, WidgetRef ref) {
+  final output = ref
+      .read(sceneDisplayLayoutProvider(ShellPart.of(context)))
+      ?.mainOutput;
+  if (output == null) return null;
+  final controller = ref.read(displayBrightnessProvider.notifier);
+  final adaptive = ref.read(adaptiveBrightnessProvider.notifier);
+  final maxLevel = ref.read(adaptiveBrightnessProvider).maxLevel;
+  double level(double value) =>
+      AdaptiveBrightnessCurve.sliderToLevel(value, maxLevel: maxLevel);
+  return (
+    value: AdaptiveBrightnessCurve.levelToSlider(
+      ref.read(displayBrightnessProvider).levels[output.monitorId] ?? 0.72,
+      maxLevel: maxLevel,
+    ),
+    begin: () => adaptive.setDragging(true),
+    change: (value) => controller.setLevel(output, level(value)),
+    end: (value) {
+      controller.commitLevel(output, level(value));
+      adaptive
+        ..userSet(level(value))
+        ..setDragging(false);
+    },
+  );
+}
+
+QsSlide qsVolumeSlide(WidgetRef ref) {
+  final audio = ref.read(quickSettingsProvider.notifier);
+  return (
+    value: ref.read(quickSettingsProvider).volume.clamp(0.0, 1.0),
+    begin: audio.beginVolumeInteraction,
+    change: audio.setDashboardVolume,
+    end: audio.commitDashboardVolume,
+  );
+}
+
+/// What the button beside the volume does.
+void nextRingerMode(WidgetRef ref) => ref
+    .read(shellSettingsProvider.notifier)
+    .setRingerMode(switch (ref.read(shellSettingsProvider).sound.ringerMode) {
+      PhoneRingerMode.normal => PhoneRingerMode.vibrate,
+      PhoneRingerMode.vibrate => PhoneRingerMode.silent,
+      PhoneRingerMode.silent => PhoneRingerMode.normal,
+    });
+
+class QsBrightness extends ConsumerWidget {
+  const QsBrightness({
+    super.key,
+    this.onDraggingChanged,
+    this.alone = false,
+    this.dense = false,
+  });
+
+  final ValueChanged<bool>? onDraggingChanged;
+
+  /// Without the button for adaptive brightness.
+  final bool alone;
+
+  /// The game menu's slimmer one.
   final bool dense;
 
   @override
@@ -2224,119 +2323,104 @@ class QsSliders extends ConsumerWidget {
         (state) => state.levels[output?.monitorId] ?? 0.72,
       ),
     );
-    final qs = ref.watch(shellSettingsProvider.select((s) => s.quickSettings));
+    final (shape, button) = ref.watch(
+      shellSettingsProvider.select(
+        (s) => (
+          s.quickSettings.brightnessSliderShape,
+          s.quickSettings.autoBrightnessButton,
+        ),
+      ),
+    );
     final controller = ref.read(displayBrightnessProvider.notifier);
     final adaptive = ref.watch(adaptiveBrightnessProvider);
     final adaptiveController = ref.read(adaptiveBrightnessProvider.notifier);
-    final shape = qs.brightnessSliderShape;
-
-    Widget buildBrightness({bool compact = false}) {
-      final maxLevel = adaptive.maxLevel;
-      final sliderValue = AdaptiveBrightnessCurve.levelToSlider(
+    final maxLevel = adaptive.maxLevel;
+    double level(double value) =>
+        AdaptiveBrightnessCurve.sliderToLevel(value, maxLevel: maxLevel);
+    final slider = PixelBrightnessSlider(
+      value: AdaptiveBrightnessCurve.levelToSlider(
         brightness,
         maxLevel: maxLevel,
-      );
-      final slider = PixelBrightnessSlider(
-        value: sliderValue,
-        shape: shape,
-        dense: dense,
-        onDraggingChanged: (dragging) {
-          adaptiveController.setDragging(dragging);
-          onDraggingChanged(dragging);
-        },
-        onChanged: (value) {
-          final level = AdaptiveBrightnessCurve.sliderToLevel(
-            value,
-            maxLevel: maxLevel,
-          );
-          if (output != null) controller.setLevel(output, level);
-        },
-        onChangeEnd: (value) {
-          final level = AdaptiveBrightnessCurve.sliderToLevel(
-            value,
-            maxLevel: maxLevel,
-          );
-          if (output != null) controller.commitLevel(output, level);
-          adaptiveController.userSet(level);
-        },
-      );
-      if (compact || !adaptive.available || !qs.autoBrightnessButton) {
-        return slider;
-      }
-      return Row(
-        children: [
-          Expanded(child: slider),
-          const SizedBox(width: 10),
-          _AutoBrightnessButton(
-            on: adaptive.enabled,
-            onTap: adaptiveController.toggle,
-            dense: dense,
-          ),
-        ],
-      );
-    }
+      ),
+      shape: shape,
+      dense: dense,
+      onDraggingChanged: (dragging) {
+        adaptiveController.setDragging(dragging);
+        onDraggingChanged?.call(dragging);
+      },
+      onChanged: (value) {
+        if (output != null) controller.setLevel(output, level(value));
+      },
+      onChangeEnd: (value) {
+        if (output != null) controller.commitLevel(output, level(value));
+        adaptiveController.userSet(level(value));
+      },
+    );
+    if (alone || !adaptive.available || !button) return slider;
+    return Row(
+      children: [
+        Expanded(child: slider),
+        const SizedBox(width: 10),
+        _AutoBrightnessButton(
+          on: adaptive.enabled,
+          onTap: adaptiveController.toggle,
+          dense: dense,
+        ),
+      ],
+    );
+  }
+}
 
-    Widget buildVolume({bool compact = false}) {
-      final volume = ref.watch(
-        quickSettingsProvider.select((s) => s.volume.clamp(0.0, 1.0)),
-      );
-      final ringer = ref.watch(
-        shellSettingsProvider.select((s) => s.sound.ringerMode),
-      );
-      final qsNotifier = ref.read(quickSettingsProvider.notifier);
-      final icon = volume <= 0.001
+class QsVolume extends ConsumerWidget {
+  const QsVolume({super.key, this.alone = false, this.dense = false});
+
+  /// Without the button for the ringer.
+  final bool alone;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final volume = ref.watch(
+      quickSettingsProvider.select((s) => s.volume.clamp(0.0, 1.0)),
+    );
+    final (shape, button, ringer) = ref.watch(
+      shellSettingsProvider.select(
+        (s) => (
+          s.quickSettings.brightnessSliderShape,
+          s.quickSettings.showRingerMode,
+          s.sound.ringerMode,
+        ),
+      ),
+    );
+    final audio = ref.read(quickSettingsProvider.notifier);
+    final slider = PixelBrightnessSlider(
+      value: volume,
+      shape: shape,
+      dense: dense,
+      iconOverride: volume <= 0.001
           ? Icons.volume_off_rounded
           : volume < 0.5
           ? Icons.volume_down_rounded
-          : Icons.volume_up_rounded;
-      final slider = PixelBrightnessSlider(
-        value: volume,
-        shape: shape,
-        dense: dense,
-        iconOverride: icon,
-        semanticLabel: 'Volume',
-        onDraggingChanged: (dragging) {
-          if (dragging) qsNotifier.beginVolumeInteraction();
-        },
-        onChanged: qsNotifier.setDashboardVolume,
-        onChangeEnd: qsNotifier.commitDashboardVolume,
-      );
-      if (compact || !qs.showRingerMode) return slider;
-      return Row(
-        children: [
-          Expanded(child: slider),
-          const SizedBox(width: 10),
-          _RingerModeButton(
-            dense: dense,
-            mode: ringer,
-            onTap: () {
-              final next = switch (ringer) {
-                PhoneRingerMode.normal => PhoneRingerMode.vibrate,
-                PhoneRingerMode.vibrate => PhoneRingerMode.silent,
-                PhoneRingerMode.silent => PhoneRingerMode.normal,
-              };
-              ref.read(shellSettingsProvider.notifier).setRingerMode(next);
-            },
-          ),
-        ],
-      );
-    }
-
-    return switch (qs.sliderMode) {
-      QsSliderMode.brightnessOnly => buildBrightness(),
-      QsSliderMode.volumeOnly => buildVolume(),
-      QsSliderMode.sideBySide => Row(
-        children: [
-          Expanded(child: buildBrightness(compact: true)),
-          const SizedBox(width: 10),
-          Expanded(child: buildVolume(compact: true)),
-        ],
-      ),
-      QsSliderMode.volumeBelow => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [buildBrightness(), const SizedBox(height: 8), buildVolume()],
-      ),
-    };
+          : Icons.volume_up_rounded,
+      semanticLabel: 'Volume',
+      onDraggingChanged: (dragging) {
+        if (dragging) audio.beginVolumeInteraction();
+      },
+      onChanged: audio.setDashboardVolume,
+      onChangeEnd: audio.commitDashboardVolume,
+    );
+    if (alone || !button) return slider;
+    return Row(
+      children: [
+        Expanded(child: slider),
+        const SizedBox(width: 10),
+        _RingerModeButton(
+          dense: dense,
+          mode: ringer,
+          onTap: () => nextRingerMode(ref),
+        ),
+      ],
+    );
   }
 }
 

@@ -13,10 +13,12 @@ import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
+import '../../core/state/game_performance.dart' show gamePerformanceProvider;
 import '../../core/state/game_session.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import 'game_menu.dart';
+import 'game_stats_overlay.dart';
 
 /// What the phone does around the game in front: the handle that opens its
 /// menu, what controllers ask for, the screen that stays on, and
@@ -57,6 +59,8 @@ class _GameLayerState extends ConsumerState<GameLayer> {
           break;
       }
     });
+    // It holds the profile of the game in front, as long as it is listened to.
+    ref.listenManual(gamePerformanceProvider, (_, _) {});
     // At once too: a shell that was killed may have left it held.
     ref.listenManual(
       gameProfileProvider.select((profile) => profile?.keepAwake ?? false),
@@ -81,12 +85,28 @@ class _GameLayerState extends ConsumerState<GameLayer> {
     final barHidden = ref.watch(
       referenceShellProvider.select((s) => s.statusBarHidden),
     );
+    final look = ref.watch(gameStatsLookProvider);
+    // One line along the top, which text would cross.
+    final lined =
+        look.line &&
+        ref.watch(
+          gameLibraryProvider.select((l) => (l.statsSpot?.y ?? 0) < 0.1),
+        );
+    // Clear of the status bar where the game leaves it up.
+    final top = barHidden ? 8.0 : 40.0;
     return PixelShadeViewport(
       child: Stack(
         children: [
-          // Clear of the status bar where the game leaves it up.
+          if (look.items.isNotEmpty)
+            Positioned.fill(
+              top: top,
+              left: 12,
+              right: 12,
+              bottom: 28,
+              child: GameStatsOverlay(look: look),
+            ),
           Positioned(
-            top: barHidden ? 8 : 40,
+            top: lined ? top + 26 : top,
             left: 0,
             right: 0,
             child: const _Danmaku(),
