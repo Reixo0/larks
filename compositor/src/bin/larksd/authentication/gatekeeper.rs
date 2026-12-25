@@ -16,6 +16,11 @@ const ENROLL_SOCKET: &str = "/run/nx809j-fingerprint/enroll.sock";
 const LIMIT: Duration = Duration::from_secs(25);
 
 pub(super) fn enabled() -> bool {
+    // The tests' made-up PINs must never reach the phone's secure chip, where
+    // they would be enrolled beside the owner's.
+    if cfg!(test) {
+        return false;
+    }
     fs::read("/sys/firmware/devicetree/base/compatible")
         .is_ok_and(|b| b.starts_with(b"nubia,nx809j\0"))
 }
