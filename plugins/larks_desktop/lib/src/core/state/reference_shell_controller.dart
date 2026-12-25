@@ -13,6 +13,7 @@ import 'package:larks_flutter_sdk/platform.dart';
 import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/state.dart';
 
+import 'app_origins.dart';
 import '../../phone/keyboard/keyboard_card_ride.dart' show KeyboardMemory;
 import '../../phone/recents/app_deck.dart';
 import 'reference_shell_state.dart';
@@ -676,8 +677,34 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     }
   }
 
+  /// What opened each app, for where closing it leads.
+  final AppOrigins _origins = AppOrigins();
+
+  /// The app in front closed: the app that opened it comes back, as
+  /// Android's back stack has it. Recents, the lock screen and a finger on
+  /// the apps keep what they show.
+  bool _returnToOrigin(int? closed) {
+    if (closed == null ||
+        !_automaticSoftwareKeyboard ||
+        state.launchRequest != null ||
+        state.overviewVisible ||
+        state.lockLayerVisible ||
+        _hold != _DeckHold.none) {
+      return false;
+    }
+    final open = state.openAppWindowsByObjectId;
+    if (open.containsKey(closed)) return false;
+    final to = open[_origins.returnFrom(closed, isOpen: open.containsKey)];
+    if (to == null) return false;
+    _activateWindowInShell(to);
+    _platform.focusWindow(to);
+    return true;
+  }
+
   void _reconcileWindowSnapshot() {
     final open = state.openAppWindowsByObjectId;
+    final returned = _returnToOrigin(state.foregroundObjectId);
+    _origins.retainOpen(open.containsKey);
     _dismissedIds.removeWhere((id) => !open.containsKey(id));
     if (_deck.presenting.value) {
       _deck.reorder(_presentedOrder(), ShellSprings.appStrip);
@@ -707,6 +734,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       if (shouldActivate) _platform.focusWindow(launchWindow);
       return;
     }
+    if (returned) return;
     state = state.copyWith(
       clearForegroundObjectId:
           state.windowByObjectId(state.foregroundObjectId) == null,
@@ -804,6 +832,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       sourceRadius: sourceRadius,
     );
 
+    if (targetWindow != null) _origins.picked(targetWindow.objectId);
     _endFingerGesture();
     _releaseAppSwitchOrder();
     _launchRequestTimer?.cancel();
@@ -1076,6 +1105,11 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       AppLaunchRequest.normalizeAppId(window.appId),
     );
     _releaseAppSwitchOrder();
+    if (state.overviewVisible) {
+      _origins.picked(window.objectId);
+    } else {
+      _noteOpened(window);
+    }
     _activateWindowInShell(window);
     _platform.focusWindow(window);
   }
@@ -1089,6 +1123,12 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     }
     state = state.copyWith(clearForegroundObjectId: true);
   }
+
+  /// [window] comes over the app in front, whose dialogs count as the app.
+  void _noteOpened(LarksWindow window) => _origins.opened(
+    state.platform.taskRootOf(window.objectId) ?? window.objectId,
+    from: state.foregroundObjectId,
+  );
 
   void _activateWindowInShell(LarksWindow window) {
     _endFingerGesture();
@@ -1139,6 +1179,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
         // ends the switch sequence.
         if (window.objectId != state.foregroundObjectId) {
           _releaseAppSwitchOrder();
+          _noteOpened(window);
           _activateWindowInShell(window);
         }
         return;
@@ -1341,6 +1382,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     _backgroundLaunchAppIds.remove(
       AppLaunchRequest.normalizeAppId(window.appId),
     );
+    _origins.picked(id);
     final order = _deck.order;
     final open = state.openAppWindowsByObjectId;
     state = state.copyWith(
