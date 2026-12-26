@@ -68,6 +68,20 @@ void main() {
     expect(library.pad('two').on, isFalse);
   });
 
+  test('makes way for a controller, but its triggers still touch', () {
+    final pad = const GamePad(on: true).withTouch(right: true);
+    expect(pad.beside(connected: false), pad);
+    final hidden = pad.beside(connected: true);
+    expect(hidden.on, isFalse);
+    expect(hidden.request['pad'], isFalse);
+    expect(hidden.touches(right: true), isTrue);
+    final stays = pad.copyWith(hides: false);
+    expect(stays.beside(connected: true).on, isTrue);
+    expect(stays.withTrigger(PadButton.a, right: false).hides, isFalse);
+    // A layout saved before there was a choice.
+    expect(GamePad.fromJson(const {'on': true}).hides, isTrue);
+  });
+
   test('a trigger touches the game or presses a button, not both', () {
     final pad = const GamePad(on: true)
         .withTrigger(PadButton.l2, right: false)

@@ -564,8 +564,11 @@ class _ShadeStatusBarState extends ConsumerState<ShadeStatusBar> {
           onPointerDown: (event) {
             _pointers.add(event.pointer);
             expansion.touchDown(event.pointer);
-            _taps.down(event);
+            // Held there, the game's stats are moved.
+            final onStats = gameStatsAt?.call(event.position) ?? false;
+            if (!onStats) _taps.down(event);
             if (_pointers.length == 1 &&
+                !onStats &&
                 settings.brightnessControl &&
                 (!locked || settings.brightnessControlLockscreen)) {
               _brightness.down(event, geometry.hitHeight, context);

@@ -20,7 +20,7 @@ class GamePadPicture extends ConsumerWidget {
       gameOfWindowProvider((window.objectId, window.appId)),
     );
     if (game == null) return const SizedBox.shrink();
-    final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
+    final pad = ref.watch(gamePadNowProvider(game.id));
     if (!pad.on) return const SizedBox.shrink();
     final link = ref.watch(gamePadLinkProvider);
     final switched = link?.window == window.objectId ? link!.areas : null;

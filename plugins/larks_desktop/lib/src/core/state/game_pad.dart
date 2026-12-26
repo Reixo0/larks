@@ -345,6 +345,7 @@ class GamePad {
     this.labels = PadLabels.xbox,
     this.vibrate = true,
     this.gyro = false,
+    this.hides = true,
     this.leftTrigger,
     this.rightTrigger,
   });
@@ -371,6 +372,7 @@ class GamePad {
           defaults.labels,
       vibrate: json['vibrate'] != false,
       gyro: json['gyro'] == true,
+      hides: json['hides'] != false,
       leftTrigger: PadButton.named(json['leftTrigger']),
       rightTrigger: PadButton.named(json['rightTrigger']),
     );
@@ -391,6 +393,9 @@ class GamePad {
 
   /// The phone's own motion is the controller's.
   final bool gyro;
+
+  /// Makes way for a controller that is connected.
+  final bool hides;
 
   /// What the phone's shoulder triggers press; null leaves them alone.
   final PadButton? leftTrigger;
@@ -442,6 +447,7 @@ class GamePad {
     labels: labels,
     vibrate: vibrate,
     gyro: gyro,
+    hides: hides,
     leftTrigger: right ? leftTrigger : button,
     rightTrigger: right ? button : rightTrigger,
   );
@@ -454,6 +460,7 @@ class GamePad {
     PadLabels? labels,
     bool? vibrate,
     bool? gyro,
+    bool? hides,
   }) => GamePad(
     on: on ?? this.on,
     landscape: landscape ?? this.landscape,
@@ -462,6 +469,7 @@ class GamePad {
     labels: labels ?? this.labels,
     vibrate: vibrate ?? this.vibrate,
     gyro: gyro ?? this.gyro,
+    hides: hides ?? this.hides,
     leftTrigger: leftTrigger,
     rightTrigger: rightTrigger,
   );
@@ -474,9 +482,14 @@ class GamePad {
     'labels': labels.name,
     'vibrate': vibrate,
     'gyro': gyro,
+    'hides': hides,
     'leftTrigger': leftTrigger?.name,
     'rightTrigger': rightTrigger?.name,
   };
+
+  /// As it is while a controller is [connected], or none is.
+  GamePad beside({required bool connected}) =>
+      connected && hides && on ? copyWith(on: false) : this;
 
   /// What `nx809j-gamepad` is told about how this game wants it. A game that
   /// sees a controller may stop taking touches, so it only sees one that

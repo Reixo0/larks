@@ -8,6 +8,7 @@ import '../shade/quick_settings_dialogs.dart';
 import '../shade/torch_strength_dialog.dart' show M3LevelSlider;
 import '../theme/phone_scheme.dart';
 import 'game_choices.dart';
+import 'game_pad_link.dart' show controllerConnectedProvider;
 
 /// The on-screen controller of [game], grown out of its tile. [onEdit] puts
 /// the menu away and opens the layout.
@@ -84,6 +85,16 @@ class _PadPanelState extends ConsumerState<_PadPanel> {
           value: pad.on,
           onChanged: () => set(pad.copyWith(on: !pad.on)),
         ),
+        GameSwitch(
+          label: l10n.gamePadHides,
+          value: pad.hides,
+          onChanged: () => set(pad.copyWith(hides: !pad.hides)),
+        ),
+        if (pad.on && pad.hides && ref.watch(controllerConnectedProvider))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: GameNote(l10n.gamePadHidden),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
           child: Row(

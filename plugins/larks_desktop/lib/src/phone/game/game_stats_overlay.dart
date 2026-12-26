@@ -9,6 +9,7 @@ import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
 import '../../core/state/game_session.dart';
 import '../../core/state/game_stats.dart';
+import 'game_pad_area.dart' show gameStatsAt;
 
 /// The stats over the game, in the space given. Held, they follow the
 /// finger; the rest of the space is the game's.
@@ -28,6 +29,25 @@ class _GameStatsOverlayState extends ConsumerState<GameStatsOverlay> {
   /// Where the finger is on them, and where they are, while held.
   Offset _grip = Offset.zero;
   GameStatsSpot? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    gameStatsAt = _at;
+  }
+
+  @override
+  void dispose() {
+    if (gameStatsAt == _at) gameStatsAt = null;
+    super.dispose();
+  }
+
+  bool _at(Offset global) {
+    final box = _box.currentContext?.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        box.size.contains(box.globalToLocal(global));
+  }
 
   void _grab(LongPressStartDetails press) {
     Haptic.heavyClick.play();

@@ -13,6 +13,7 @@ import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
 import '../../core/motion/android_motion.dart' show AndroidInterpolators;
+import '../../core/state/game_limits.dart';
 import '../../core/state/game_performance.dart' show gamePerformanceProvider;
 import '../../core/state/game_session.dart';
 import '../../core/state/reference_shell_controller.dart';
@@ -66,6 +67,11 @@ class _GameLayerState extends ConsumerState<GameLayer> {
     // It holds the profile of the game in front, as long as it is listened to.
     ref.listenManual(gamePerformanceProvider, (_, _) {});
     ref.listenManual(gamePadLinkProvider, (_, _) {});
+    ref.listenManual(
+      gameWindowLimitsProvider,
+      (_, limits) => bridge.setGameLimits(limits),
+      fireImmediately: true,
+    );
     // At once too: a shell that was killed may have left it held.
     ref.listenManual(
       gameProfileProvider.select((profile) => profile?.keepAwake ?? false),
@@ -98,10 +104,8 @@ class _GameLayerState extends ConsumerState<GameLayer> {
         ref.watch(
           gameLibraryProvider.select((l) => (l.statsSpot?.y ?? 0) < 0.1),
         );
-    // Noted as the game comes up, not when its menu is opened.
-    ref.listen(gameStartedResolutionsProvider, (_, _) {});
     final link = ref.watch(gamePadLinkProvider);
-    final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
+    final pad = ref.watch(gamePadNowProvider(game.id));
     final turned = ref.watch(
       displayLayoutProvider.select((l) => l?.mainOutput?.transform.index ?? 0),
     );

@@ -17,6 +17,28 @@ final gamePadLinkProvider = NotifierProvider<GamePadLinkHolder, GamePadLink?>(
   GamePadLinkHolder.new,
 );
 
+/// Whether a controller is connected, as `nx809j-gamepad` tells the link of
+/// a game that has an on-screen one.
+final controllerConnectedProvider = NotifierProvider<ControllerConnected, bool>(
+  ControllerConnected.new,
+);
+
+class ControllerConnected extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  // ignore: use_setters_to_change_properties
+  void tell(bool connected) => state = connected;
+}
+
+/// The on-screen controller of a game as it is now, beside a controller that
+/// may be connected.
+final gamePadNowProvider = Provider.autoDispose.family<GamePad, String>(
+  (ref, game) => ref
+      .watch(gameLibraryProvider.select((library) => library.pad(game)))
+      .beside(connected: ref.watch(controllerConnectedProvider)),
+);
+
 class GamePadLinkHolder extends Notifier<GamePadLink?> {
   GamePadLink? _link;
   Game? _game;
@@ -26,6 +48,7 @@ class GamePadLinkHolder extends Notifier<GamePadLink?> {
     ref.onDispose(() => _link?.close());
     ref.listen(gameInFrontProvider, (_, _) => _follow());
     ref.listen(gameLibraryProvider, (_, _) => _follow());
+    ref.listen(controllerConnectedProvider, (_, _) => _follow());
     ref.listen(
       referenceShellProvider.select(
         (s) => s.windows.map((w) => w.objectId).join(' '),
@@ -53,19 +76,27 @@ class GamePadLinkHolder extends Notifier<GamePadLink?> {
             : null);
     final pad = game == null ? null : library.pad(game.id);
     if (pad == null || !pad.used) {
-      _link?.close();
+      final link = _link;
       _link = null;
       _game = null;
+      if (link != null) {
+        link.close();
+        ref.read(controllerConnectedProvider.notifier).tell(false);
+      }
       return null;
     }
     if (game!.windowObjectId != _game?.windowObjectId) {
       _link?.areas.value = true;
     }
     _game = game;
-    final link = _link ??= GamePadLink()..open();
+    final link = _link ??= GamePadLink(
+      onController: ref.read(controllerConnectedProvider.notifier).tell,
+    )..open();
     link
       ..window = game.windowObjectId
-      ..request = pad.request
+      ..request = pad
+          .beside(connected: ref.read(controllerConnectedProvider))
+          .request
       ..vibrate = pad.vibrate;
     return link;
   }
@@ -74,6 +105,11 @@ class GamePadLinkHolder extends Notifier<GamePadLink?> {
 /// The socket `nx809j-gamepad` looks for: while it is there, the shoulder
 /// triggers and one more controller do what the lines sent here say.
 class GamePadLink {
+  GamePadLink({required this.onController});
+
+  /// A controller was connected, or the last one left.
+  final void Function(bool connected) onController;
+
   ServerSocket? _server;
   final _clients = <Socket>[];
   File? _path;
@@ -159,17 +195,35 @@ class GamePadLink {
       client.destroy();
       return;
     }
-    _clients.add(client);
     void gone() => _clients.remove(client);
-    // It says when a shoulder trigger is pressed.
-    void pressed(List<int> _) {
-      if (vibrate) Haptic.tick.play();
+    // Only once it told of a controller: a game that saw an on-screen one
+    // come and go may not look for another.
+    void answer(bool connected) {
+      onController(connected);
+      if (_closed || _clients.contains(client)) return;
+      _clients.add(client);
+      client.write('$_request\n$_line\n');
     }
 
-    client.listen(pressed, onError: (Object _) => gone(), onDone: gone);
+    // A letter for each thing it says.
+    void told(List<int> letters) {
+      if (_closed) return;
+      for (final letter in letters) {
+        switch (String.fromCharCode(letter)) {
+          case 't':
+            // A shoulder trigger is pressed.
+            if (vibrate) Haptic.tick.play();
+          case 'C':
+            answer(true);
+          case 'c':
+            answer(false);
+        }
+      }
+    }
+
+    client.listen(told, onError: (Object _) => gone(), onDone: gone);
     // A write to a service that was restarted.
     unawaited(client.done.then((_) => gone(), onError: (Object _) => gone()));
-    client.write('$_request\n$_line\n');
   }
 
   void close() {
