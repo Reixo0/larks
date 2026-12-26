@@ -68,6 +68,9 @@ struct ActiveXWayland {
     client: Client,
     scale_mode: XWaylandScaleMode,
     scale_120: u32,
+    /// The shell's own, and what a game leaves of it.
+    engine_scale_120: u32,
+    percent: u8,
     display: u32,
 }
 
@@ -204,6 +207,8 @@ impl XWaylandState {
                 client,
                 scale_mode,
                 scale_120,
+                engine_scale_120,
+                percent: 100,
                 display: xdisplay,
             }),
         })
@@ -360,6 +365,10 @@ pub(super) fn scale_for_engine(engine_scale_120: u32, mode: XWaylandScaleMode) -
     }
 }
 
+fn share(engine_scale_120: u32, percent: u8) -> u32 {
+    (engine_scale_120 * u32::from(percent) + 50) / 100
+}
+
 pub(super) fn client_scale(scale_120: u32) -> f64 {
     f64::from(scale_120.max(SCALE_BASE)) / f64::from(SCALE_BASE)
 }
@@ -439,7 +448,11 @@ impl super::WaylandFrontend {
         let Some(active) = self.xwayland.active.as_mut() else {
             return Ok(false);
         };
-        let scale_120 = scale_for_engine(engine_scale_120, active.scale_mode);
+        active.engine_scale_120 = engine_scale_120;
+        let scale_120 = scale_for_engine(
+            share(engine_scale_120, active.percent),
+            active.scale_mode,
+        );
         if scale_120 == active.scale_120 {
             return Ok(false);
         }
@@ -455,6 +468,24 @@ impl super::WaylandFrontend {
         }
         active.scale_120 = scale_120;
         Ok(true)
+    }
+
+    /// Gives every X11 app `percent` of the screen's resolution.
+    #[cfg(feature = "flutter")]
+    pub(super) fn set_x11_percent(
+        &mut self,
+        percent: u8,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        let Some(active) = self.xwayland.active.as_mut() else {
+            return Ok(false);
+        };
+        if active.percent == percent {
+            return Ok(false);
+        }
+        active.percent = percent;
+        let engine_scale_120 = active.engine_scale_120;
+        info!(percent, "X11 resolution follows the running game");
+        self.set_xwayland_scale(engine_scale_120)
     }
 
     #[cfg(feature = "flutter")]

@@ -1347,7 +1347,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameGraphicsFull => 'No limits';
 
   @override
-  String get gameGraphicsAndroidOnly => 'Android games only';
+  String get gameGraphicsNotSteam => 'In its games';
 
   @override
   String get gameGraphicsResolution => 'Resolution';
@@ -1355,6 +1355,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get gameGraphicsResolutionNote =>
       'Lower is easier on the battery and the heat, and less sharp.';
+
+  @override
+  String get gameGraphicsLiveNote =>
+      'Takes effect at once. Lower is easier on the battery and the heat, and less sharp. An emulator also has a resolution setting of its own.';
 
   @override
   String get gameGraphicsRestartNote =>
@@ -1371,6 +1375,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gameGraphicsFrameRateNote => 'Takes effect at once.';
+
+  @override
+  String get gameGraphicsVsyncNote =>
+      'Takes effect at once. If a game draws more than this, turn on V-Sync in its own settings.';
 
   @override
   String gameGraphicsFps(int fps) {
@@ -1411,6 +1419,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gamePadOpacity => 'Opacity';
+
+  @override
+  String get gamePadHides => 'Hide with a controller';
+
+  @override
+  String get gamePadHidden => 'Hidden now, because a controller is connected.';
 
   @override
   String get gamePadLabels => 'Button names';

@@ -193,6 +193,9 @@ mod input_source;
 #[path = "wayland_frontend/layer_shell.rs"]
 mod layer_shell;
 #[cfg(feature = "flutter")]
+#[path = "wayland_frontend/game_windows.rs"]
+mod game_windows;
+#[cfg(feature = "flutter")]
 #[path = "wayland_frontend/minimized.rs"]
 mod minimized;
 #[cfg(feature = "flutter")]
@@ -511,6 +514,8 @@ pub(super) struct WaylandFrontend {
     output_window_membership: OutputWindowMembership<ObjectId, Window>,
     #[cfg(feature = "flutter")]
     pending_frame_callback_windows: HashSet<ObjectId>,
+    #[cfg(feature = "flutter")]
+    game_windows: game_windows::GameWindows,
     #[cfg(feature = "flutter")]
     minimized_windows: minimized::MinimizedWindows,
     #[cfg(feature = "xwayland")]

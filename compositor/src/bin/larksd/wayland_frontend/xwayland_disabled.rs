@@ -95,6 +95,14 @@ impl super::WaylandFrontend {
     }
 
     #[cfg(feature = "flutter")]
+    pub(super) fn set_x11_percent(
+        &mut self,
+        _percent: u8,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        Ok(false)
+    }
+
+    #[cfg(feature = "flutter")]
     pub(crate) fn publish_xwayland_settings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         Ok(())
     }

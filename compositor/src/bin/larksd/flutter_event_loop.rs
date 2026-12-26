@@ -492,6 +492,13 @@ impl Session<'_, '_> {
                     .next_deadline()
                     .is_some_and(|deadline| iteration_now >= deadline),
             );
+            if let Some(limits) = crate::game_limits::take() {
+                // An app that is told of a new size may already be gone.
+                if let Err(error) = self.events.frontend_mut().set_game_limits(&limits) {
+                    warn!(%error, "could not apply the game limits");
+                }
+                self.events.scene_sync.mark_dirty();
+            }
             self.events.frontend_mut().settings.current_sensor_rotation =
                 self.output_configuration.sensor_rotation;
             if let Some(orientation) = self.events.pending_orientation.take() {

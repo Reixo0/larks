@@ -45,6 +45,7 @@ fn firefox_plan() -> NativeWindowPlan {
             ),
             surface(2, canvas, [3356, 2260]),
         ],
+        false,
     )
     .unwrap()
 }
@@ -144,6 +145,7 @@ fn cropped_inputs_sample_their_crop_origin_instead_of_the_buffer_corner() {
             surface(1, canvas, [400, 300]),
             surface(2, child, [200, 150]),
         ],
+        false,
     )
     .unwrap();
     let presented = plan
@@ -216,13 +218,13 @@ fn popups_single_images_and_fully_covered_roots_keep_existing_routes() {
         surface(2, plan.canvas, [3356, 2260]),
     ];
     surfaces[1].popup_root_surface_id = 2;
-    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces).is_none());
+    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces, false).is_none());
     surfaces[1].popup_root_surface_id = 0;
     surfaces[1].opaque = true;
-    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces).is_none());
+    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces, false).is_none());
     surfaces[1].opacity = 0.5;
     assert_eq!(
-        NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces)
+        NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces, false)
             .unwrap()
             .layers
             .len(),
@@ -244,7 +246,7 @@ fn a_cover_without_a_current_buffer_shows_what_it_covers() {
         ),
     ];
     surfaces[1].opaque = true;
-    let plan = NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces).unwrap();
+    let plan = NativeWindowPlan::new(1, plan.canvas, 2.0, &surfaces, false).unwrap();
     assert_eq!(plan.layers.len(), 3);
     assert_eq!(plan.drawn(&[true, true, true]), [false, true, true]);
     assert_eq!(plan.drawn(&[true, false, true]), [true, false, true]);
@@ -259,24 +261,25 @@ fn allocation_and_input_limits_reject_invalid_client_geometry() {
         surface(2, plan.canvas, [3356, 2260]),
     ];
     assert!(
-        NativeWindowPlan::new(NATIVE_WINDOW_TEXTURE_NAMESPACE, plan.canvas, 2.0, &layers).is_none()
+        NativeWindowPlan::new(NATIVE_WINDOW_TEXTURE_NAMESPACE, plan.canvas, 2.0, &layers, false).is_none()
     );
-    assert!(NativeWindowPlan::new(1, plan.canvas, f64::NAN, &layers).is_none());
+    assert!(NativeWindowPlan::new(1, plan.canvas, f64::NAN, &layers, false).is_none());
     assert!(
         NativeWindowPlan::new(
             1,
             ClientRect::new(0.0, 0.0, 9000.0, 9000.0).unwrap(),
             1.0,
-            &layers
+            &layers,
+            false,
         )
         .is_none()
     );
     let mut invalid = layers.clone();
     invalid[1].transform = 8;
-    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &invalid).is_none());
+    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &invalid, false).is_none());
     invalid[1].transform = 0;
     invalid[1].texture_source_width = 4000.0;
-    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &invalid).is_none());
+    assert!(NativeWindowPlan::new(1, plan.canvas, 2.0, &invalid, false).is_none());
 }
 
 #[test]
@@ -286,7 +289,7 @@ fn fractional_scale_retains_exact_source_extent_inside_rounded_allocation() {
         surface(1, plan.canvas, [3356, 2260]),
         surface(2, plan.canvas, [3356, 2260]),
     ];
-    plan = NativeWindowPlan::new(1, plan.canvas, 1.25, &layers).unwrap();
+    plan = NativeWindowPlan::new(1, plan.canvas, 1.25, &layers, false).unwrap();
     assert_eq!((plan.width, plan.height), (2098, 1413));
     let vertices = plan.vertices(&plan.layers[0], [3356, 2260]).unwrap();
     assert_eq!(vertices[3].position, [2097.5, 1412.5]);
@@ -352,4 +355,30 @@ fn registry_bounds_live_plans_and_never_wraps_geometry_revision() {
     registry.remove((NATIVE_WINDOW_TEXTURE_NAMESPACE | 1) as i64);
     registry.next_revision = u64::MAX;
     assert!(registry.upsert(extra).is_none());
+}
+
+#[test]
+fn only_a_game_drawn_larger_than_its_pixels_is_sharpened() {
+    let canvas = ClientRect::new(0.0, 0.0, 1344.0, 608.0).unwrap();
+    let plan = |buffer, game| {
+        let mut root = surface(1, canvas, buffer);
+        root.opaque = true;
+        NativeWindowPlan::new(1, canvas, 2.0, &[root], game)
+    };
+    // At full resolution it keeps the route without a copy.
+    assert!(plan([2688, 1216], true).is_none());
+    assert!(plan([1344, 608], false).is_none());
+    let half = plan([1344, 608], true).unwrap();
+    assert_eq!((half.width, half.height), (2688, 1216));
+    assert!(half.sharpened(&half.layers[0], [1344, 608]));
+    // A crop has no pixels around it to read.
+    assert!(!half.sharpened(&half.layers[0], [1400, 608]));
+
+    // On its side, the buffer's width is the picture's height.
+    let mut turned = surface(1, canvas, [1216, 2688]);
+    turned.transform = 1;
+    assert!(NativeWindowPlan::new(1, canvas, 2.0, &[turned.clone()], true).is_none());
+    (turned.width, turned.height) = (608, 1344);
+    (turned.texture_source_width, turned.texture_source_height) = (608.0, 1344.0);
+    assert!(NativeWindowPlan::new(1, canvas, 2.0, &[turned], true).is_some());
 }

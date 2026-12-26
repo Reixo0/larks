@@ -439,6 +439,11 @@ class Game {
   final GameKind kind;
   final int windowObjectId;
 
+  /// Whether another resolution waits until the game starts again: Android
+  /// tells an app its size once, and Windows games ask for the screen's once.
+  bool get keepsStartedResolution =>
+      kind != GameKind.linux && !isSteamItself(id);
+
   @override
   bool operator ==(Object other) =>
       other is Game &&

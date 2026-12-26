@@ -490,6 +490,8 @@ impl WaylandFrontend {
                     .map(|output| output.output.current_scale().fractional_scale())
             })
             .unwrap_or(1.0);
+        #[cfg(feature = "flutter")]
+        let preferred_scale = self.game_scale(&root, preferred_scale);
         let preferred_scale = Self::client_preferred_scale(surface, preferred_scale);
         with_states(surface, |states| {
             with_fractional_scale(states, |fractional_scale| {

@@ -2,11 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 
+import '../../core/state/game_limits.dart';
 import '../../core/state/game_session.dart';
 import '../shade/quick_settings_dialogs.dart';
 import 'game_choices.dart';
 
-/// The resolution and frame rate of the Android game [game], grown out of its
+/// The resolution and frame rate of [game], grown out of its
 /// tile.
 void showGameGraphicsPanel(
   WidgetRef ref, {
@@ -89,7 +90,11 @@ class _GraphicsPanel extends ConsumerWidget {
                     ),
                 ],
               ),
-              GameNote(l10n.gameGraphicsFrameRateNote),
+              GameNote(
+                game.kind == GameKind.android
+                    ? l10n.gameGraphicsFrameRateNote
+                    : l10n.gameGraphicsVsyncNote,
+              ),
               // Last: its button comes and goes, and moves nothing else to tap.
               GamePills(
                 title: l10n.gameGraphicsResolution,
@@ -105,7 +110,9 @@ class _GraphicsPanel extends ConsumerWidget {
               GameNote(
                 waiting
                     ? l10n.gameGraphicsRestartNote
-                    : l10n.gameGraphicsResolutionNote,
+                    : game.keepsStartedResolution
+                    ? l10n.gameGraphicsResolutionNote
+                    : l10n.gameGraphicsLiveNote,
               ),
               if (waiting)
                 GamePills(

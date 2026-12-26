@@ -111,11 +111,11 @@ final _frontAppProvider = Provider<DesktopApp?>((ref) {
   final appId = ref.watch(
     referenceShellProvider.select((s) => s.primaryWindow?.appId),
   );
-  return appId == null ? null : ref.watch(_appProvider(appId));
+  return appId == null ? null : ref.watch(appOfWindowProvider(appId));
 });
 
 /// The app whose windows call themselves so.
-final _appProvider = Provider.autoDispose.family<DesktopApp?, String>((
+final appOfWindowProvider = Provider.autoDispose.family<DesktopApp?, String>((
   ref,
   appId,
 ) {
@@ -142,7 +142,7 @@ final gameOfWindowProvider = Provider.autoDispose.family<Game?, (int, String)>((
   ref,
   window,
 ) {
-  final app = ref.watch(_appProvider(window.$2));
+  final app = ref.watch(appOfWindowProvider(window.$2));
   final android = app?.id.startsWith('larksdroid-') ?? false;
   return gameOf(
     // The name Phone Settings knows it by too: Android's package, or the
@@ -158,35 +158,6 @@ final gameOfWindowProvider = Provider.autoDispose.family<Game?, (int, String)>((
     android: android,
   );
 });
-
-/// The resolution each Android game's window came up with, by its object. What
-/// is chosen later waits until the game starts again.
-final gameStartedResolutionsProvider =
-    NotifierProvider<GameStartedResolutions, Map<int, int>>(
-      GameStartedResolutions.new,
-    );
-
-class GameStartedResolutions extends Notifier<Map<int, int>> {
-  @override
-  Map<int, int> build() {
-    final first = ref.read(gameInFrontProvider);
-    ref.listen(gameInFrontProvider, (_, game) {
-      if (_new(game)) state = {...state, game!.windowObjectId: _of(game)};
-    });
-    return {
-      if (first != null && first.kind == GameKind.android)
-        first.windowObjectId: _of(first),
-    };
-  }
-
-  bool _new(Game? game) =>
-      game != null &&
-      game.kind == GameKind.android &&
-      !state.containsKey(game.windowObjectId);
-
-  int _of(Game game) =>
-      ref.read(gameLibraryProvider).profile(game.id).graphics.resolution;
-}
 
 /// What the game in front is played with; null without one.
 final gameProfileProvider = Provider<GameProfile?>((ref) {

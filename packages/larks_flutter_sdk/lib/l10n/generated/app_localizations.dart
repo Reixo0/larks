@@ -2382,7 +2382,7 @@ abstract class AppLocalizations {
   /// **'Touch controls'**
   String get gameMenuPad;
 
-  /// Tile and panel: the resolution and frame rate of an Android game
+  /// Tile and panel: the resolution and frame rate of a game
   ///
   /// In en, this message translates to:
   /// **'Graphics'**
@@ -2394,11 +2394,11 @@ abstract class AppLocalizations {
   /// **'No limits'**
   String get gameGraphicsFull;
 
-  /// Graphics tile in a Linux game, which it does nothing for yet
+  /// Graphics tile, greyed out, in Steam's own window: only the games in it have these settings
   ///
   /// In en, this message translates to:
-  /// **'Android games only'**
-  String get gameGraphicsAndroidOnly;
+  /// **'In its games'**
+  String get gameGraphicsNotSteam;
 
   /// Title over the resolutions a game can be held to
   ///
@@ -2411,6 +2411,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lower is easier on the battery and the heat, and less sharp.'**
   String get gameGraphicsResolutionNote;
+
+  /// Under the resolutions of a Linux game, which follows while it runs
+  ///
+  /// In en, this message translates to:
+  /// **'Takes effect at once. Lower is easier on the battery and the heat, and less sharp. An emulator also has a resolution setting of its own.'**
+  String get gameGraphicsLiveNote;
 
   /// Under the resolutions, once another was chosen while the game runs
   ///
@@ -2441,6 +2447,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Takes effect at once.'**
   String get gameGraphicsFrameRateNote;
+
+  /// Under the frame rates of a Steam or Linux game
+  ///
+  /// In en, this message translates to:
+  /// **'Takes effect at once. If a game draws more than this, turn on V-Sync in its own settings.'**
+  String get gameGraphicsVsyncNote;
 
   /// A frame rate limit
   ///
@@ -2513,6 +2525,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opacity'**
   String get gamePadOpacity;
+
+  /// Switch: no on-screen controls while a controller is connected
+  ///
+  /// In en, this message translates to:
+  /// **'Hide with a controller'**
+  String get gamePadHides;
+
+  /// Under the switches of the on-screen controller
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden now, because a controller is connected.'**
+  String get gamePadHidden;
 
   /// Whose names the buttons wear
   ///

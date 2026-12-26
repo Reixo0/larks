@@ -21,3 +21,4 @@ export 'src/platform/larks_bridge_models.dart'
         LarksSoftwareDimmingState,
         LarksTextInputState,
         LarksTextPrediction;
+export 'src/platform/bridge/session_client.dart' show GameWindowLimit;

@@ -536,6 +536,10 @@ class LarksBridge {
 
   void holdDisplayOn(bool hold) => _session.holdDisplayOn(hold);
 
+  /// Which windows are games, and what each is held to.
+  void setGameLimits(List<GameWindowLimit> limits) =>
+      _session.setGameLimits(limits);
+
   /// How many frames a window has drawn, and the gaps between the new ones.
   Future<({int frames, List<double> gaps})?> windowFrames(int windowObjectId) =>
       _session.windowFrames(windowObjectId);

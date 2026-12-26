@@ -90,6 +90,11 @@ impl FlutterRuntime {
             self.host().respond(&mut message, &response)?;
             return Ok(());
         }
+        if message.channel == crate::game_limits::CHANNEL {
+            crate::game_limits::publish(&message.data);
+            self.host().respond(&mut message, &[])?;
+            return Ok(());
+        }
         if message.channel == "larks/haptics" {
             let result = self.authentication.handle_haptics_packet(&message.data);
             self.host().respond(&mut message, &[])?;

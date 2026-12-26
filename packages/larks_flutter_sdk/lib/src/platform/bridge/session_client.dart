@@ -13,6 +13,11 @@ import '../ui_development_protocol.dart';
 import 'context.dart';
 import 'control_client.dart' show LarksOutputControlException;
 
+/// What a game's window is held to: [percent] of the screen's resolution and
+/// [fps] frames per second, 0 for any. Window 0 is a Steam game that is running
+/// or about to, whose resolution all X11 apps share.
+typedef GameWindowLimit = ({int window, int percent, int fps});
+
 final class BridgeSessionClient {
   BridgeSessionClient(this._context);
 
@@ -20,6 +25,7 @@ final class BridgeSessionClient {
   static const String _hapticsChannel = 'larks/haptics';
   static const String _idlePolicyChannel = 'larks/idle_policy';
   static const String _displayPowerChannel = 'larks/display_power';
+  static const String _gameLimitsChannel = 'larks/game_limits';
   static const String _windowFramesChannel = 'larks/window_frames';
   static const String _systemCommandChannel = 'larks/system_command';
   static const String ambientDisplayChannel = 'larks/ambient_display';
@@ -125,6 +131,22 @@ final class BridgeSessionClient {
   /// Keeps the screen from timing out, until it is let go again. The power
   /// button still turns it off.
   void holdDisplayOn(bool hold) => _sendDisplayPower(hold ? 3 : 4);
+
+  /// Tells Larks which windows are games, and what each is held to. The list
+  /// replaces the one before.
+  void setGameLimits(List<GameWindowLimit> limits) {
+    const entry = 11;
+    final data = ByteData(limits.length * entry);
+    for (final (index, limit) in limits.indexed) {
+      data
+        ..setUint64(index * entry, limit.window, Endian.little)
+        ..setUint8(index * entry + 8, limit.percent)
+        ..setUint16(index * entry + 9, limit.fps, Endian.little);
+    }
+    _context.platform
+        .send(_gameLimitsChannel, data)
+        ?.catchError((Object _) => null);
+  }
 
   /// How many frames the window has drawn since it was first asked about, and
   /// the milliseconds between those that are new since the last time; null when that is not known. Larks counts while it is asked every few

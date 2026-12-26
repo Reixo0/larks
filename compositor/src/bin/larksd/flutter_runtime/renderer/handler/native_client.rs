@@ -60,6 +60,44 @@ struct NativeSnapshot {
     /// `None` while the layer has no current buffer.
     presentations: Vec<Option<larks_flutter_engine::ExternalTexturePresentation>>,
 }
+/// While the screen turns, a window's input may be laid out for another scene
+/// than its plan's. The engine then draws the window for a moment, and the
+/// merged image is tried again.
+struct Misfit {
+    /// In a row, without a merged image in between.
+    count: u32,
+    /// When to try again; `None` once that is under way.
+    rests_until: Option<Instant>,
+}
+
+impl Misfit {
+    /// Ever longer rests, 25 s in all: more than any turn takes.
+    const MOST: u32 = 8;
+    const FIRST_REST: Duration = Duration::from_millis(100);
+
+    /// The next rest, or `None` for a window that never fits.
+    fn after(previous: Option<&Self>, now: Instant) -> Option<Self> {
+        let count = previous.map_or(0, |misfit| misfit.count);
+        (count < Self::MOST).then(|| Self {
+            count: count + 1,
+            rests_until: Some(now + Self::FIRST_REST * 2_u32.pow(count)),
+        })
+    }
+
+    fn rests(&self) -> bool {
+        self.rests_until.is_some()
+    }
+
+    /// Whether the rest is over at `now`; true once.
+    fn wakes(&mut self, now: Instant) -> bool {
+        let over = self.rests_until.is_some_and(|until| now >= until);
+        if over {
+            self.rests_until = None;
+        }
+        over
+    }
+}
+
 #[derive(Default)]
 pub(super) struct NativeClientState {
     registry: NativeWindowRegistry,
@@ -67,6 +105,8 @@ pub(super) struct NativeClientState {
     pool: Option<Arc<NativeWindowPool>>,
     pass: Option<NativeWindowGl>,
     disabled: HashSet<i64>,
+    /// Windows whose input did not fit their plan lately.
+    misfits: HashMap<i64, Misfit>,
     hits: u64,
     misses: u64,
     draws: u64,
@@ -221,12 +261,21 @@ impl FlutterGlHandler {
             ) else {
                 continue;
             };
-            let Some(plan) =
-                NativeWindowPlan::new(window.window_id, canvas, scale, &window.surfaces)
-            else {
+            let Some(plan) = NativeWindowPlan::new(
+                window.window_id,
+                canvas,
+                scale,
+                &window.surfaces,
+                crate::game_limits::is_game(window.window_id),
+            ) else {
                 continue;
             };
-            if state.disabled.contains(&plan.texture_id) {
+            if state.disabled.contains(&plan.texture_id)
+                || state
+                    .misfits
+                    .get(&plan.texture_id)
+                    .is_some_and(Misfit::rests)
+            {
                 continue;
             }
             // The pass maps crops only; other canvases need the engine.
@@ -277,7 +326,16 @@ impl FlutterGlHandler {
         state.images.remove(&texture_id);
     }
     pub(in crate::flutter_runtime) fn take_native_window_fallback(&self) -> bool {
-        self.native_fallback_pending.swap(false, Ordering::AcqRel)
+        let mut state = lock(&self.native_clients);
+        let mut again = false;
+        if !state.misfits.is_empty() {
+            let now = Instant::now();
+            for misfit in state.misfits.values_mut() {
+                again |= misfit.wakes(now);
+            }
+        }
+        drop(state);
+        self.native_fallback_pending.swap(false, Ordering::AcqRel) || again
     }
     pub(super) fn uses_native_window_texture(&self, texture_id: i64) -> bool {
         texture_id >= (1_i64 << 62)
@@ -387,6 +445,19 @@ impl FlutterGlHandler {
             inputs,
             presentations,
         } = self.native_snapshot(texture_id)?;
+        if plan.plan.presented(&presentations).is_none() {
+            let mut state = lock(&self.native_clients);
+            let misfit = Misfit::after(state.misfits.get(&texture_id), Instant::now());
+            if let Some(misfit) = misfit {
+                state.misfits.insert(texture_id, misfit);
+                state.registry.remove(texture_id);
+                state.images.remove(&texture_id);
+                drop(state);
+                self.native_fallback_pending.store(true, Ordering::Release);
+                self.notify_frame_ready();
+                return None;
+            }
+        }
         let result = (|| -> Result<PreparedExternalTexture, String> {
             let presented = plan
                 .plan
@@ -487,6 +558,7 @@ impl FlutterGlHandler {
                     height: output.height,
                 },
             );
+            state.misfits.remove(&texture_id);
             state.misses = state.misses.saturating_add(1);
             state.draws = state.draws.saturating_add(draws as u64);
             if state.misses == 1 {
@@ -527,6 +599,22 @@ impl FlutterGlHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_window_that_does_not_fit_rests_longer_each_time_and_then_for_good() {
+        let start = Instant::now();
+        let mut misfit = Misfit::after(None, start).unwrap();
+        assert!(misfit.rests());
+        assert!(!misfit.wakes(start + Duration::from_millis(99)));
+        assert!(misfit.wakes(start + Duration::from_millis(100)));
+        assert!(!misfit.rests());
+        assert!(!misfit.wakes(start + Duration::from_secs(1)));
+        misfit = Misfit::after(Some(&misfit), start).unwrap();
+        assert!(!misfit.wakes(start + Duration::from_millis(199)));
+        for _ in 2..Misfit::MOST {
+            misfit = Misfit::after(Some(&misfit), start).unwrap();
+        }
+        assert!(Misfit::after(Some(&misfit), start).is_none());
+    }
     #[test]
     fn equal_revision_on_different_shm_storage_does_not_reuse_pixels() {
         let a = ShmTextureFrame::new_owned(1, 1, 7, vec![1, 2, 3, 4]).unwrap();

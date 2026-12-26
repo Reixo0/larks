@@ -94,8 +94,13 @@ pub(crate) fn take_attached(surface: &WlSurface) -> Option<DrmSyncPoint> {
 
 /// Make `point` the release of the buffer the surface now shows, after a
 /// commit attached or removed one. Without a sampleable buffer the point is
-/// signalled at once.
-pub(crate) fn replace(surface: &WlSurface, point: Option<DrmSyncPoint>) {
+/// signalled at once. Returns the release of the buffer shown before, which
+/// the client gets back once it is dropped.
+#[must_use]
+pub(crate) fn replace(
+    surface: &WlSurface,
+    point: Option<DrmSyncPoint>,
+) -> Option<Arc<ClientRelease>> {
     let point = point.map(ClientRelease::new);
     let (previous, unused) = with_states(surface, |states| {
         let has_buffer = states
@@ -123,7 +128,8 @@ pub(crate) fn replace(surface: &WlSurface, point: Option<DrmSyncPoint>) {
         (std::mem::replace(&mut *current, shown), unused)
     });
     // Signal outside the surface lock.
-    drop((previous, unused));
+    drop(unused);
+    previous
 }
 
 #[cfg(feature = "flutter")]

@@ -95,6 +95,9 @@ mod local_windows;
 #[path = "larksd/game_frames.rs"]
 mod game_frames;
 #[cfg(feature = "flutter")]
+#[path = "larksd/game_limits.rs"]
+mod game_limits;
+#[cfg(feature = "flutter")]
 #[path = "larksd/game_pad.rs"]
 mod game_pad;
 #[path = "larksd/loop_wake.rs"]

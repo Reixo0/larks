@@ -324,6 +324,7 @@ impl WaylandFrontend {
     #[cfg(feature = "flutter")]
     pub fn wants_frame_ticks(&self) -> bool {
         !self.pending_frame_callback_windows.is_empty()
+            || self.game_windows.holds_any()
             || !self.pending_layer_frame_callback_roots.is_empty()
             || !self.pending_cursor_frame_callback_roots.is_empty()
             || !self.pending_drag_frame_callback_roots.is_empty()
@@ -336,14 +337,23 @@ impl WaylandFrontend {
     pub fn frame_tick(&mut self, tick: FrameTick) -> Result<(), Box<dyn Error>> {
         let callback_time = self.presentation.timeline_time(tick.render_deadline);
         let mut sent = self.publish_frame_grant(tick);
-        if !self.pending_frame_callback_windows.is_empty() {
+        if !self.pending_frame_callback_windows.is_empty() || self.game_windows.holds_any() {
             for window in self.output_window_membership.windows(tick.output) {
                 let Some(root) = window.wl_surface() else {
                     continue;
                 };
-                if !self.pending_frame_callback_windows.remove(&root.id()) {
+                // One that is held back stays pending, so the ticks go on.
+                let root = root.id();
+                let pending = self.pending_frame_callback_windows.contains(&root);
+                if !(pending || self.game_windows.holds(&root))
+                    || !self.game_windows.draws(&root, &tick)
+                {
                     continue;
                 }
+                if !pending {
+                    continue;
+                }
+                self.pending_frame_callback_windows.remove(&root);
                 sent = sent.saturating_add(presentation::send_window_frame_callbacks(
                     window,
                     callback_time,

@@ -142,6 +142,19 @@ impl NativeWindowLayer {
         ])
     }
 
+    /// Whether the layer is drawn clearly larger than its own pixels, on a
+    /// canvas of `scale` device pixels each.
+    fn enlarged(&self, scale: f64) -> bool {
+        const LEAST: f64 = 1.02;
+        let (width, height) = if self.transform & 1 == 0 {
+            (self.source.width, self.source.height)
+        } else {
+            (self.source.height, self.source.width)
+        };
+        self.destination.width * scale >= width * LEAST
+            && self.destination.height * scale >= height * LEAST
+    }
+
     /// Strict crop texel limits used by the native sampler, including crops
     /// narrower than one texel. The input may be an older accepted mailbox
     /// buffer during resize; never sample beyond its actual backing.
@@ -172,6 +185,9 @@ pub(super) struct NativeWindowPlan {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) layers: Vec<NativeWindowLayer>,
+    /// Whether layers drawn larger than their own pixels are sharpened: a
+    /// game's, not an app's that has yet to follow a new size.
+    pub(super) sharpens: bool,
 }
 
 impl NativeWindowPlan {
@@ -180,6 +196,7 @@ impl NativeWindowPlan {
         canvas: ClientRect,
         scale: f64,
         surfaces: &[SurfaceLayerDescription],
+        game: bool,
     ) -> Option<Self> {
         if window_id == 0
             || window_id >= NATIVE_WINDOW_TEXTURE_NAMESPACE
@@ -266,8 +283,9 @@ impl NativeWindowPlan {
                 return None;
             }
         }
+        let sharpens = game && layers.iter().any(|layer| layer.enlarged(scale));
         // Preserve the existing zero-copy route for a single contributing image.
-        if contributing < 2 {
+        if contributing < 2 && !(contributing == 1 && sharpens) {
             return None;
         }
         layers.reverse();
@@ -279,6 +297,7 @@ impl NativeWindowPlan {
             width,
             height,
             layers,
+            sharpens,
         })
     }
 
@@ -338,7 +357,19 @@ impl NativeWindowPlan {
             width: self.width,
             height: self.height,
             layers,
+            sharpens: self.sharpens,
         })
+    }
+
+    /// Whether `layer`, as mapped into its buffer, is drawn sharpened. The
+    /// filter reads around each pixel, which a cropped buffer has not got.
+    pub(super) fn sharpened(&self, layer: &NativeWindowLayer, buffer_size: [u32; 2]) -> bool {
+        self.sharpens
+            && layer.enlarged(self.scale)
+            && layer.source.x == 0.0
+            && layer.source.y == 0.0
+            && layer.source.width == f64::from(buffer_size[0])
+            && layer.source.height == f64::from(buffer_size[1])
     }
 
     pub(super) fn vertices(

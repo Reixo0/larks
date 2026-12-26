@@ -199,7 +199,12 @@ impl WindowGlApi {
     }
 }
 
-const VERTEX: &CStr = c"#version 300 es
+macro_rules! vertex {
+    ($version:literal) => {
+        concat!(
+            "#version ",
+            $version,
+            " es
 precision highp float;
 uniform vec4 positions[2];
 uniform vec4 coordinates[2];
@@ -210,7 +215,19 @@ void main() {
   vec2 p = (gl_VertexID % 2 == 0) ? positions[pair].xy : positions[pair].zw;
   uv = (gl_VertexID % 2 == 0) ? coordinates[pair].xy : coordinates[pair].zw;
   gl_Position = vec4(p / output_size * 2.0 - 1.0, 0.0, 1.0);
-}";
+}\0"
+        )
+    };
+}
+const VERTEX: &CStr = match CStr::from_bytes_with_nul(vertex!("300").as_bytes()) {
+    Ok(source) => source,
+    Err(_) => panic!(),
+};
+/// Both shaders of a program are of one version, and gathering needs 3.1.
+const VERTEX_310: &CStr = match CStr::from_bytes_with_nul(vertex!("310").as_bytes()) {
+    Ok(source) => source,
+    Err(_) => panic!(),
+};
 const FRAGMENT: &CStr = c"#version 300 es
 precision highp float;
 uniform sampler2D client;
@@ -221,6 +238,81 @@ out vec4 color;
 void main() {
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
   color = texture(client, clamp(uv, source_limits.xy, source_limits.zw)) * opacity;
+}";
+
+/// Snapdragon Game Super Resolution 1: enlarges and sharpens in one pass.
+///
+/// After sgsr1_shader_mobile.frag of
+/// <https://github.com/SnapdragonStudios/snapdragon-gsr>,
+/// Copyright (c) 2025, Qualcomm Innovation Center, Inc. All rights reserved.
+/// SPDX-License-Identifier: BSD-3-Clause
+/// (LICENSES/BSD-3-Clause.txt). Changed to keep the client's alpha.
+const SHARPEN: &CStr = c"#version 310 es
+precision highp float;
+uniform highp sampler2D client;
+uniform vec4 source_limits;
+uniform float opacity;
+in highp vec2 uv;
+out vec4 color;
+
+const float edge_threshold = 8.0 / 255.0;
+const float edge_sharpness = 2.0;
+
+float fast_lanczos2(float x) {
+  float a = x - 4.0;
+  float b = x * a - a;
+  a *= a;
+  return b * a;
+}
+vec2 weight(float dx, float dy, float c, float deviation) {
+  float x = (dx * dx + dy * dy) * 0.55 + clamp(abs(c) * deviation, 0.0, 1.0);
+  float w = fast_lanczos2(x);
+  return vec2(w, w * c);
+}
+void main() {
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
+  vec4 pixel = textureLod(client, clamp(uv, source_limits.xy, source_limits.zw), 0.0);
+  vec2 size = vec2(textureSize(client, 0));
+  vec2 texel = 1.0 / size;
+  vec2 position = uv * size + vec2(-0.5, 0.5);
+  vec2 whole = floor(position);
+  vec2 corner = whole * texel;
+  vec2 p = position - whole;
+  vec4 left = textureGather(client, corner, 1);
+  float vote = abs(left.z - left.y) + abs(pixel.g - left.y) + abs(pixel.g - left.z);
+  if (vote > edge_threshold) {
+    corner.x += texel.x;
+    vec4 right = textureGather(client, corner + vec2(texel.x, 0.0), 1);
+    vec4 rows;
+    rows.xy = textureGather(client, corner + vec2(0.0, -texel.y), 1).wz;
+    rows.zw = textureGather(client, corner + vec2(0.0, texel.y), 1).yx;
+    float mean = (left.y + left.z + right.x + right.w) * 0.25;
+    left -= mean;
+    right -= mean;
+    rows -= mean;
+    float centre = pixel.g - mean;
+    float sum = dot(abs(left), vec4(1.0)) + dot(abs(right), vec4(1.0))
+        + dot(abs(rows), vec4(1.0));
+    float deviation = 2.181818 / max(sum, 1e-5);
+    vec2 total = weight(p.x, p.y + 1.0, rows.x, deviation);
+    total += weight(p.x - 1.0, p.y + 1.0, rows.y, deviation);
+    total += weight(p.x - 1.0, p.y - 2.0, rows.z, deviation);
+    total += weight(p.x, p.y - 2.0, rows.w, deviation);
+    total += weight(p.x + 1.0, p.y - 1.0, left.x, deviation);
+    total += weight(p.x, p.y - 1.0, left.y, deviation);
+    total += weight(p.x, p.y, left.z, deviation);
+    total += weight(p.x + 1.0, p.y, left.w, deviation);
+    total += weight(p.x - 1.0, p.y - 1.0, right.x, deviation);
+    total += weight(p.x - 2.0, p.y - 1.0, right.y, deviation);
+    total += weight(p.x - 2.0, p.y, right.z, deviation);
+    total += weight(p.x - 1.0, p.y, right.w, deviation);
+    float brightest = max(max(left.y, left.z), max(right.x, right.w));
+    float darkest = min(min(left.y, left.z), min(right.x, right.w));
+    float sharp = clamp(edge_sharpness * total.y / total.x, darkest, brightest);
+    float change = clamp(sharp - centre, -23.0 / 255.0, 23.0 / 255.0);
+    pixel.rgb = clamp(pixel.rgb + change, 0.0, pixel.a);
+  }
+  color = pixel * opacity;
 }";
 
 struct GlState {
@@ -312,11 +404,9 @@ pub(super) struct NativeWindowInput {
     pub(super) size: [u32; 2],
 }
 
-pub(super) struct NativeWindowGl {
-    gl: WindowGlApi,
-    program: u32,
-    framebuffer: u32,
-    sampler: u32,
+/// A linked program and where its uniforms are.
+struct Program {
+    name: u32,
     positions: i32,
     coordinates: i32,
     output_size: i32,
@@ -325,12 +415,14 @@ pub(super) struct NativeWindowGl {
     opacity: i32,
 }
 
-impl NativeWindowGl {
-    /// The resolver and every later operation must use the same share group.
-    pub(super) fn new(resolve: impl FnMut(&CStr) -> *const c_void) -> Result<Self, String> {
-        let gl = WindowGlApi::load(resolve)?;
-        let vertex = gl.shader(0x8B31, VERTEX)?;
-        let fragment = match gl.shader(0x8B30, FRAGMENT) {
+impl Program {
+    fn new(
+        gl: WindowGlApi,
+        vertex: &'static CStr,
+        fragment: &'static CStr,
+    ) -> Result<Self, String> {
+        let vertex = gl.shader(0x8B31, vertex)?;
+        let fragment = match gl.shader(0x8B30, fragment) {
             Ok(fragment) => fragment,
             Err(error) => {
                 unsafe { (gl.delete_shader)(vertex) };
@@ -366,6 +458,54 @@ impl NativeWindowGl {
                 String::from_utf8_lossy(&bytes[..(written.max(0) as usize).min(bytes.len())])
             ));
         }
+        let location = |name: &CStr| unsafe { (gl.get_uniform_location)(program, name.as_ptr()) };
+        let result = Self {
+            name: program,
+            positions: location(c"positions[0]"),
+            coordinates: location(c"coordinates[0]"),
+            output_size: location(c"output_size"),
+            client: location(c"client"),
+            limits: location(c"source_limits"),
+            opacity: location(c"opacity"),
+        };
+        if [
+            result.positions,
+            result.coordinates,
+            result.output_size,
+            result.client,
+            result.limits,
+            result.opacity,
+        ]
+        .contains(&-1)
+        {
+            unsafe { (gl.delete_program)(program) };
+            return Err("native window program lacks a uniform".into());
+        }
+        Ok(result)
+    }
+}
+
+pub(super) struct NativeWindowGl {
+    gl: WindowGlApi,
+    program: Option<Program>,
+    /// None where the context cannot gather: games are enlarged plainly.
+    sharpen: Option<Program>,
+    framebuffer: u32,
+    sampler: u32,
+}
+
+impl NativeWindowGl {
+    /// The resolver and every later operation must use the same share group.
+    pub(super) fn new(resolve: impl FnMut(&CStr) -> *const c_void) -> Result<Self, String> {
+        let gl = WindowGlApi::load(resolve)?;
+        let program = Program::new(gl, VERTEX, FRAGMENT)?;
+        let sharpen = Program::new(gl, VERTEX_310, SHARPEN)
+            .inspect_err(|error| tracing::warn!(%error, "games are enlarged without sharpening"))
+            .ok();
+        // An older context may have flagged the version it does not know.
+        if sharpen.is_none() {
+            unsafe { (gl.get_error)() };
+        }
         let mut framebuffer = 0;
         let mut sampler = 0;
         unsafe {
@@ -380,33 +520,15 @@ impl NativeWindowGl {
                 (gl.sampler_parameter_i)(sampler, key, value);
             }
         }
-        let location = |name: &CStr| unsafe { (gl.get_uniform_location)(program, name.as_ptr()) };
         let mut result = Self {
             gl,
-            program,
+            program: Some(program),
+            sharpen,
             framebuffer,
             sampler,
-            positions: location(c"positions[0]"),
-            coordinates: location(c"coordinates[0]"),
-            output_size: location(c"output_size"),
-            client: location(c"client"),
-            limits: location(c"source_limits"),
-            opacity: location(c"opacity"),
         };
         let error = unsafe { (gl.get_error)() };
-        if framebuffer == 0
-            || sampler == 0
-            || error != 0
-            || [
-                result.positions,
-                result.coordinates,
-                result.output_size,
-                result.client,
-                result.limits,
-                result.opacity,
-            ]
-            .contains(&-1)
-        {
+        if framebuffer == 0 || sampler == 0 || error != 0 {
             result.destroy();
             return Err(format!("native window GLES setup failed: 0x{error:x}"));
         }
@@ -442,8 +564,10 @@ impl NativeWindowGl {
         inputs: &[NativeWindowInput],
         output_texture: u32,
     ) -> Result<usize, String> {
-        if self.program == 0
-            || output_texture == 0
+        let Some(plain) = self.program.as_ref() else {
+            return Err("native window program is gone".into());
+        };
+        if output_texture == 0
             || inputs.len() != plan.layers.len()
             || inputs.iter().zip(&plan.layers).any(|(input, layer)| {
                 input.texture_id != layer.texture_id
@@ -467,7 +591,12 @@ impl NativeWindowGl {
                 std::array::from_fn(|index| vertices[index / 2].position[index % 2]);
             let coordinates: [f32; 8] =
                 std::array::from_fn(|index| vertices[index / 2].uv[index % 2]);
-            draws.push((*input, positions, coordinates, limits, layer.opacity));
+            let program = self
+                .sharpen
+                .as_ref()
+                .filter(|_| plan.sharpened(layer, input.size))
+                .unwrap_or(plain);
+            draws.push((program, *input, positions, coordinates, limits, layer.opacity));
         }
         let gl = self.gl;
         let saved = GlState::capture(gl);
@@ -494,17 +623,17 @@ impl NativeWindowGl {
                 (gl.enable)(0x0BE2);
                 (gl.blend_func_separate)(1, 0x0303, 1, 0x0303);
                 (gl.blend_equation_separate)(0x8006, 0x8006);
-                (gl.use_program)(self.program);
                 (gl.active_texture)(TEXTURE0);
                 (gl.bind_sampler)(0, self.sampler);
-                (gl.uniform_1i)(self.client, 0);
-                (gl.uniform_2f)(self.output_size, plan.width as f32, plan.height as f32);
-                for (input, positions, coordinates, limits, opacity) in &draws {
+                for (program, input, positions, coordinates, limits, opacity) in &draws {
+                    (gl.use_program)(program.name);
+                    (gl.uniform_1i)(program.client, 0);
+                    (gl.uniform_2f)(program.output_size, plan.width as f32, plan.height as f32);
                     (gl.bind_texture)(TEXTURE_2D, input.name);
-                    (gl.uniform_4fv)(self.positions, 2, positions.as_ptr());
-                    (gl.uniform_4fv)(self.coordinates, 2, coordinates.as_ptr());
-                    (gl.uniform_4fv)(self.limits, 1, limits.as_ptr());
-                    (gl.uniform_1f)(self.opacity, *opacity);
+                    (gl.uniform_4fv)(program.positions, 2, positions.as_ptr());
+                    (gl.uniform_4fv)(program.coordinates, 2, coordinates.as_ptr());
+                    (gl.uniform_4fv)(program.limits, 1, limits.as_ptr());
+                    (gl.uniform_1f)(program.opacity, *opacity);
                     (gl.draw_arrays)(0x0005, 0, 4);
                 }
             }
@@ -534,9 +663,8 @@ impl NativeWindowGl {
                 (self.gl.delete_samplers)(1, &self.sampler);
                 self.sampler = 0;
             }
-            if self.program != 0 {
-                (self.gl.delete_program)(self.program);
-                self.program = 0;
+            for program in [self.program.take(), self.sharpen.take()].into_iter().flatten() {
+                (self.gl.delete_program)(program.name);
             }
         }
     }

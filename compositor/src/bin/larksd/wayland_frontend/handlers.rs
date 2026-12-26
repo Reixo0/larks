@@ -1267,7 +1267,11 @@ impl CompositorHandler for RuntimeState {
         let attached_release = crate::client_release::take_attached(surface);
         on_commit_buffer_handler::<Self>(surface);
         if buffer_attached || buffer_removed {
-            crate::client_release::replace(surface, attached_release);
+            let previous = crate::client_release::replace(surface, attached_release);
+            #[cfg(feature = "flutter")]
+            self.frontend_mut().give_back(surface, previous);
+            #[cfg(not(feature = "flutter"))]
+            drop(previous);
         }
         signal_unclaimed_release_point(surface);
         #[cfg(feature = "flutter")]

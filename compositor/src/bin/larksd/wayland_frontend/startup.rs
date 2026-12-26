@@ -365,6 +365,8 @@ impl WaylandFrontend {
             #[cfg(feature = "flutter")]
             pending_frame_callback_windows: HashSet::new(),
             #[cfg(feature = "flutter")]
+            game_windows: Default::default(),
+            #[cfg(feature = "flutter")]
             minimized_windows: Default::default(),
             #[cfg(feature = "xwayland")]
             x11_outputs: Default::default(),

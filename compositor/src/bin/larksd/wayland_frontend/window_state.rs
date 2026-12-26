@@ -996,6 +996,10 @@ impl WaylandFrontend {
                     .fractional_scale()
             })
             .unwrap_or(1.0);
+        #[cfg(feature = "flutter")]
+        let output_scale = self
+            .window_root_surface(window)
+            .map_or(output_scale, |root| self.game_scale(&root, output_scale));
         window.with_surfaces(|surface, states| {
             let preferred_scale = Self::client_preferred_scale(surface, output_scale);
             with_fractional_scale(states, |fractional_scale| {
@@ -1702,6 +1706,8 @@ impl WaylandFrontend {
             self.pending_surface_commits.remove(&object_id);
             self.pending_frame_callback_windows.remove(&object_id);
             self.forget_minimized_window(&object_id);
+            #[cfg(feature = "flutter")]
+            self.game_windows.forget(&object_id);
             self.pending_layer_frame_callback_roots.remove(&object_id);
             self.pending_input_method_frame_callbacks.remove(&object_id);
             self.pending_cursor_frame_callback_roots.remove(&object_id);

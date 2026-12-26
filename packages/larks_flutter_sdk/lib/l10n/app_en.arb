@@ -1940,15 +1940,15 @@
   },
   "gameMenuGraphics": "Graphics",
   "@gameMenuGraphics": {
-    "description": "Tile and panel: the resolution and frame rate of an Android game"
+    "description": "Tile and panel: the resolution and frame rate of a game"
   },
   "gameGraphicsFull": "No limits",
   "@gameGraphicsFull": {
     "description": "Graphics tile: full resolution, any frame rate"
   },
-  "gameGraphicsAndroidOnly": "Android games only",
-  "@gameGraphicsAndroidOnly": {
-    "description": "Graphics tile in a Linux game, which it does nothing for yet"
+  "gameGraphicsNotSteam": "In its games",
+  "@gameGraphicsNotSteam": {
+    "description": "Graphics tile, greyed out, in Steam's own window: only the games in it have these settings"
   },
   "gameGraphicsResolution": "Resolution",
   "@gameGraphicsResolution": {
@@ -1957,6 +1957,10 @@
   "gameGraphicsResolutionNote": "Lower is easier on the battery and the heat, and less sharp.",
   "@gameGraphicsResolutionNote": {
     "description": "Under the resolutions"
+  },
+  "gameGraphicsLiveNote": "Takes effect at once. Lower is easier on the battery and the heat, and less sharp. An emulator also has a resolution setting of its own.",
+  "@gameGraphicsLiveNote": {
+    "description": "Under the resolutions of a Linux game, which follows while it runs"
   },
   "gameGraphicsRestartNote": "The new resolution takes effect when the game starts again. Save first: restarting closes it.",
   "@gameGraphicsRestartNote": {
@@ -1977,6 +1981,10 @@
   "gameGraphicsFrameRateNote": "Takes effect at once.",
   "@gameGraphicsFrameRateNote": {
     "description": "Under the frame rates"
+  },
+  "gameGraphicsVsyncNote": "Takes effect at once. If a game draws more than this, turn on V-Sync in its own settings.",
+  "@gameGraphicsVsyncNote": {
+    "description": "Under the frame rates of a Steam or Linux game"
   },
   "gameGraphicsFps": "{fps} fps",
   "@gameGraphicsFps": {
@@ -2030,6 +2038,14 @@
   "gamePadOpacity": "Opacity",
   "@gamePadOpacity": {
     "description": "How see-through the on-screen controller is"
+  },
+  "gamePadHides": "Hide with a controller",
+  "@gamePadHides": {
+    "description": "Switch: no on-screen controls while a controller is connected"
+  },
+  "gamePadHidden": "Hidden now, because a controller is connected.",
+  "@gamePadHidden": {
+    "description": "Under the switches of the on-screen controller"
   },
   "gamePadLabels": "Button names",
   "@gamePadLabels": {

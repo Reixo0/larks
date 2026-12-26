@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' show ColorScheme, IconData, Icons;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_flutter_sdk/applications.dart' show appLauncherProvider;
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/popups.dart';
@@ -19,7 +20,9 @@ import '../../core/motion/android_motion.dart';
 import '../../core/output/phone_desk.dart';
 import '../../core/state/adaptive_brightness.dart';
 import '../../core/state/cooling.dart';
+import '../../core/state/game_limits.dart';
 import '../../core/state/game_session.dart';
+import '../../core/state/steam_runs.dart';
 import '../../core/state/game_stats.dart';
 import '../../core/state/quick_settings.dart';
 import '../../core/state/reference_shell_controller.dart';
@@ -451,24 +454,52 @@ class _GameMenuState extends ConsumerState<GameMenu>
     _leave();
   }
 
-  /// Closes the Android game and opens it again: it draws at the resolution
-  /// it starts with.
-  void _restartAndroid() {
+  /// Closes the game and opens it again: it draws at the resolution it starts
+  /// with.
+  void _restart() {
     final game = _game;
     Haptic.heavyClick.play();
+    if (game.kind == GameKind.steam) {
+      final shell = ref.read(referenceShellProvider.notifier);
+      final window = _window();
+      final runs = ref.container.listen(steamRunsProvider, (_, _) {});
+      _leave();
+      if (window != null) shell.closeWindow(window);
+      unawaited(_reopenSteamGame(game.id, runs));
+      return;
+    }
+    final appId = _window()?.appId;
+    final app = appId == null ? null : ref.read(appOfWindowProvider(appId));
+    final launcher = ref.read(appLauncherProvider);
     _leave();
     unawaited(() async {
       await _stopAndroid(game.id);
-      // One request after the other: the launch waits for the stop.
-      try {
-        await Process.start('larksdroidctl', [
-          'launch',
-          game.id,
-        ], mode: ProcessStartMode.detached);
-      } on ProcessException {
-        // It is closed, and opens from home as ever.
-      }
+      // As home opens it: Android wants to know which of its screens.
+      if (app != null) await launcher.launch(app);
     }());
+  }
+
+  /// Steam starts a game only once it has seen it end. One that asks to save
+  /// first is left alone.
+  static Future<void> _reopenSteamGame(
+    String id,
+    ProviderSubscription<SteamRuns> runs,
+  ) async {
+    try {
+      // Long enough for a window to go, where the log says nothing.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      for (var waited = 3; runs.read().games.containsKey(id); waited++) {
+        if (waited > 30) return;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      await Process.start('steam', [
+        'steam://rungameid/${id.substring('steam_app_'.length)}',
+      ], mode: ProcessStartMode.detached);
+    } on ProcessException {
+      // It is closed, and opens from Steam as ever.
+    } finally {
+      runs.close();
+    }
   }
 
   LarksWindow? _window() => ref
@@ -498,6 +529,11 @@ class _GameMenuState extends ConsumerState<GameMenu>
       );
       await socket.flush();
       await socket.close();
+      // It answers once the app is stopped.
+      await socket.drain<void>().timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
       socket.destroy();
     } on Object {
       // Its window closes all the same.
@@ -652,15 +688,15 @@ class _GameMenuState extends ConsumerState<GameMenu>
                 ref,
                 game: _game,
                 origin: origin,
-                onRestart: _restartAndroid,
+                onRestart: _restart,
                 wrap: wrap!,
               ),
         ),
-        subtitle: _game.kind == GameKind.android
-            ? gameGraphicsName(l10n, profile.graphics)
-            : l10n.gameGraphicsAndroidOnly,
-        active: _game.kind == GameKind.android && profile.graphics.limited,
-        enabled: _game.kind == GameKind.android,
+        subtitle: isSteamItself(_game.id)
+            ? l10n.gameGraphicsNotSteam
+            : gameGraphicsName(l10n, profile.graphics),
+        active: !isSteamItself(_game.id) && profile.graphics.limited,
+        enabled: !isSteamItself(_game.id),
       ),
       _GameTile(
         'overlay',
