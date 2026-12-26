@@ -1938,6 +1938,55 @@
   "@gameMenuPad": {
     "description": "Tile and panel: the controller drawn over a game"
   },
+  "gameMenuGraphics": "Graphics",
+  "@gameMenuGraphics": {
+    "description": "Tile and panel: the resolution and frame rate of an Android game"
+  },
+  "gameGraphicsFull": "No limits",
+  "@gameGraphicsFull": {
+    "description": "Graphics tile: full resolution, any frame rate"
+  },
+  "gameGraphicsAndroidOnly": "Android games only",
+  "@gameGraphicsAndroidOnly": {
+    "description": "Graphics tile in a Linux game, which it does nothing for yet"
+  },
+  "gameGraphicsResolution": "Resolution",
+  "@gameGraphicsResolution": {
+    "description": "Title over the resolutions a game can be held to"
+  },
+  "gameGraphicsResolutionNote": "Lower is easier on the battery and the heat, and less sharp.",
+  "@gameGraphicsResolutionNote": {
+    "description": "Under the resolutions"
+  },
+  "gameGraphicsRestartNote": "The new resolution takes effect when the game starts again. Save first: restarting closes it.",
+  "@gameGraphicsRestartNote": {
+    "description": "Under the resolutions, once another was chosen while the game runs"
+  },
+  "gameGraphicsRestart": "Restart game",
+  "@gameGraphicsRestart": {
+    "description": "Closes the game and opens it again"
+  },
+  "gameGraphicsFrameRate": "Frame rate limit",
+  "@gameGraphicsFrameRate": {
+    "description": "Title over the frame rates a game can be held to"
+  },
+  "gameGraphicsNoLimit": "No limit",
+  "@gameGraphicsNoLimit": {
+    "description": "The game may draw as many frames as it likes"
+  },
+  "gameGraphicsFrameRateNote": "Takes effect at once.",
+  "@gameGraphicsFrameRateNote": {
+    "description": "Under the frame rates"
+  },
+  "gameGraphicsFps": "{fps} fps",
+  "@gameGraphicsFps": {
+    "description": "A frame rate limit",
+    "placeholders": {
+      "fps": {
+        "type": "int"
+      }
+    }
+  },
   "gamePadTriggersOnly": "Triggers only",
   "@gamePadTriggersOnly": {
     "description": "The on-screen controller does not show, but the shoulder triggers touch the game"

@@ -98,6 +98,8 @@ class _GameLayerState extends ConsumerState<GameLayer> {
         ref.watch(
           gameLibraryProvider.select((l) => (l.statsSpot?.y ?? 0) < 0.1),
         );
+    // Noted as the game comes up, not when its menu is opened.
+    ref.listen(gameStartedResolutionsProvider, (_, _) {});
     final link = ref.watch(gamePadLinkProvider);
     final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
     final turned = ref.watch(

@@ -2382,6 +2382,72 @@ abstract class AppLocalizations {
   /// **'Touch controls'**
   String get gameMenuPad;
 
+  /// Tile and panel: the resolution and frame rate of an Android game
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics'**
+  String get gameMenuGraphics;
+
+  /// Graphics tile: full resolution, any frame rate
+  ///
+  /// In en, this message translates to:
+  /// **'No limits'**
+  String get gameGraphicsFull;
+
+  /// Graphics tile in a Linux game, which it does nothing for yet
+  ///
+  /// In en, this message translates to:
+  /// **'Android games only'**
+  String get gameGraphicsAndroidOnly;
+
+  /// Title over the resolutions a game can be held to
+  ///
+  /// In en, this message translates to:
+  /// **'Resolution'**
+  String get gameGraphicsResolution;
+
+  /// Under the resolutions
+  ///
+  /// In en, this message translates to:
+  /// **'Lower is easier on the battery and the heat, and less sharp.'**
+  String get gameGraphicsResolutionNote;
+
+  /// Under the resolutions, once another was chosen while the game runs
+  ///
+  /// In en, this message translates to:
+  /// **'The new resolution takes effect when the game starts again. Save first: restarting closes it.'**
+  String get gameGraphicsRestartNote;
+
+  /// Closes the game and opens it again
+  ///
+  /// In en, this message translates to:
+  /// **'Restart game'**
+  String get gameGraphicsRestart;
+
+  /// Title over the frame rates a game can be held to
+  ///
+  /// In en, this message translates to:
+  /// **'Frame rate limit'**
+  String get gameGraphicsFrameRate;
+
+  /// The game may draw as many frames as it likes
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get gameGraphicsNoLimit;
+
+  /// Under the frame rates
+  ///
+  /// In en, this message translates to:
+  /// **'Takes effect at once.'**
+  String get gameGraphicsFrameRateNote;
+
+  /// A frame rate limit
+  ///
+  /// In en, this message translates to:
+  /// **'{fps} fps'**
+  String gameGraphicsFps(int fps);
+
   /// The on-screen controller does not show, but the shoulder triggers touch the game
   ///
   /// In en, this message translates to:

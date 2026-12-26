@@ -30,6 +30,7 @@ class GameTileLayoutController extends TileLayoutController {
     QsTileSlot('fan'),
     QsTileSlot('cooling'),
     QsTileSlot('performance'),
+    QsTileSlot('graphics'),
     QsTileSlot('overlay'),
   ];
 }

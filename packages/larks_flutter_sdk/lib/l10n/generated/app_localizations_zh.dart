@@ -1302,6 +1302,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gameMenuPad => 'Touch controls';
 
   @override
+  String get gameMenuGraphics => 'Graphics';
+
+  @override
+  String get gameGraphicsFull => 'No limits';
+
+  @override
+  String get gameGraphicsAndroidOnly => 'Android games only';
+
+  @override
+  String get gameGraphicsResolution => 'Resolution';
+
+  @override
+  String get gameGraphicsResolutionNote =>
+      'Lower is easier on the battery and the heat, and less sharp.';
+
+  @override
+  String get gameGraphicsRestartNote =>
+      'The new resolution takes effect when the game starts again. Save first: restarting closes it.';
+
+  @override
+  String get gameGraphicsRestart => 'Restart game';
+
+  @override
+  String get gameGraphicsFrameRate => 'Frame rate limit';
+
+  @override
+  String get gameGraphicsNoLimit => 'No limit';
+
+  @override
+  String get gameGraphicsFrameRateNote => 'Takes effect at once.';
+
+  @override
+  String gameGraphicsFps(int fps) {
+    return '$fps fps';
+  }
+
+  @override
   String get gamePadTriggersOnly => 'Triggers only';
 
   @override

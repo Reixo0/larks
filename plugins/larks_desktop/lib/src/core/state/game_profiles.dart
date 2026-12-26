@@ -142,6 +142,50 @@ class GameStatsLook {
 }
 
 /// What one game is played with. The defaults are Game Space's.
+/// What an Android game is held to while it draws. LarksDroid follows this in
+/// the file: the frame rate at once, the resolution when the game next starts.
+class GameGraphics {
+  const GameGraphics({this.resolution = 100, this.fps = 0});
+
+  factory GameGraphics.fromJson(Object? json) {
+    if (json is! Map) return const GameGraphics();
+    final (resolution, fps) = (json['resolution'], json['fps']);
+    return GameGraphics(
+      resolution: resolution is int && resolutions.contains(resolution)
+          ? resolution
+          : 100,
+      fps: fps is int && frameRates.contains(fps) ? fps : 0,
+    );
+  }
+
+  /// In percent of the screen's width and height.
+  static const resolutions = [100, 90, 80, 70, 60, 50];
+
+  /// Those the panel's 144 and 60 Hz divide into evenly; 0 is no limit.
+  static const frameRates = [0, 72, 60, 48, 36, 30];
+
+  final int resolution;
+  final int fps;
+
+  bool get limited => resolution < 100 || fps > 0;
+
+  GameGraphics copyWith({int? resolution, int? fps}) => GameGraphics(
+    resolution: resolution ?? this.resolution,
+    fps: fps ?? this.fps,
+  );
+
+  Map<String, Object?> toJson() => {'resolution': resolution, 'fps': fps};
+
+  @override
+  bool operator ==(Object other) =>
+      other is GameGraphics &&
+      other.resolution == resolution &&
+      other.fps == fps;
+
+  @override
+  int get hashCode => Object.hash(resolution, fps);
+}
+
 class GameProfile {
   const GameProfile({
     this.steadyBrightness = true,
@@ -151,6 +195,7 @@ class GameProfile {
     this.limits,
     this.stats = GameStatsLevel.off,
     this.pad,
+    this.graphics = const GameGraphics(),
   });
 
   factory GameProfile.fromJson(Object? json) {
@@ -170,6 +215,7 @@ class GameProfile {
       limits: limits is Map ? GameLimits.fromJson(limits) : null,
       stats: GameStatsLevel.named(json['stats']) ?? defaults.stats,
       pad: json['pad'] is Map ? GamePad.fromJson(json['pad']) : null,
+      graphics: GameGraphics.fromJson(json['graphics']),
     );
   }
 
@@ -189,6 +235,8 @@ class GameProfile {
   /// The game's own on-screen controller, once it had one.
   final GamePad? pad;
 
+  final GameGraphics graphics;
+
   GameProfile copyWith({
     bool? steadyBrightness,
     bool? keepAwake,
@@ -197,6 +245,7 @@ class GameProfile {
     GameLimits? limits,
     GameStatsLevel? stats,
     GamePad? pad,
+    GameGraphics? graphics,
   }) => GameProfile(
     steadyBrightness: steadyBrightness ?? this.steadyBrightness,
     keepAwake: keepAwake ?? this.keepAwake,
@@ -205,6 +254,7 @@ class GameProfile {
     limits: limits ?? this.limits,
     stats: stats ?? this.stats,
     pad: pad ?? this.pad,
+    graphics: graphics ?? this.graphics,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -215,6 +265,7 @@ class GameProfile {
     if (limits != null) 'limits': limits!.toJson(),
     'stats': stats.name,
     if (pad != null) 'pad': pad!.toJson(),
+    'graphics': graphics.toJson(),
   };
 
   @override
@@ -226,7 +277,8 @@ class GameProfile {
       other.performance == performance &&
       other.limits == limits &&
       other.stats == stats &&
-      other.pad == pad;
+      other.pad == pad &&
+      other.graphics == graphics;
 
   @override
   int get hashCode => Object.hash(
@@ -237,6 +289,7 @@ class GameProfile {
     limits,
     stats,
     pad,
+    graphics,
   );
 }
 

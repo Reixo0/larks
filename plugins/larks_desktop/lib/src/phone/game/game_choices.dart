@@ -241,7 +241,11 @@ class GamePills extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(fontSize: 14, color: scheme.onSurface)),
+          if (title.isNotEmpty)
+            Text(
+              title,
+              style: TextStyle(fontSize: 14, color: scheme.onSurface),
+            ),
           Wrap(
             spacing: 6,
             children: [

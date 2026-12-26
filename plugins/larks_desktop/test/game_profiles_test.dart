@@ -116,4 +116,19 @@ void main() {
     expect(moved.handle, const GameHandle(y: 0.5));
     expect(moved.chosen('a'), isTrue);
   });
+
+  test('graphics are kept for each game, and only known limits', () {
+    final library = GameLibrary.empty.withProfile(
+      'a.b',
+      const GameProfile(graphics: GameGraphics(resolution: 70, fps: 60)),
+    );
+    final read = GameLibrary.parse(library.encode());
+    expect(read.profile('a.b').graphics.resolution, 70);
+    expect(read.profile('a.b').graphics.fps, 60);
+    expect(read.profile('c.d').graphics.limited, isFalse);
+    expect(
+      GameGraphics.fromJson(const {'resolution': 5, 'fps': '60'}),
+      const GameGraphics(),
+    );
+  });
 }

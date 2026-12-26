@@ -37,6 +37,7 @@ import 'game_menu_link.dart';
 import 'game_panel.dart';
 import 'game_pad_editor.dart' show gamePadEditorProvider;
 import 'game_pad_panel.dart';
+import 'game_graphics_panel.dart';
 import 'game_performance_panel.dart';
 import 'game_stats_panel.dart';
 import 'game_tile_face.dart';
@@ -450,6 +451,26 @@ class _GameMenuState extends ConsumerState<GameMenu>
     _leave();
   }
 
+  /// Closes the Android game and opens it again: it draws at the resolution
+  /// it starts with.
+  void _restartAndroid() {
+    final game = _game;
+    Haptic.heavyClick.play();
+    _leave();
+    unawaited(() async {
+      await _stopAndroid(game.id);
+      // One request after the other: the launch waits for the stop.
+      try {
+        await Process.start('larksdroidctl', [
+          'launch',
+          game.id,
+        ], mode: ProcessStartMode.detached);
+      } on ProcessException {
+        // It is closed, and opens from home as ever.
+      }
+    }());
+  }
+
   LarksWindow? _window() => ref
       .read(referenceShellProvider)
       .windows
@@ -619,6 +640,27 @@ class _GameMenuState extends ConsumerState<GameMenu>
         ),
         subtitle: gamePerformanceName(l10n, profile.performance),
         active: profile.performance != GamePerformance.balanced,
+      ),
+      _GameTile(
+        'graphics',
+        Icons.photo_size_select_large_rounded,
+        l10n.gameMenuGraphics,
+        () => _open(
+          'graphics',
+          (ref, {required origin, required openPage, wrap}) =>
+              showGameGraphicsPanel(
+                ref,
+                game: _game,
+                origin: origin,
+                onRestart: _restartAndroid,
+                wrap: wrap!,
+              ),
+        ),
+        subtitle: _game.kind == GameKind.android
+            ? gameGraphicsName(l10n, profile.graphics)
+            : l10n.gameGraphicsAndroidOnly,
+        active: _game.kind == GameKind.android && profile.graphics.limited,
+        enabled: _game.kind == GameKind.android,
       ),
       _GameTile(
         'overlay',
