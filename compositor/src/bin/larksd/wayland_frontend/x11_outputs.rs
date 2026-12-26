@@ -13,9 +13,11 @@
 
 use std::any::TypeId;
 use std::sync::{Arc, Mutex, Weak as ArcWeak};
+use std::time::Duration;
 
 use larks_core::topology::OutputId;
 use smithay::output::Output;
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::reexports::wayland_server::backend::{ClientId, GlobalId};
 use smithay::reexports::wayland_server::protocol::wl_output::{
     self, Mode as ModeFlags, Subpixel, Transform, WlOutput,
@@ -26,6 +28,7 @@ use smithay::reexports::wayland_server::{
 use smithay::utils::{Logical, Rectangle, Size};
 use smithay::wayland::output::WlOutputData;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
+use tracing::warn;
 
 use super::{RuntimeState, WaylandFrontend};
 
@@ -225,13 +228,30 @@ impl WaylandFrontend {
         }
 
         let display = self.display_handle.clone();
+        let mut gone = Vec::new();
         self.x11_outputs.entries.retain(|(key, global, _)| {
             let kept = wanted.iter().any(|(id, _, _)| id == key);
             if !kept {
-                display.remove_global::<RuntimeState>(global.clone());
+                gone.push(global.clone());
             }
             kept
         });
+        for global in gone {
+            // Xwayland may be about to bind it: a screen that is already
+            // removed then is a protocol error, which ends every X11 app.
+            display.disable_global::<RuntimeState>(global.clone());
+            let handle = display.clone();
+            let removal = self.loop_handle.insert_source(
+                Timer::from_duration(Duration::from_secs(5)),
+                move |_, _, _| {
+                    handle.remove_global::<RuntimeState>(global.clone());
+                    TimeoutAction::Drop
+                },
+            );
+            if let Err(error) = removal {
+                warn!(%error, "could not remove an X11 screen later");
+            }
+        }
         for (key, name, screen) in wanted {
             let known = self.x11_outputs.entries.iter().find(|(id, _, _)| *id == key);
             if let Some((_, _, shared)) = known {
