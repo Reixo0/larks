@@ -2376,6 +2376,258 @@ abstract class AppLocalizations {
   /// **'Hold a tile to move it, tap it to remove it'**
   String get gameMenuEditSubtitle;
 
+  /// Tile and panel: the controller drawn over a game
+  ///
+  /// In en, this message translates to:
+  /// **'Touch controls'**
+  String get gameMenuPad;
+
+  /// The on-screen controller does not work in Android games yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not for Android'**
+  String get gamePadNotAndroid;
+
+  /// The on-screen controller shows
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get gamePadOn;
+
+  /// The on-screen controller does not show
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get gamePadOff;
+
+  /// Opens the layout of the on-screen controller
+  ///
+  /// In en, this message translates to:
+  /// **'Edit layout'**
+  String get gamePadEdit;
+
+  /// Switch for the on-screen controller
+  ///
+  /// In en, this message translates to:
+  /// **'Show in this game'**
+  String get gamePadShow;
+
+  /// How see-through the on-screen controller is
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get gamePadOpacity;
+
+  /// Whose names the buttons wear
+  ///
+  /// In en, this message translates to:
+  /// **'Button names'**
+  String get gamePadLabels;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'Vibrate when pressed'**
+  String get gamePadVibrate;
+
+  /// The phone's gyroscope is the controller's
+  ///
+  /// In en, this message translates to:
+  /// **'Motion from the phone'**
+  String get gamePadGyro;
+
+  /// What the phone's left trigger presses
+  ///
+  /// In en, this message translates to:
+  /// **'Left shoulder trigger'**
+  String get gamePadLeftTrigger;
+
+  /// What the phone's right trigger presses
+  ///
+  /// In en, this message translates to:
+  /// **'Right shoulder trigger'**
+  String get gamePadRightTrigger;
+
+  /// The shoulder trigger does what it did
+  ///
+  /// In en, this message translates to:
+  /// **'Unchanged'**
+  String get gamePadTriggerOff;
+
+  /// Title over the button that makes this the starting layout
+  ///
+  /// In en, this message translates to:
+  /// **'Other games'**
+  String get gamePadStarting;
+
+  /// Makes this controller the one games without their own start from
+  ///
+  /// In en, this message translates to:
+  /// **'Start new games with this'**
+  String get gamePadStartingUse;
+
+  /// After it was tapped
+  ///
+  /// In en, this message translates to:
+  /// **'New games start with this'**
+  String get gamePadStartingDone;
+
+  /// Title of the editor's card
+  ///
+  /// In en, this message translates to:
+  /// **'Controller layout'**
+  String get gamePadLayout;
+
+  /// In the editor's card
+  ///
+  /// In en, this message translates to:
+  /// **'Drag a control to move it, tap it to change it. Upright and sideways have their own layout.'**
+  String get gamePadLayoutHint;
+
+  /// Adds a control
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get gamePadAdd;
+
+  /// Title over the controls to add
+  ///
+  /// In en, this message translates to:
+  /// **'What to add'**
+  String get gamePadAddHint;
+
+  /// Puts the standard layout back
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get gamePadReset;
+
+  /// Leaves without saving
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get gamePadCancel;
+
+  /// Saves the layout
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get gamePadSave;
+
+  /// Of a control
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get gamePadSize;
+
+  /// A control
+  ///
+  /// In en, this message translates to:
+  /// **'D-pad'**
+  String get gamePadDpad;
+
+  /// A control
+  ///
+  /// In en, this message translates to:
+  /// **'Left stick'**
+  String get gamePadLeftStick;
+
+  /// A control
+  ///
+  /// In en, this message translates to:
+  /// **'Right stick'**
+  String get gamePadRightStick;
+
+  /// Title over what a stick does
+  ///
+  /// In en, this message translates to:
+  /// **'Stick'**
+  String get gamePadStickIs;
+
+  /// The stick's middle is where the finger lands
+  ///
+  /// In en, this message translates to:
+  /// **'Starts anywhere in its area'**
+  String get gamePadFloating;
+
+  /// The stick is dragged along by a finger that goes past its end
+  ///
+  /// In en, this message translates to:
+  /// **'Follows the finger'**
+  String get gamePadFollows;
+
+  /// Under the options of a stick that starts anywhere in its area
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the round corner to change the size of its area. While you play, the stick only shows under your finger. Add an area switch to turn it off for a moment.'**
+  String get gamePadAreaHint;
+
+  /// A control that turns the areas of the sticks off and on while playing
+  ///
+  /// In en, this message translates to:
+  /// **'Area switch'**
+  String get gamePadAreas;
+
+  /// Under the options of the area switch
+  ///
+  /// In en, this message translates to:
+  /// **'Turns the areas of the sticks off, to touch the game there, and on again. The sticks then stay in their places.'**
+  String get gamePadAreasHint;
+
+  /// A control: the touchpad of a DualSense
+  ///
+  /// In en, this message translates to:
+  /// **'Touchpad'**
+  String get gamePadTouchpad;
+
+  /// A control that only presses the touchpad
+  ///
+  /// In en, this message translates to:
+  /// **'Touchpad button'**
+  String get gamePadTouchpadClick;
+
+  /// A button that presses a stick in
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (stick click)'**
+  String gamePadStickClick(String name);
+
+  /// A second tap presses the stick in
+  ///
+  /// In en, this message translates to:
+  /// **'Double-tap presses it'**
+  String get gamePadClick;
+
+  /// Title over the buttons a control presses
+  ///
+  /// In en, this message translates to:
+  /// **'Presses (more than one is a combination)'**
+  String get gamePadPresses;
+
+  /// Title over how a button behaves
+  ///
+  /// In en, this message translates to:
+  /// **'When tapped'**
+  String get gamePadBehaviour;
+
+  /// A button that latches
+  ///
+  /// In en, this message translates to:
+  /// **'Stays down until tapped again'**
+  String get gamePadLatch;
+
+  /// Takes a control away
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get gamePadRemove;
+
+  /// Adds another like this one
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get gamePadCopy;
+
   /// The menu over a game: Performance overlay.
   ///
   /// In en, this message translates to:

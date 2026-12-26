@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'game_pad.dart';
 import 'game_power.dart';
 
+export 'game_pad.dart';
 export 'game_power.dart';
 
 /// How notifications arrive while a game is in front (Game Space's
@@ -148,6 +150,7 @@ class GameProfile {
     this.performance = GamePerformance.balanced,
     this.limits,
     this.stats = GameStatsLevel.off,
+    this.pad,
   });
 
   factory GameProfile.fromJson(Object? json) {
@@ -166,6 +169,7 @@ class GameProfile {
           GamePerformance.named(json['performance']) ?? defaults.performance,
       limits: limits is Map ? GameLimits.fromJson(limits) : null,
       stats: GameStatsLevel.named(json['stats']) ?? defaults.stats,
+      pad: json['pad'] is Map ? GamePad.fromJson(json['pad']) : null,
     );
   }
 
@@ -182,6 +186,9 @@ class GameProfile {
 
   final GameStatsLevel stats;
 
+  /// The game's own on-screen controller, once it had one.
+  final GamePad? pad;
+
   GameProfile copyWith({
     bool? steadyBrightness,
     bool? keepAwake,
@@ -189,6 +196,7 @@ class GameProfile {
     GamePerformance? performance,
     GameLimits? limits,
     GameStatsLevel? stats,
+    GamePad? pad,
   }) => GameProfile(
     steadyBrightness: steadyBrightness ?? this.steadyBrightness,
     keepAwake: keepAwake ?? this.keepAwake,
@@ -196,6 +204,7 @@ class GameProfile {
     performance: performance ?? this.performance,
     limits: limits ?? this.limits,
     stats: stats ?? this.stats,
+    pad: pad ?? this.pad,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -205,6 +214,7 @@ class GameProfile {
     'performance': performance.name,
     if (limits != null) 'limits': limits!.toJson(),
     'stats': stats.name,
+    if (pad != null) 'pad': pad!.toJson(),
   };
 
   @override
@@ -215,7 +225,8 @@ class GameProfile {
       other.notifications == notifications &&
       other.performance == performance &&
       other.limits == limits &&
-      other.stats == stats;
+      other.stats == stats &&
+      other.pad == pad;
 
   @override
   int get hashCode => Object.hash(
@@ -225,6 +236,7 @@ class GameProfile {
     performance,
     limits,
     stats,
+    pad,
   );
 }
 
@@ -333,6 +345,19 @@ class GameLibrary {
         'stats': {..._section('stats'), 'x': spot.x, 'y': spot.y},
       });
 
+  /// The on-screen controller of [id], or what a game without one starts from.
+  GamePad pad(String id) =>
+      profile(id).pad ?? GamePad.fromJson(_document['pad']).copyWith(on: false);
+
+  GameLibrary withPad(String id, GamePad pad) =>
+      withProfile(id, profile(id).copyWith(pad: pad));
+
+  /// What games without one of their own start from.
+  GameLibrary withStartingPad(GamePad pad) => GameLibrary._(<String, Object?>{
+    ..._document,
+    'pad': pad.copyWith(on: false).toJson(),
+  });
+
   GameStatsLook get customStats => GameStatsLook.fromJson(_section('stats'));
 
   GameLibrary withCustomStats(GameStatsLook look) =>
@@ -354,7 +379,8 @@ class Game {
     required this.windowObjectId,
   });
 
-  /// `steam_app_<AppID>`, the Android package or the desktop ID.
+  /// `steam_app_<AppID>`, `steam` for Steam itself, the Android package or the
+  /// desktop ID.
   final String id;
   final GameKind kind;
   final int windowObjectId;
@@ -375,7 +401,7 @@ bool isSteamGame(String appId) => _steamGame.hasMatch(appId);
 
 final _steamGame = RegExp(r'^steam_app_\d+$');
 
-/// Steam's own windows: its overlay draws over games, but Steam is none.
+/// Steam's own windows, whichever of its programs draws them.
 bool isSteamItself(String appId) => switch (appId.toLowerCase()) {
   'steam' || 'steamwebhelper' => true,
   _ => false,
@@ -390,11 +416,14 @@ Game? gameOf({
   required Iterable<String> categories,
   required bool android,
 }) {
-  final id = appId.toLowerCase().endsWith('.desktop')
+  final plain = appId.toLowerCase().endsWith('.desktop')
       ? appId.substring(0, appId.length - '.desktop'.length)
       : appId;
-  if (id.isEmpty || isSteamItself(id)) return null;
-  final steam = isSteamGame(id);
+  if (plain.isEmpty) return null;
+  final itself = isSteamItself(plain);
+  final id = itself ? 'steam' : plain;
+  // Guide is Steam's in its own window as in its games.
+  final steam = itself || isSteamGame(id);
   final game =
       library.chosen(id) ??
       (steam || categories.any((c) => c.toLowerCase() == 'game'));

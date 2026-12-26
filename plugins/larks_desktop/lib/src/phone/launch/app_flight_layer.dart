@@ -1,3 +1,4 @@
+import '../game/game_pad_picture.dart';
 import '../keyboard/keyboard_card_ride.dart' show WindowStandIns;
 
 import 'dart:async' show scheduleMicrotask;
@@ -673,11 +674,17 @@ class _FlightView extends StatelessWidget {
             motion: flight.pose,
             child: PosedWindow(
               pose: flight.pose,
-              child: WindowSurface(
-                window: window,
-                contentPadding: ReferenceShellMetrics.appInsets(
-                  MediaQuery.sizeOf(context),
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  WindowSurface(
+                    window: window,
+                    contentPadding: ReferenceShellMetrics.appInsets(
+                      MediaQuery.sizeOf(context),
+                    ),
+                  ),
+                  GamePadPicture(window: window),
+                ],
               ),
             ),
           ),

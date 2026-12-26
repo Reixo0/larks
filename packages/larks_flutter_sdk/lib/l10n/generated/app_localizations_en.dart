@@ -1338,6 +1338,137 @@ class AppLocalizationsEn extends AppLocalizations {
       'Hold a tile to move it, tap it to remove it';
 
   @override
+  String get gameMenuPad => 'Touch controls';
+
+  @override
+  String get gamePadNotAndroid => 'Not for Android';
+
+  @override
+  String get gamePadOn => 'On';
+
+  @override
+  String get gamePadOff => 'Off';
+
+  @override
+  String get gamePadEdit => 'Edit layout';
+
+  @override
+  String get gamePadShow => 'Show in this game';
+
+  @override
+  String get gamePadOpacity => 'Opacity';
+
+  @override
+  String get gamePadLabels => 'Button names';
+
+  @override
+  String get gamePadVibrate => 'Vibrate when pressed';
+
+  @override
+  String get gamePadGyro => 'Motion from the phone';
+
+  @override
+  String get gamePadLeftTrigger => 'Left shoulder trigger';
+
+  @override
+  String get gamePadRightTrigger => 'Right shoulder trigger';
+
+  @override
+  String get gamePadTriggerOff => 'Unchanged';
+
+  @override
+  String get gamePadStarting => 'Other games';
+
+  @override
+  String get gamePadStartingUse => 'Start new games with this';
+
+  @override
+  String get gamePadStartingDone => 'New games start with this';
+
+  @override
+  String get gamePadLayout => 'Controller layout';
+
+  @override
+  String get gamePadLayoutHint =>
+      'Drag a control to move it, tap it to change it. Upright and sideways have their own layout.';
+
+  @override
+  String get gamePadAdd => 'Add';
+
+  @override
+  String get gamePadAddHint => 'What to add';
+
+  @override
+  String get gamePadReset => 'Reset';
+
+  @override
+  String get gamePadCancel => 'Cancel';
+
+  @override
+  String get gamePadSave => 'Save';
+
+  @override
+  String get gamePadSize => 'Size';
+
+  @override
+  String get gamePadDpad => 'D-pad';
+
+  @override
+  String get gamePadLeftStick => 'Left stick';
+
+  @override
+  String get gamePadRightStick => 'Right stick';
+
+  @override
+  String get gamePadStickIs => 'Stick';
+
+  @override
+  String get gamePadFloating => 'Starts anywhere in its area';
+
+  @override
+  String get gamePadFollows => 'Follows the finger';
+
+  @override
+  String get gamePadAreaHint =>
+      'Drag the round corner to change the size of its area. While you play, the stick only shows under your finger. Add an area switch to turn it off for a moment.';
+
+  @override
+  String get gamePadAreas => 'Area switch';
+
+  @override
+  String get gamePadAreasHint =>
+      'Turns the areas of the sticks off, to touch the game there, and on again. The sticks then stay in their places.';
+
+  @override
+  String get gamePadTouchpad => 'Touchpad';
+
+  @override
+  String get gamePadTouchpadClick => 'Touchpad button';
+
+  @override
+  String gamePadStickClick(String name) {
+    return '$name (stick click)';
+  }
+
+  @override
+  String get gamePadClick => 'Double-tap presses it';
+
+  @override
+  String get gamePadPresses => 'Presses (more than one is a combination)';
+
+  @override
+  String get gamePadBehaviour => 'When tapped';
+
+  @override
+  String get gamePadLatch => 'Stays down until tapped again';
+
+  @override
+  String get gamePadRemove => 'Remove';
+
+  @override
+  String get gamePadCopy => 'Copy';
+
+  @override
   String get gameMenuOverlay => 'Stats overlay';
 
   @override

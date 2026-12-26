@@ -16,6 +16,7 @@ import 'package:larks_flutter_sdk/motion.dart';
 
 import '../../core/motion/android_motion.dart';
 import '../clipboard/clipboard_overlay.dart' show clipboardEditorProvider;
+import '../game/game_pad_area.dart' show BesideGamePad;
 import '../gestures/bottom_gesture_handle.dart';
 import '../theme/phone_scheme.dart';
 import 'keyboard_card_ride.dart';
@@ -474,17 +475,19 @@ class _EdgePanelGestureTarget extends ConsumerWidget {
       child: TextFieldTapRegion(
         child: IgnorePointer(
           ignoring: edgePanelVisible,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onVerticalDragStart: (_) => controller.startEdgePanelDrag(),
-            onVerticalDragUpdate: (details) {
-              controller.updateEdgePanelDrag(Offset(0.0, details.delta.dy));
-            },
-            onVerticalDragEnd: (details) {
-              controller.endEdgePanelDrag(details.primaryVelocity ?? 0.0);
-            },
-            onVerticalDragCancel: () => controller.endEdgePanelDrag(0.0),
-            child: const SizedBox.expand(),
+          child: BesideGamePad(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (_) => controller.startEdgePanelDrag(),
+              onVerticalDragUpdate: (details) {
+                controller.updateEdgePanelDrag(Offset(0.0, details.delta.dy));
+              },
+              onVerticalDragEnd: (details) {
+                controller.endEdgePanelDrag(details.primaryVelocity ?? 0.0);
+              },
+              onVerticalDragCancel: () => controller.endEdgePanelDrag(0.0),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       ),

@@ -17,6 +17,7 @@ class GameTileLayoutController extends TileLayoutController {
   List<QsTileSlot> get initial => const <QsTileSlot>[
     QsTileSlot('quit'),
     QsTileSlot('steam'),
+    QsTileSlot('pad'),
     QsTileSlot('notifications'),
     QsTileSlot('picture'),
     QsTileSlot('record'),

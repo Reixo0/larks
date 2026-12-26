@@ -1,3 +1,4 @@
+import '../game/game_pad_picture.dart';
 import '../keyboard/keyboard_card_ride.dart'
     show KeyboardSnapshot, WindowStandIns;
 
@@ -724,6 +725,7 @@ class _DeckCardState extends State<_DeckCard> with TickerProviderStateMixin {
             contentPadding: ReferenceShellMetrics.appInsets(contentSize),
           ),
         ),
+        GamePadPicture(window: window),
         // Android's task snapshot keeps the keyboard the app was left with.
         KeyboardSnapshot(objectId: window.objectId, enabled: !mismatched),
       ],

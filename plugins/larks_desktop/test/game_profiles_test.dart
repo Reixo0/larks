@@ -27,10 +27,12 @@ void main() {
     expect(_of(''), isNull);
   });
 
-  test('Steam itself is never a game', () {
-    final library = GameLibrary.parse('{"games":{"steam":true}}');
-    expect(_of('steam', library: library, categories: ['Game']), isNull);
-    expect(_of('steamwebhelper'), isNull);
+  test('Steam itself is a game unless switched off', () {
+    final steam = _of('steam.desktop')!;
+    expect((steam.id, steam.kind), ('steam', GameKind.steam));
+    expect(_of('steamwebhelper')!.id, 'steam');
+    final off = GameLibrary.parse('{"games":{"steam":false}}');
+    expect(_of('steam', library: off, categories: ['Game']), isNull);
   });
 
   test('what the owner chose wins', () {

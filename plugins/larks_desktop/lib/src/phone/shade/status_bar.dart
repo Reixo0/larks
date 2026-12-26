@@ -22,6 +22,7 @@ import 'package:larks_flutter_sdk/shell_color_scheme.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
+import '../game/game_pad_area.dart';
 import '../../core/output/phone_desk.dart'
     show ShellPart, sceneDisplayLayoutProvider;
 import '../../launcher/launcher_profile.dart' show homeDarkTextProvider;
@@ -555,8 +556,10 @@ class _ShadeStatusBarState extends ConsumerState<ShadeStatusBar> {
       // keeps going (its pointer was routed when it went down).
       child: AnimatedBuilder(
         animation: progress,
-        builder: (context, strip) =>
-            IgnorePointer(ignoring: progress.value >= 0.99, child: strip),
+        builder: (context, strip) => IgnorePointer(
+          ignoring: progress.value >= 0.99,
+          child: BesideGamePad(child: strip!),
+        ),
         child: Listener(
           onPointerDown: (event) {
             _pointers.add(event.pointer);

@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
 import '../shade/edge_stretch.dart' show RedrawnWhole;
-import '../shade/quick_settings_dialogs.dart' show QsDialogPage;
+import '../shade/quick_settings_dialogs.dart' show PhoneSwitch, QsDialogPage;
 import '../theme/phone_scheme.dart';
 import 'glide_box.dart';
 
@@ -299,4 +299,50 @@ class GamePills extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Something of a game's to switch on or off.
+class GameSwitch extends StatelessWidget {
+  const GameSwitch({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    toggled: value,
+    label: label,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Haptic.switchToggle.play();
+        onChanged();
+      },
+      child: SizedBox(
+        height: 48,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+              PhoneSwitch(value: value),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

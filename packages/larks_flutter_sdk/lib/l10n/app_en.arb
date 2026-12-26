@@ -1934,6 +1934,179 @@
   "@gameMenuEditSubtitle": {
     "description": "Under Edit tiles, for the game menu: its tiles have one size."
   },
+  "gameMenuPad": "Touch controls",
+  "@gameMenuPad": {
+    "description": "Tile and panel: the controller drawn over a game"
+  },
+  "gamePadNotAndroid": "Not for Android",
+  "@gamePadNotAndroid": {
+    "description": "The on-screen controller does not work in Android games yet"
+  },
+  "gamePadOn": "On",
+  "@gamePadOn": {
+    "description": "The on-screen controller shows"
+  },
+  "gamePadOff": "Off",
+  "@gamePadOff": {
+    "description": "The on-screen controller does not show"
+  },
+  "gamePadEdit": "Edit layout",
+  "@gamePadEdit": {
+    "description": "Opens the layout of the on-screen controller"
+  },
+  "gamePadShow": "Show in this game",
+  "@gamePadShow": {
+    "description": "Switch for the on-screen controller"
+  },
+  "gamePadOpacity": "Opacity",
+  "@gamePadOpacity": {
+    "description": "How see-through the on-screen controller is"
+  },
+  "gamePadLabels": "Button names",
+  "@gamePadLabels": {
+    "description": "Whose names the buttons wear"
+  },
+  "gamePadVibrate": "Vibrate when pressed",
+  "@gamePadVibrate": {
+    "description": "Switch"
+  },
+  "gamePadGyro": "Motion from the phone",
+  "@gamePadGyro": {
+    "description": "The phone's gyroscope is the controller's"
+  },
+  "gamePadLeftTrigger": "Left shoulder trigger",
+  "@gamePadLeftTrigger": {
+    "description": "What the phone's left trigger presses"
+  },
+  "gamePadRightTrigger": "Right shoulder trigger",
+  "@gamePadRightTrigger": {
+    "description": "What the phone's right trigger presses"
+  },
+  "gamePadTriggerOff": "Unchanged",
+  "@gamePadTriggerOff": {
+    "description": "The shoulder trigger does what it did"
+  },
+  "gamePadStarting": "Other games",
+  "@gamePadStarting": {
+    "description": "Title over the button that makes this the starting layout"
+  },
+  "gamePadStartingUse": "Start new games with this",
+  "@gamePadStartingUse": {
+    "description": "Makes this controller the one games without their own start from"
+  },
+  "gamePadStartingDone": "New games start with this",
+  "@gamePadStartingDone": {
+    "description": "After it was tapped"
+  },
+  "gamePadLayout": "Controller layout",
+  "@gamePadLayout": {
+    "description": "Title of the editor's card"
+  },
+  "gamePadLayoutHint": "Drag a control to move it, tap it to change it. Upright and sideways have their own layout.",
+  "@gamePadLayoutHint": {
+    "description": "In the editor's card"
+  },
+  "gamePadAdd": "Add",
+  "@gamePadAdd": {
+    "description": "Adds a control"
+  },
+  "gamePadAddHint": "What to add",
+  "@gamePadAddHint": {
+    "description": "Title over the controls to add"
+  },
+  "gamePadReset": "Reset",
+  "@gamePadReset": {
+    "description": "Puts the standard layout back"
+  },
+  "gamePadCancel": "Cancel",
+  "@gamePadCancel": {
+    "description": "Leaves without saving"
+  },
+  "gamePadSave": "Save",
+  "@gamePadSave": {
+    "description": "Saves the layout"
+  },
+  "gamePadSize": "Size",
+  "@gamePadSize": {
+    "description": "Of a control"
+  },
+  "gamePadDpad": "D-pad",
+  "@gamePadDpad": {
+    "description": "A control"
+  },
+  "gamePadLeftStick": "Left stick",
+  "@gamePadLeftStick": {
+    "description": "A control"
+  },
+  "gamePadRightStick": "Right stick",
+  "@gamePadRightStick": {
+    "description": "A control"
+  },
+  "gamePadStickIs": "Stick",
+  "@gamePadStickIs": {
+    "description": "Title over what a stick does"
+  },
+  "gamePadFloating": "Starts anywhere in its area",
+  "@gamePadFloating": {
+    "description": "The stick's middle is where the finger lands"
+  },
+  "gamePadFollows": "Follows the finger",
+  "@gamePadFollows": {
+    "description": "The stick is dragged along by a finger that goes past its end"
+  },
+  "gamePadAreaHint": "Drag the round corner to change the size of its area. While you play, the stick only shows under your finger. Add an area switch to turn it off for a moment.",
+  "@gamePadAreaHint": {
+    "description": "Under the options of a stick that starts anywhere in its area"
+  },
+  "gamePadAreas": "Area switch",
+  "@gamePadAreas": {
+    "description": "A control that turns the areas of the sticks off and on while playing"
+  },
+  "gamePadAreasHint": "Turns the areas of the sticks off, to touch the game there, and on again. The sticks then stay in their places.",
+  "@gamePadAreasHint": {
+    "description": "Under the options of the area switch"
+  },
+  "gamePadTouchpad": "Touchpad",
+  "@gamePadTouchpad": {
+    "description": "A control: the touchpad of a DualSense"
+  },
+  "gamePadTouchpadClick": "Touchpad button",
+  "@gamePadTouchpadClick": {
+    "description": "A control that only presses the touchpad"
+  },
+  "gamePadStickClick": "{name} (stick click)",
+  "@gamePadStickClick": {
+    "description": "A button that presses a stick in",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "gamePadClick": "Double-tap presses it",
+  "@gamePadClick": {
+    "description": "A second tap presses the stick in"
+  },
+  "gamePadPresses": "Presses (more than one is a combination)",
+  "@gamePadPresses": {
+    "description": "Title over the buttons a control presses"
+  },
+  "gamePadBehaviour": "When tapped",
+  "@gamePadBehaviour": {
+    "description": "Title over how a button behaves"
+  },
+  "gamePadLatch": "Stays down until tapped again",
+  "@gamePadLatch": {
+    "description": "A button that latches"
+  },
+  "gamePadRemove": "Remove",
+  "@gamePadRemove": {
+    "description": "Takes a control away"
+  },
+  "gamePadCopy": "Copy",
+  "@gamePadCopy": {
+    "description": "Adds another like this one"
+  },
   "gameMenuOverlay": "Stats overlay",
   "@gameMenuOverlay": {
     "description": "The menu over a game: Performance overlay."

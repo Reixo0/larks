@@ -35,8 +35,9 @@ import '../shade/shade_launch.dart' show openPhoneSettingsFromShade;
 import '../theme/phone_scheme.dart';
 import 'game_menu_link.dart';
 import 'game_panel.dart';
+import 'game_pad_editor.dart' show gamePadEditorProvider;
+import 'game_pad_panel.dart';
 import 'game_performance_panel.dart';
-
 import 'game_stats_panel.dart';
 import 'game_tile_face.dart';
 import 'game_tile_layout.dart';
@@ -491,13 +492,19 @@ class _GameMenuState extends ConsumerState<GameMenu>
     final profile = ref.watch(
       gameLibraryProvider.select((library) => library.profile(_game.id)),
     );
-    final steam = ref.watch(
-      referenceShellProvider.select(
-        (s) => s.windows
-            .where((w) => w.isUserApp && isSteamItself(w.appId))
-            .firstOrNull,
-      ),
+    final pad = ref.watch(
+      gameLibraryProvider.select((library) => library.pad(_game.id)),
     );
+    // Nowhere to return to from Steam itself.
+    final steam = isSteamItself(_game.id)
+        ? null
+        : ref.watch(
+            referenceShellProvider.select(
+              (s) => s.windows
+                  .where((w) => w.isUserApp && isSteamItself(w.appId))
+                  .firstOrNull,
+            ),
+          );
     final recording = ref.watch(screenRecordingProvider);
     final recorder = ref.read(screenRecordingProvider.notifier);
     final quiet = ref.watch(
@@ -629,6 +636,34 @@ class _GameMenuState extends ConsumerState<GameMenu>
         ),
         subtitle: gameStatsName(l10n, profile.stats),
         active: profile.stats != GameStatsLevel.off,
+      ),
+      _GameTile(
+        'pad',
+        Icons.sports_esports_rounded,
+        l10n.gameMenuPad,
+        () => _open(
+          'pad',
+          (ref, {required origin, required openPage, wrap}) => showGamePadPanel(
+            ref,
+            game: _game.id,
+            origin: origin,
+            onEdit: () {
+              ref.read(gamePadEditorProvider.notifier).open(_game.id);
+              _leave();
+            },
+            wrap: wrap!,
+          ),
+        ),
+        hold: () => ref
+            .read(gameLibraryProvider.notifier)
+            .setPad(_game.id, pad.copyWith(on: !pad.on)),
+        subtitle: _game.kind == GameKind.android
+            ? l10n.gamePadNotAndroid
+            : pad.on
+            ? l10n.gamePadOn
+            : l10n.gamePadOff,
+        active: pad.on && _game.kind != GameKind.android,
+        enabled: _game.kind != GameKind.android,
       ),
       _GameTile(
         'silent',

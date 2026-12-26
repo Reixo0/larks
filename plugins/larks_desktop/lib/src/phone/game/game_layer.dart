@@ -18,6 +18,9 @@ import '../../core/state/game_session.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import 'game_menu.dart';
+import 'game_pad_editor.dart' show gamePadEditorProvider;
+import 'game_pad_link.dart';
+import 'game_pad_overlay.dart';
 import 'game_stats_overlay.dart';
 
 /// What the phone does around the game in front: the handle that opens its
@@ -61,6 +64,7 @@ class _GameLayerState extends ConsumerState<GameLayer> {
     });
     // It holds the profile of the game in front, as long as it is listened to.
     ref.listenManual(gamePerformanceProvider, (_, _) {});
+    ref.listenManual(gamePadLinkProvider, (_, _) {});
     // At once too: a shell that was killed may have left it held.
     ref.listenManual(
       gameProfileProvider.select((profile) => profile?.keepAwake ?? false),
@@ -81,6 +85,7 @@ class _GameLayerState extends ConsumerState<GameLayer> {
     if (game == null) return const SizedBox.shrink();
     final covered =
         ref.watch(gameMenuProvider) ||
+        ref.watch(gamePadEditorProvider) ||
         ref.watch(referenceShellProvider.select((s) => s.quickSettingsEngaged));
     final barHidden = ref.watch(
       referenceShellProvider.select((s) => s.statusBarHidden),
@@ -92,8 +97,18 @@ class _GameLayerState extends ConsumerState<GameLayer> {
         ref.watch(
           gameLibraryProvider.select((l) => (l.statsSpot?.y ?? 0) < 0.1),
         );
+    final link = ref.watch(gamePadLinkProvider);
+    final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
     // Clear of the status bar where the game leaves it up.
     final top = barHidden ? 8.0 : 40.0;
+    final moving = ref.read(referenceShellProvider.notifier).deck.presenting;
+    // The game's own stays with its picture, not with the screen.
+    Widget resting(Widget child) => ValueListenableBuilder(
+      valueListenable: moving,
+      builder: (context, moving, child) =>
+          Offstage(offstage: moving, child: child),
+      child: child,
+    );
     return PixelShadeViewport(
       child: Stack(
         children: [
@@ -103,7 +118,7 @@ class _GameLayerState extends ConsumerState<GameLayer> {
               left: 12,
               right: 12,
               bottom: 28,
-              child: GameStatsOverlay(look: look),
+              child: resting(GameStatsOverlay(look: look)),
             ),
           Positioned(
             top: lined ? top + 26 : top,
@@ -111,8 +126,20 @@ class _GameLayerState extends ConsumerState<GameLayer> {
             right: 0,
             child: const _Danmaku(),
           ),
+          if (!covered && link != null && pad.on)
+            Positioned.fill(
+              // While the deck moves the game, the controller is on its card.
+              child: ValueListenableBuilder(
+                valueListenable: moving,
+                builder: (context, moving, _) => moving
+                    ? const SizedBox.shrink()
+                    : GamePadOverlay(pad: pad, link: link),
+              ),
+            ),
           if (!covered)
-            Positioned.fill(child: _Handle(key: ValueKey(game.windowObjectId))),
+            Positioned.fill(
+              child: resting(_Handle(key: ValueKey(game.windowObjectId))),
+            ),
         ],
       ),
     );

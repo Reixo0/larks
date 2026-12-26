@@ -15,6 +15,7 @@ import 'package:larks_flutter_sdk/system_services.dart'
     show hapticsServiceProvider;
 
 import '../../core/android_text_scaler.dart';
+import '../game/game_pad_area.dart' show BesideGamePad;
 import 'home_handle.dart';
 import '../shade/status_bar.dart' show systemBarsOverLight;
 
@@ -212,47 +213,49 @@ class _BottomGestureHandleState extends ConsumerState<BottomGestureHandle>
               0.0,
               size.width - ReferenceShellMetrics.edgePanelGestureWidth,
             ),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanStart: (_) {
-                // Over an app that hides the bar, the compositor's edge-swipe
-                // detector has already verified an inward upward swipe; show
-                // the transient bars immediately without adding a second lag.
-                _revealOnly = ref
-                    .read(referenceShellProvider)
-                    .navigationBarHidden;
-                if (_revealOnly) {
-                  controller.revealSystemBars();
-                  return;
-                }
-                _beginPanTracking();
-                _resetPause();
-                controller.resetGestureDrag();
-              },
-              onPanUpdate: (details) {
-                if (_revealOnly) return;
-                _trackPan(details.delta);
-                _checkPause(
-                  _panVelocity.getVelocity().pixelsPerSecond.dy / _dp / 1000,
-                );
-                controller.updateGestureDrag(details.delta);
-              },
-              onPanCancel: () {
-                if (_revealOnly) {
-                  _revealOnly = false;
-                  return;
-                }
-                _resetPause();
-                controller.resetGestureDrag();
-              },
-              onPanEnd: (details) {
-                if (_revealOnly) {
-                  _revealOnly = false;
-                  return;
-                }
-                _handlePanEnd(controller, details);
-              },
-              child: const SizedBox.expand(),
+            child: _besideGamePad(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: (_) {
+                  // Over an app that hides the bar, the compositor's edge-swipe
+                  // detector has already verified an inward upward swipe; show
+                  // the transient bars immediately without adding a second lag.
+                  _revealOnly = ref
+                      .read(referenceShellProvider)
+                      .navigationBarHidden;
+                  if (_revealOnly) {
+                    controller.revealSystemBars();
+                    return;
+                  }
+                  _beginPanTracking();
+                  _resetPause();
+                  controller.resetGestureDrag();
+                },
+                onPanUpdate: (details) {
+                  if (_revealOnly) return;
+                  _trackPan(details.delta);
+                  _checkPause(
+                    _panVelocity.getVelocity().pixelsPerSecond.dy / _dp / 1000,
+                  );
+                  controller.updateGestureDrag(details.delta);
+                },
+                onPanCancel: () {
+                  if (_revealOnly) {
+                    _revealOnly = false;
+                    return;
+                  }
+                  _resetPause();
+                  controller.resetGestureDrag();
+                },
+                onPanEnd: (details) {
+                  if (_revealOnly) {
+                    _revealOnly = false;
+                    return;
+                  }
+                  _handlePanEnd(controller, details);
+                },
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
           if (showHint)
@@ -296,6 +299,11 @@ class _BottomGestureHandleState extends ConsumerState<BottomGestureHandle>
       ),
     );
   }
+
+  /// A button of the on-screen controller that lies here is pressed; over the
+  /// keyboard there is none.
+  Widget _besideGamePad(Widget strip) =>
+      widget.overLight == null ? BesideGamePad(child: strip) : strip;
 
   void _handlePanEnd(
     ReferenceShellController controller,

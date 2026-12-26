@@ -60,6 +60,12 @@ class GameLibraryStore extends Notifier<GameLibrary> {
   void setCustomStats(GameStatsLook look) =>
       _change((library) => library.withCustomStats(look));
 
+  void setPad(String id, GamePad pad) =>
+      _change((library) => library.withPad(id, pad));
+
+  void setStartingPad(GamePad pad) =>
+      _change((library) => library.withStartingPad(pad));
+
   void setStatsSpot(GameStatsSpot spot) =>
       _change((library) => library.withStatsSpot(spot));
 
@@ -105,7 +111,14 @@ final _frontAppProvider = Provider<DesktopApp?>((ref) {
   final appId = ref.watch(
     referenceShellProvider.select((s) => s.primaryWindow?.appId),
   );
-  if (appId == null) return null;
+  return appId == null ? null : ref.watch(_appProvider(appId));
+});
+
+/// The app whose windows call themselves so.
+final _appProvider = Provider.autoDispose.family<DesktopApp?, String>((
+  ref,
+  appId,
+) {
   final known = ref.watch(homeGridControllerProvider).value?.known;
   if (known == null) return null;
   return _appOf(appId, [for (final item in known) ?item.app]);
@@ -121,8 +134,15 @@ final gameInFrontProvider = Provider<Game?>((ref) {
           : (window.objectId, window.appId);
     }),
   );
-  if (window == null) return null;
-  final app = ref.watch(_frontAppProvider);
+  return window == null ? null : ref.watch(gameOfWindowProvider(window));
+});
+
+/// The game a window is, by its object and app ID, in front or not.
+final gameOfWindowProvider = Provider.autoDispose.family<Game?, (int, String)>((
+  ref,
+  window,
+) {
+  final app = ref.watch(_appProvider(window.$2));
   final android = app?.id.startsWith('larksdroid-') ?? false;
   return gameOf(
     // The name Phone Settings knows it by too: Android's package, or the
