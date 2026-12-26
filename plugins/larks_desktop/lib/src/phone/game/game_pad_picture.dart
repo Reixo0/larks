@@ -19,9 +19,7 @@ class GamePadPicture extends ConsumerWidget {
     final game = ref.watch(
       gameOfWindowProvider((window.objectId, window.appId)),
     );
-    if (game == null || game.kind == GameKind.android) {
-      return const SizedBox.shrink();
-    }
+    if (game == null) return const SizedBox.shrink();
     final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
     if (!pad.on) return const SizedBox.shrink();
     final link = ref.watch(gamePadLinkProvider);
@@ -43,7 +41,7 @@ class GamePadPicture extends ConsumerWidget {
       children: [
         for (final control in pad.controls(wide: box.maxWidth > box.maxHeight))
           // Those that start anywhere show under a finger only.
-          if (!control.floating || !areas)
+          if (control.kind != PadKind.touch && (!control.floating || !areas))
             _placed(control, pad, box.biggest, areas),
       ],
     ),

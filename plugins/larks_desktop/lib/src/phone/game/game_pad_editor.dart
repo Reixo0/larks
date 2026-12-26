@@ -113,6 +113,9 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
       each == at ? control : old,
   ], wide);
 
+  /// Without the controller itself, only the triggers' places are there.
+  bool _shows(PadControl control) => _pad.on || control.kind == PadKind.touch;
+
   void _add(PadControl control, bool wide) {
     final controls = _pad.controls(wide: wide);
     if (controls.length >= GamePad.most) return;
@@ -132,7 +135,8 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
       (x: to.dx, y: to.dy),
       [
         for (final (each, other) in controls.indexed)
-          if (each != at) padMiddle(other, area.width, area.height),
+          if (each != at && _shows(other))
+            padMiddle(other, area.width, area.height),
       ],
     );
     final before = padMiddle(controls[at], area.width, area.height);
@@ -184,9 +188,11 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
               }),
             ),
             for (final (at, control) in controls.indexed)
-              if (control.floating) _areaOf(control, area, chosen == at),
+              if (control.floating && _shows(control))
+                _areaOf(control, area, chosen == at),
             for (final (at, control) in controls.indexed)
-              _handle(at, control, area, wide, chosen == at),
+              if (_shows(control))
+                _handle(at, control, area, wide, chosen == at),
             if (chosen != null && controls[chosen].floating)
               _areaCorner(chosen, controls[chosen], area, wide),
             _placedCard(area, wide, controls, chosen),
@@ -466,6 +472,7 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
       PadKind.dpad => l10n.gamePadDpad,
       PadKind.touchpad => l10n.gamePadTouchpad,
       PadKind.areas => l10n.gamePadAreas,
+      PadKind.touch => _touchName(control.right),
       PadKind.stick =>
         control.right ? l10n.gamePadRightStick : l10n.gamePadLeftStick,
       PadKind.button => [
@@ -473,6 +480,9 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
       ].join(' + '),
     };
   }
+
+  String _touchName(bool right) =>
+      right ? context.l10n.gamePadTouchRight : context.l10n.gamePadTouchLeft;
 
   Widget _buttons(
     List<({String label, bool filled, VoidCallback onTap})> all,
@@ -499,21 +509,26 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
   List<Widget> _forAll(bool wide) {
     final l10n = context.l10n;
     return [
-      GameNote(l10n.gamePadLayoutHint),
+      GameNote(_pad.on ? l10n.gamePadLayoutHint : l10n.gamePadTouchHint),
       _buttons([
         (
           label: l10n.gamePadAdd,
           filled: false,
           onTap: () => setState(() => _adding = true),
         ),
-        (
-          label: l10n.gamePadReset,
-          filled: false,
-          onTap: () {
-            Haptic.click.play();
-            _set(wide ? padLandscape : padPortrait, wide);
-          },
-        ),
+        if (_pad.on)
+          (
+            label: l10n.gamePadReset,
+            filled: false,
+            onTap: () {
+              Haptic.click.play();
+              _set([
+                ...wide ? padLandscape : padPortrait,
+                for (final each in _pad.controls(wide: wide))
+                  if (each.kind == PadKind.touch) each,
+              ], wide);
+            },
+          ),
         (label: l10n.gamePadCancel, filled: false, onTap: widget.onClosed),
         (label: l10n.gamePadSave, filled: true, onTap: _save),
       ]),
@@ -526,39 +541,53 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
       GamePills(
         title: l10n.gamePadAddHint,
         pills: [
-          (
-            label: l10n.gamePadDpad,
-            on: false,
-            onTap: () => _add(const PadControl.dpad(x: 0.5, y: 0.5), wide),
-          ),
-          (
-            label: l10n.gamePadLeftStick,
-            on: false,
-            onTap: () => _add(const PadControl.stick(x: 0.5, y: 0.5), wide),
-          ),
-          (
-            label: l10n.gamePadRightStick,
-            on: false,
-            onTap: () =>
-                _add(const PadControl.stick(right: true, x: 0.5, y: 0.5), wide),
-          ),
-          (
-            label: l10n.gamePadTouchpad,
-            on: false,
-            onTap: () => _add(const PadControl.touchpad(x: 0.5, y: 0.5), wide),
-          ),
-          (
-            label: l10n.gamePadAreas,
-            on: false,
-            onTap: () => _add(const PadControl.areas(x: 0.5, y: 0.5), wide),
-          ),
-          for (final button in PadButton.values)
+          for (final right in const [false, true])
             (
-              label: _addName(button),
+              label: _touchName(right),
+              on: false,
+              onTap: () => _add(
+                PadControl.touch(right: right, x: right ? 0.6 : 0.4, y: 0.5),
+                wide,
+              ),
+            ),
+          if (_pad.on) ...[
+            (
+              label: l10n.gamePadDpad,
+              on: false,
+              onTap: () => _add(const PadControl.dpad(x: 0.5, y: 0.5), wide),
+            ),
+            (
+              label: l10n.gamePadLeftStick,
+              on: false,
+              onTap: () => _add(const PadControl.stick(x: 0.5, y: 0.5), wide),
+            ),
+            (
+              label: l10n.gamePadRightStick,
+              on: false,
+              onTap: () => _add(
+                const PadControl.stick(right: true, x: 0.5, y: 0.5),
+                wide,
+              ),
+            ),
+            (
+              label: l10n.gamePadTouchpad,
               on: false,
               onTap: () =>
-                  _add(PadControl.button({button}, x: 0.5, y: 0.5), wide),
+                  _add(const PadControl.touchpad(x: 0.5, y: 0.5), wide),
             ),
+            (
+              label: l10n.gamePadAreas,
+              on: false,
+              onTap: () => _add(const PadControl.areas(x: 0.5, y: 0.5), wide),
+            ),
+            for (final button in PadButton.values)
+              (
+                label: _addName(button),
+                on: false,
+                onTap: () =>
+                    _add(PadControl.button({button}, x: 0.5, y: 0.5), wide),
+              ),
+          ],
         ],
       ),
       _buttons([
@@ -586,30 +615,31 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
     final l10n = context.l10n;
     final scheme = phoneSchemeOf(context);
     return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        child: Row(
-          children: [
-            Text(l10n.gamePadSize, style: const TextStyle(fontSize: 14)),
-            const SizedBox(width: 16),
-            Expanded(
-              child: SizedBox(
-                height: 44,
-                child: M3LevelSlider(
-                  value: (control.size * 100).round(),
-                  min: (PadControl.minSize * 100).round(),
-                  max: (PadControl.maxSize * 100).round(),
-                  scheme: scheme,
-                  label: (value) => '$value%',
-                  onChanged: (value) =>
-                      _change(at, control.copyWith(size: value / 100), wide),
-                  onEnd: () {},
+      if (control.kind != PadKind.touch)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Row(
+            children: [
+              Text(l10n.gamePadSize, style: const TextStyle(fontSize: 14)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: M3LevelSlider(
+                    value: (control.size * 100).round(),
+                    min: (PadControl.minSize * 100).round(),
+                    max: (PadControl.maxSize * 100).round(),
+                    scheme: scheme,
+                    label: (value) => '$value%',
+                    onChanged: (value) =>
+                        _change(at, control.copyWith(size: value / 100), wide),
+                    onEnd: () {},
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       _buttons([
         (
           label: l10n.gamePadRemove,
@@ -675,6 +705,7 @@ class _GamePadEditorState extends ConsumerState<GamePadEditor> {
         ),
       if (control.floating) GameNote(l10n.gamePadAreaHint),
       if (control.kind == PadKind.areas) GameNote(l10n.gamePadAreasHint),
+      if (control.kind == PadKind.touch) GameNote(l10n.gamePadTouchHint),
       if (control.kind == PadKind.touchpad)
         GamePills(
           title: l10n.gamePadBehaviour,

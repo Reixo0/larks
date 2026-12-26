@@ -1938,9 +1938,29 @@
   "@gameMenuPad": {
     "description": "Tile and panel: the controller drawn over a game"
   },
-  "gamePadNotAndroid": "Not for Android",
-  "@gamePadNotAndroid": {
-    "description": "The on-screen controller does not work in Android games yet"
+  "gamePadTriggersOnly": "Triggers only",
+  "@gamePadTriggersOnly": {
+    "description": "The on-screen controller does not show, but the shoulder triggers touch the game"
+  },
+  "gamePadTriggerTouch": "Touches the screen",
+  "@gamePadTriggerTouch": {
+    "description": "What a shoulder trigger does: a touch at a place the owner chose"
+  },
+  "gamePadTriggerTouchHint": "Drag L and R to where they touch under Edit layout.",
+  "@gamePadTriggerTouchHint": {
+    "description": "Under the shoulder triggers, once one touches the screen"
+  },
+  "gamePadTouchLeft": "Left trigger touch",
+  "@gamePadTouchLeft": {
+    "description": "The place the left shoulder trigger touches"
+  },
+  "gamePadTouchRight": "Right trigger touch",
+  "@gamePadTouchRight": {
+    "description": "The place the right shoulder trigger touches"
+  },
+  "gamePadTouchHint": "Drag it to what the trigger should touch. It does not show while you play. Upright and sideways have their own places.",
+  "@gamePadTouchHint": {
+    "description": "In the layout, about the places the shoulder triggers touch"
   },
   "gamePadOn": "On",
   "@gamePadOn": {

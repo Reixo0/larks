@@ -347,7 +347,8 @@ class GameLibrary {
 
   /// The on-screen controller of [id], or what a game without one starts from.
   GamePad pad(String id) =>
-      profile(id).pad ?? GamePad.fromJson(_document['pad']).copyWith(on: false);
+      profile(id).pad ??
+      GamePad.fromJson(_document['pad']).untouched.copyWith(on: false);
 
   GameLibrary withPad(String id, GamePad pad) =>
       withProfile(id, profile(id).copyWith(pad: pad));
@@ -355,7 +356,7 @@ class GameLibrary {
   /// What games without one of their own start from.
   GameLibrary withStartingPad(GamePad pad) => GameLibrary._(<String, Object?>{
     ..._document,
-    'pad': pad.copyWith(on: false).toJson(),
+    'pad': pad.untouched.copyWith(on: false).toJson(),
   });
 
   GameStatsLook get customStats => GameStatsLook.fromJson(_section('stats'));

@@ -155,19 +155,32 @@ class _PadPanelState extends ConsumerState<_PadPanel> {
                   pills: [
                     (
                       label: l10n.gamePadTriggerOff,
-                      on: (right ? pad.rightTrigger : pad.leftTrigger) == null,
+                      on:
+                          !pad.touches(right: right) &&
+                          (right ? pad.rightTrigger : pad.leftTrigger) == null,
                       onTap: () => set(pad.withTrigger(null, right: right)),
+                    ),
+                    (
+                      label: l10n.gamePadTriggerTouch,
+                      on: pad.touches(right: right),
+                      onTap: () {
+                        if (pad.touches(right: right)) return;
+                        set(pad.withTouch(right: right));
+                      },
                     ),
                     for (final button in _forTriggers)
                       (
                         label: padButtonName(button, pad.labels),
                         on:
+                            !pad.touches(right: right) &&
                             (right ? pad.rightTrigger : pad.leftTrigger) ==
-                            button,
+                                button,
                         onTap: () => set(pad.withTrigger(button, right: right)),
                       ),
                   ],
                 ),
+              if (pad.touches(right: false) || pad.touches(right: true))
+                GameNote(l10n.gamePadTriggerTouchHint),
             ],
           ),
         ),

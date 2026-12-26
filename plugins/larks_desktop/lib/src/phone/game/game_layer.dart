@@ -21,6 +21,7 @@ import 'game_menu.dart';
 import 'game_pad_editor.dart' show gamePadEditorProvider;
 import 'game_pad_link.dart';
 import 'game_pad_overlay.dart';
+import 'game_trigger_touches.dart';
 import 'game_stats_overlay.dart';
 
 /// What the phone does around the game in front: the handle that opens its
@@ -99,6 +100,9 @@ class _GameLayerState extends ConsumerState<GameLayer> {
         );
     final link = ref.watch(gamePadLinkProvider);
     final pad = ref.watch(gameLibraryProvider.select((l) => l.pad(game.id)));
+    final turned = ref.watch(
+      displayLayoutProvider.select((l) => l?.mainOutput?.transform.index ?? 0),
+    );
     // Clear of the status bar where the game leaves it up.
     final top = barHidden ? 8.0 : 40.0;
     final moving = ref.read(referenceShellProvider.notifier).deck.presenting;
@@ -134,6 +138,19 @@ class _GameLayerState extends ConsumerState<GameLayer> {
                 builder: (context, moving, _) => moving
                     ? const SizedBox.shrink()
                     : GamePadOverlay(pad: pad, link: link),
+              ),
+            ),
+          if (!covered && link != null && pad.used)
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: moving,
+                builder: (context, moving, _) => moving
+                    ? const SizedBox.shrink()
+                    : GameTriggerTouches(
+                        pad: pad,
+                        link: link,
+                        transform: turned,
+                      ),
               ),
             ),
           if (!covered)

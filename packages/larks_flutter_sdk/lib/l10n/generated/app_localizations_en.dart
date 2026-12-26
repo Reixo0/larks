@@ -1341,7 +1341,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gameMenuPad => 'Touch controls';
 
   @override
-  String get gamePadNotAndroid => 'Not for Android';
+  String get gamePadTriggersOnly => 'Triggers only';
+
+  @override
+  String get gamePadTriggerTouch => 'Touches the screen';
+
+  @override
+  String get gamePadTriggerTouchHint =>
+      'Drag L and R to where they touch under Edit layout.';
+
+  @override
+  String get gamePadTouchLeft => 'Left trigger touch';
+
+  @override
+  String get gamePadTouchRight => 'Right trigger touch';
+
+  @override
+  String get gamePadTouchHint =>
+      'Drag it to what the trigger should touch. It does not show while you play. Upright and sideways have their own places.';
 
   @override
   String get gamePadOn => 'On';

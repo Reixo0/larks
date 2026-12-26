@@ -131,7 +131,8 @@ class _ControlsState extends State<_Controls> {
   Widget build(BuildContext context) => Stack(
     clipBehavior: Clip.none,
     children: [
-      for (final (at, control) in widget.controls.indexed) _placed(at, control),
+      for (final (at, control) in widget.controls.indexed)
+        if (control.kind != PadKind.touch) _placed(at, control),
     ],
   );
 

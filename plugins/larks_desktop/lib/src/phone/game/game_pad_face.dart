@@ -76,6 +76,23 @@ class PadFace extends StatelessWidget {
     if (control.kind == PadKind.areas) {
       label = Icon(Icons.control_camera_rounded, size: w * 0.52, color: ink);
     }
+    if (control.kind == PadKind.touch) {
+      label = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.touch_app_rounded, size: h * 0.36, color: ink),
+          Text(
+            control.right ? 'R' : 'L',
+            style: TextStyle(
+              fontSize: h * 0.26,
+              height: 1.1,
+              fontWeight: FontWeight.w600,
+              color: ink,
+            ),
+          ),
+        ],
+      );
+    }
     if (control.kind == PadKind.touchpad) {
       label = Icon(
         _icon(PadButton.touchpad),
@@ -127,7 +144,7 @@ class _PadPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     switch (control.kind) {
-      case PadKind.button || PadKind.areas:
+      case PadKind.button || PadKind.areas || PadKind.touch:
         _button(canvas, size);
       case PadKind.dpad:
         _dpad(canvas, size);

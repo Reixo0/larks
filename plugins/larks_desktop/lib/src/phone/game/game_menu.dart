@@ -657,13 +657,12 @@ class _GameMenuState extends ConsumerState<GameMenu>
         hold: () => ref
             .read(gameLibraryProvider.notifier)
             .setPad(_game.id, pad.copyWith(on: !pad.on)),
-        subtitle: _game.kind == GameKind.android
-            ? l10n.gamePadNotAndroid
-            : pad.on
+        subtitle: pad.on
             ? l10n.gamePadOn
+            : pad.used
+            ? l10n.gamePadTriggersOnly
             : l10n.gamePadOff,
-        active: pad.on && _game.kind != GameKind.android,
-        enabled: _game.kind != GameKind.android,
+        active: pad.used,
       ),
       _GameTile(
         'silent',

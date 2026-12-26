@@ -73,6 +73,10 @@ enum PadKind {
   /// Switches the sticks' areas off and on, so that the game can be touched
   /// where they are.
   areas,
+
+  /// Where one of the phone's shoulder triggers touches the game. It takes no
+  /// finger, and does not show while the game is played.
+  touch,
 }
 
 /// One thing to touch on the on-screen controller.
@@ -121,6 +125,17 @@ class PadControl {
       buttons = const {},
       latch = false,
       right = false,
+      floating = false,
+      follows = false,
+      areaW = 0,
+      areaH = 0,
+      click = false;
+
+  const PadControl.touch({required this.x, required this.y, this.right = false})
+    : kind = PadKind.touch,
+      buttons = const {},
+      size = 1,
+      latch = false,
       floating = false,
       follows = false,
       areaW = 0,
@@ -212,7 +227,7 @@ class PadControl {
   /// A button that stays down until it is pressed again.
   final bool latch;
 
-  /// The right stick, not the left.
+  /// The right stick or shoulder trigger, not the left.
   final bool right;
 
   /// A stick whose middle is wherever the finger lands in its area.
@@ -236,6 +251,7 @@ class PadControl {
       PadKind.stick => (124.0, 124.0),
       PadKind.touchpad => (192.0, 108.0),
       PadKind.areas => (44.0, 44.0),
+      PadKind.touch => (56.0, 56.0),
       PadKind.button when buttons.length > 1 => (64.0, 44.0),
       PadKind.button => switch (buttons.first) {
         PadButton.l1 ||
@@ -311,6 +327,7 @@ class PadControl {
       'areaH': areaH,
     },
     if (kind == PadKind.stick || kind == PadKind.touchpad) 'click': click,
+    if (kind == PadKind.touch) 'right': right,
     'x': x,
     'y': y,
     'size': size,
@@ -385,10 +402,42 @@ class GamePad {
   GamePad withControls(List<PadControl> controls, {required bool wide}) =>
       wide ? copyWith(landscape: controls) : copyWith(portrait: controls);
 
+  /// Whether that shoulder trigger touches the game somewhere, held one way
+  /// at least. It presses no button then.
+  bool touches({required bool right}) => [
+    ...landscape,
+    ...portrait,
+  ].any((each) => each.kind == PadKind.touch && each.right == right);
+
+  /// Whether the game needs `nx809j-gamepad` for anything.
+  bool get used => on || touches(right: false) || touches(right: true);
+
+  static List<PadControl> _without(List<PadControl> controls, bool right) => [
+    for (final each in controls)
+      if (each.kind != PadKind.touch || each.right != right) each,
+  ];
+
+  /// Without the places the triggers touch: those are one game's alone.
+  GamePad get untouched => copyWith(
+    landscape: _without(_without(landscape, true), false),
+    portrait: _without(_without(portrait, true), false),
+  );
+
+  /// The trigger touches the game, first in the middle of its side.
+  GamePad withTouch({required bool right}) {
+    final spot = PadControl.touch(right: right, x: right ? 0.7 : 0.3, y: 0.5);
+    final pad = withTrigger(null, right: right);
+    return pad.copyWith(
+      landscape: [...pad.landscape, spot],
+      portrait: [...pad.portrait, spot],
+    );
+  }
+
+  /// The trigger presses [button], or nothing, and touches nothing.
   GamePad withTrigger(PadButton? button, {required bool right}) => GamePad(
     on: on,
-    landscape: landscape,
-    portrait: portrait,
+    landscape: _without(landscape, right),
+    portrait: _without(portrait, right),
     opacity: opacity,
     labels: labels,
     vibrate: vibrate,
@@ -429,11 +478,21 @@ class GamePad {
     'rightTrigger': rightTrigger?.name,
   };
 
-  /// The line that tells `nx809j-gamepad` how this game wants it.
-  String get request => jsonEncode({
-    'gyro': gyro,
-    'triggers': [leftTrigger?.mask ?? 0, rightTrigger?.mask ?? 0],
-  });
+  /// What `nx809j-gamepad` is told about how this game wants it. A game that
+  /// sees a controller may stop taking touches, so it only sees one that
+  /// shows.
+  Map<String, Object?> get request {
+    int pressed(PadButton? button, {required bool right}) =>
+        !on || touches(right: right) ? 0 : button?.mask ?? 0;
+    return {
+      'pad': on,
+      'gyro': on && gyro,
+      'triggers': [
+        pressed(leftTrigger, right: false),
+        pressed(rightTrigger, right: true),
+      ],
+    };
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -485,15 +544,50 @@ const padPortrait = <PadControl>[
 typedef PadPoint = ({double x, double y});
 
 /// Where the middle of [control] is on a screen this large, in dp: never so
-/// near an edge that some of it is off the screen.
+/// near an edge that some of it is off the screen, nor a trigger's touch where
+/// it would be a swipe for the shade or for home.
 PadPoint padMiddle(PadControl control, double width, double height) {
-  final (:w, :h) = control.extent;
+  final (:w, :h) = control.kind == PadKind.touch
+      ? (w: control.extent.w, h: 72.0)
+      : control.extent;
   double within(double at, double all, double half) =>
       half * 2 >= all ? all / 2 : (at * all).clamp(half, all - half);
   return (
     x: within(control.x, width, w / 2),
     y: within(control.y, height, h / 2),
   );
+}
+
+/// Where each trigger, the left one first, touches a screen this large that is
+/// turned by [transform] (the index of its `LarksOutputTransform`): across and
+/// down the panel as it is built in, 0 to 1.
+List<List<List<double>>> triggerTouches(
+  List<PadControl> controls,
+  double width,
+  double height,
+  int transform,
+) => [
+  for (final right in const [false, true])
+    [
+      for (final each in controls)
+        if (each.kind == PadKind.touch && each.right == right)
+          _onPanel(padMiddle(each, width, height), width, height, transform),
+    ],
+];
+
+/// The way back from what the shell makes of a touch on the turned panel.
+List<double> _onPanel(PadPoint at, double width, double height, int transform) {
+  final (x, y) = (at.x / width, at.y / height);
+  return switch (transform) {
+    1 => [y, 1 - x],
+    2 => [1 - x, 1 - y],
+    3 => [1 - y, x],
+    4 => [1 - x, y],
+    5 => [y, x],
+    6 => [x, 1 - y],
+    7 => [1 - y, 1 - x],
+    _ => [x, y],
+  };
 }
 
 /// [at] drawn to the line of whichever of [others] is nearest, across and

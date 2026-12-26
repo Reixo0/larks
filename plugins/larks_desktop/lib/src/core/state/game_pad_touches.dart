@@ -97,6 +97,8 @@ class PadTouches {
         if (press) presses++;
         _tapped[on] = milliseconds;
         _fingers[finger] = _Finger(on, at, press: press)..contact = free;
+      case PadKind.touch:
+        break;
     }
   }
 
@@ -168,7 +170,7 @@ class PadTouches {
               ? 0
               : (control.right ? PadButton.r3 : PadButton.l3).mask,
         PadKind.touchpad => finger.press ? PadButton.touchpad.mask : 0,
-        PadKind.areas => 0,
+        PadKind.areas || PadKind.touch => 0,
       };
     }
     // No game expects both at once.
@@ -247,7 +249,7 @@ class PadTouches {
           base = finger.base;
         case PadKind.touchpad:
           down = down || finger.press;
-        case PadKind.areas:
+        case PadKind.areas || PadKind.touch:
           break;
       }
     }
@@ -313,7 +315,9 @@ class PadTouches {
     int? best;
     var least = double.infinity;
     for (var each = 0; each < controls.length; each++) {
-      if (floats(each) != floating) continue;
+      if (floats(each) != floating || controls[each].kind == PadKind.touch) {
+        continue;
+      }
       final (:w, :h) = controls[each].reachWith(areas: areas);
       final off = _within(each, at, w, h);
       if (off <= 1 && off < least) {

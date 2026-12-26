@@ -36,9 +36,10 @@ void main() {
             ),
             PadControl.touchpad(x: 0.4, y: 0.2, click: false),
             PadControl.areas(x: 0.6, y: 0.2, size: 1.2),
+            PadControl.touch(right: true, x: 0.7, y: 0.4),
           ],
         )
-        .withTrigger(PadButton.r2, right: true);
+        .withTrigger(PadButton.l2, right: false);
     final json = jsonDecode(jsonEncode(pad)) as Map<String, Object?>;
     expect(GamePad.fromJson(json), pad);
     (json['landscape']! as List).addAll([
@@ -65,6 +66,84 @@ void main() {
     library = library.withPad('one', library.pad('one').copyWith(on: true));
     expect(library.pad('one').on, isTrue);
     expect(library.pad('two').on, isFalse);
+  });
+
+  test('a trigger touches the game or presses a button, not both', () {
+    final pad = const GamePad(on: true)
+        .withTrigger(PadButton.l2, right: false)
+        .withTouch(right: true);
+    expect(pad.touches(right: true), isTrue);
+    expect(pad.touches(right: false), isFalse);
+    expect(pad.request, {
+      'pad': true,
+      'gyro': false,
+      'triggers': [PadButton.l2.mask, 0],
+    });
+    final touching = pad.withTouch(right: false);
+    expect(touching.leftTrigger, isNull);
+    // Without the controller a game sees none, but the triggers still touch.
+    final off = touching.copyWith(on: false, gyro: true);
+    expect(off.used, isTrue);
+    expect(off.request, {
+      'pad': false,
+      'gyro': false,
+      'triggers': [0, 0],
+    });
+    final pressing = touching.withTrigger(PadButton.a, right: true);
+    expect(pressing.touches(right: true), isFalse);
+    expect(
+      pressing.landscape.where((c) => c.kind == PadKind.touch),
+      hasLength(1),
+    );
+    expect(off.untouched.used, isFalse);
+    expect(off.untouched.landscape, hasLength(padLandscape.length));
+  });
+
+  test('games do not start with the places another one is touched', () {
+    final library = GameLibrary.empty
+        .withPad('one', const GamePad().withTouch(right: true))
+        .withStartingPad(const GamePad(on: true).withTouch(right: false));
+    expect(library.pad('one').used, isTrue);
+    expect(library.pad('two').used, isFalse);
+  });
+
+  test('a trigger touches the same place however the phone is turned', () {
+    // As the shell turns a touch on the panel into one on the screen.
+    (double, double) onScreen(double x, double y, int transform) =>
+        switch (transform) {
+          1 => (1 - y, x),
+          2 => (1 - x, 1 - y),
+          3 => (y, 1 - x),
+          4 => (1 - x, y),
+          5 => (y, x),
+          6 => (x, 1 - y),
+          7 => (1 - y, 1 - x),
+          _ => (x, y),
+        };
+    const spots = [
+      PadControl.touch(x: 0.25, y: 0.6),
+      PadControl.button({PadButton.a}, x: 0.5, y: 0.5),
+      PadControl.touch(right: true, x: 0.8, y: 0.3),
+      PadControl.touch(right: true, x: 0.9, y: 1),
+    ];
+    for (var transform = 0; transform < 8; transform++) {
+      final [left, right] = triggerTouches(spots, _w, _h, transform);
+      expect(left, hasLength(1));
+      expect(right, hasLength(2));
+      final (x, y) = onScreen(left[0][0], left[0][1], transform);
+      expect(x, closeTo(0.25, 1e-9));
+      expect(y, closeTo(0.6, 1e-9));
+      // Clear of the strip that is swiped for home.
+      final (_, low) = onScreen(right[1][0], right[1][1], transform);
+      expect(low * _h, closeTo(_h - 36, 1e-6));
+    }
+  });
+
+  test('no finger is on the place a trigger touches', () {
+    final touches = _on(const [PadControl.touch(x: 0.5, y: 0.5)]);
+    expect(touches.takes((x: _w / 2, y: _h / 2)), isFalse);
+    touches.down(1, (x: _w / 2, y: _h / 2), 0);
+    expect((touches.presses, touches.line), (0, PadTouches.rest));
   });
 
   test('fingers on several things at once', () {

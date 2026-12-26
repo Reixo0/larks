@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
@@ -50,11 +51,8 @@ class GamePadLinkHolder extends Notifier<GamePadLink?> {
                 .any((w) => w.objectId == _game?.windowObjectId)
             ? _game
             : null);
-    // Android's apps see no controllers yet.
-    final pad = game == null || game.kind == GameKind.android
-        ? null
-        : library.pad(game.id);
-    if (pad == null || !pad.on) {
+    final pad = game == null ? null : library.pad(game.id);
+    if (pad == null || !pad.used) {
       _link?.close();
       _link = null;
       _game = null;
@@ -73,14 +71,16 @@ class GamePadLinkHolder extends Notifier<GamePadLink?> {
   }
 }
 
-/// The socket `nx809j-gamepad` looks for: while it is there, the game sees
-/// one more controller, which does what the lines sent here say.
+/// The socket `nx809j-gamepad` looks for: while it is there, the shoulder
+/// triggers and one more controller do what the lines sent here say.
 class GamePadLink {
   ServerSocket? _server;
   final _clients = <Socket>[];
   File? _path;
   bool _closed = false;
   String _line = PadTouches.rest;
+  Map<String, Object?> _asked = const {};
+  List<List<List<double>>> _touch = noTouch;
   String _request = '';
 
   /// Whether the sticks' areas are on; the switch among the controls turns
@@ -93,7 +93,22 @@ class GamePadLink {
   /// Whether the shoulder triggers are felt.
   bool vibrate = true;
 
-  set request(String request) {
+  static const noTouch = <List<List<double>>>[[], []];
+
+  /// What the game's layout wants.
+  set request(Map<String, Object?> asked) {
+    _asked = asked;
+    _ask();
+  }
+
+  /// Where the triggers touch the screen now, as [triggerTouches] says.
+  set touch(List<List<List<double>>> touch) {
+    _touch = touch;
+    _ask();
+  }
+
+  void _ask() {
+    final request = jsonEncode({..._asked, 'touch': _touch});
     if (request == _request) return;
     _request = request;
     _tell(request);

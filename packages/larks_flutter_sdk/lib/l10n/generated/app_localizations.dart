@@ -2382,11 +2382,41 @@ abstract class AppLocalizations {
   /// **'Touch controls'**
   String get gameMenuPad;
 
-  /// The on-screen controller does not work in Android games yet
+  /// The on-screen controller does not show, but the shoulder triggers touch the game
   ///
   /// In en, this message translates to:
-  /// **'Not for Android'**
-  String get gamePadNotAndroid;
+  /// **'Triggers only'**
+  String get gamePadTriggersOnly;
+
+  /// What a shoulder trigger does: a touch at a place the owner chose
+  ///
+  /// In en, this message translates to:
+  /// **'Touches the screen'**
+  String get gamePadTriggerTouch;
+
+  /// Under the shoulder triggers, once one touches the screen
+  ///
+  /// In en, this message translates to:
+  /// **'Drag L and R to where they touch under Edit layout.'**
+  String get gamePadTriggerTouchHint;
+
+  /// The place the left shoulder trigger touches
+  ///
+  /// In en, this message translates to:
+  /// **'Left trigger touch'**
+  String get gamePadTouchLeft;
+
+  /// The place the right shoulder trigger touches
+  ///
+  /// In en, this message translates to:
+  /// **'Right trigger touch'**
+  String get gamePadTouchRight;
+
+  /// In the layout, about the places the shoulder triggers touch
+  ///
+  /// In en, this message translates to:
+  /// **'Drag it to what the trigger should touch. It does not show while you play. Upright and sideways have their own places.'**
+  String get gamePadTouchHint;
 
   /// The on-screen controller shows
   ///
