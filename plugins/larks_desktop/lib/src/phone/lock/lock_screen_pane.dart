@@ -625,6 +625,13 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
             child: Stack(
               fit: StackFit.expand,
               children: [
+                if (!widget.desktop)
+                  CustomPaint(
+                    painter: _KeyguardScrimPainter(
+                      ambient: widget.ambient,
+                      bouncer: _credentialReveal,
+                    ),
+                  ),
                 _fadeLockContent([
                   CompositedTranslation(
                     translation: _face,
@@ -660,6 +667,12 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                     ),
                   ),
                 ],
+                if (!widget.desktop && !widget.ambientOnly)
+                  _fadeLockContent([
+                    _LockPulse(
+                      hidden: credentialShown || widget.ambientCharging,
+                    ),
+                  ]),
                 // The status icons stay put like a status bar while the face
                 // slides.
                 if (lockSettings.showSystemStatus && widget.desktop)

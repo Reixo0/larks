@@ -6422,4 +6422,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String glanceDateTime(int day, String month, String time) {
     return '$day $month at $time';
   }
+
+  @override
+  String get weatherClear => 'Clear';
+
+  @override
+  String get weatherMostlyClear => 'Mostly clear';
+
+  @override
+  String get weatherPartlyCloudy => 'Partly cloudy';
+
+  @override
+  String get weatherCloudy => 'Cloudy';
+
+  @override
+  String get weatherFog => 'Fog';
+
+  @override
+  String get weatherDrizzle => 'Drizzle';
+
+  @override
+  String get weatherRain => 'Rain';
+
+  @override
+  String get weatherHeavyRain => 'Heavy rain';
+
+  @override
+  String get weatherSleet => 'Sleet';
+
+  @override
+  String get weatherSnow => 'Snow';
+
+  @override
+  String get weatherStorm => 'Thunderstorm';
 }

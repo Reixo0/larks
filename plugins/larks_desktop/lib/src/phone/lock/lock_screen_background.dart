@@ -84,6 +84,39 @@ class _LockBackdropState extends ConsumerState<_LockBackdrop> {
   }
 }
 
+/// Android's scrim behind the lock screen's content (ScrimController's
+/// KEYGUARD_SCRIM_ALPHA): it darkens any wallpaper by a fifth, so the clock
+/// and the icons read over it. The always-on display and the PIN's page have
+/// darkness of their own.
+class _KeyguardScrimPainter extends CustomPainter {
+  _KeyguardScrimPainter({
+    this.ambient = kAlwaysDismissedAnimation,
+    this.bouncer = kAlwaysDismissedAnimation,
+  }) : super(repaint: Listenable.merge([ambient, bouncer]));
+
+  static const double alpha = 0.2;
+
+  final Animation<double> ambient;
+  final Animation<double> bouncer;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shown =
+        (1 - ambient.value).clamp(0.0, 1.0) *
+        (1 - bouncer.value).clamp(0.0, 1.0);
+    if (shown <= 0) return;
+    // Round-rect geometry, as in _LockFillPainter.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(0.01)),
+      Paint()..color = const Color(0xFF000000).withValues(alpha: alpha * shown),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KeyguardScrimPainter old) =>
+      old.ambient != ambient || old.bouncer != bouncer;
+}
+
 /// EvolutionX's Media cover art on the lock screen (`ls_media_art_enabled`):
 /// cross-fades the playing track's album art over the lock wallpaper with
 /// configurable filter (none/blur/grayscale/grayscale+blur/tint), fade scrim,
@@ -154,7 +187,12 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
       5 => _invert,
       _ => null,
     };
-    final fadeAlpha = (settings.mediaArtFade / 100.0).clamp(0.0, 1.0);
+    // Android's art lies over the lock screen's scrim, ours under it.
+    final fadeAlpha =
+        (1 -
+                (1 - settings.mediaArtFade / 100.0) /
+                    (1 - _KeyguardScrimPainter.alpha))
+            .clamp(0.0, 1.0);
     final aodDim = (settings.mediaArtAodDim / 100.0).clamp(0.0, 1.0);
 
     Widget art;
@@ -198,8 +236,9 @@ class _LockMediaArtBackdrop extends ConsumerWidget {
 }
 
 /// The album art over the whole screen, blurred once instead of in every
-/// frame. The blur is the image's own: as a layer's ([ImageFiltered]) Impeller
-/// fades it out towards the edges, clamped or not, and shows what is below.
+/// frame. Impeller fades a blur out towards the edges of what it blurs,
+/// clamped or not, and shows what is below: so the art goes on beyond the
+/// screen, and only its even middle is kept.
 class _LockArt extends StatefulWidget {
   const _LockArt({
     required this.image,
@@ -276,31 +315,76 @@ class _LockArtState extends State<_LockArt> {
     final paint = Paint()
       ..filterQuality = FilterQuality.medium
       ..colorFilter = widget.colorFilter;
-    if (widget.blurSigma > 0) {
-      paint.imageFilter = ImageFilter.blur(
-        sigmaX: widget.blurSigma,
-        sigmaY: widget.blurSigma,
-        tileMode: TileMode.clamp,
-      );
-    }
-    canvas.drawImageRect(
-      art,
-      Alignment.center.inscribe(fitted.source, Offset.zero & whole),
-      Offset.zero & size,
-      paint,
+    final source = Alignment.center.inscribe(
+      fitted.source,
+      Offset.zero & whole,
     );
+    if (widget.blurSigma <= 0) {
+      canvas.drawImageRect(art, source, Offset.zero & size, paint);
+      return;
+    }
+    final cover = size.width / source.width;
+    final shader = ui.ImageShader(
+      art,
+      TileMode.clamp,
+      TileMode.clamp,
+      (Matrix4.diagonal3Values(cover, cover, 1)
+            ..setTranslationRaw(-source.left * cover, -source.top * cover, 0))
+          .storage,
+      filterQuality: FilterQuality.medium,
+    );
+    canvas.drawRect(
+      (Offset.zero & size).inflate(widget.blurSigma * 4),
+      paint
+        ..shader = shader
+        ..imageFilter = ImageFilter.blur(
+          sigmaX: widget.blurSigma,
+          sigmaY: widget.blurSigma,
+          tileMode: TileMode.clamp,
+        ),
+    );
+    shader.dispose();
   }
+
+  /// The last blurred art, kept for the next lock: drawing it anew would
+  /// hold up the animation the lock screen appears under.
+  static ({
+    ui.Image art,
+    Size size,
+    double sigma,
+    ColorFilter? filter,
+    ui.Image drawn,
+  })?
+  _kept;
 
   ui.Image _draw(ui.Image art, Size size) {
     final drawn = _drawn;
     if (drawn != null && _drawnSize == size) return drawn;
     _forget();
+    final kept = _kept;
+    if (kept != null &&
+        kept.art.isCloneOf(art) &&
+        kept.size == size &&
+        kept.sigma == widget.blurSigma &&
+        kept.filter == widget.colorFilter) {
+      _drawnSize = size;
+      return _drawn = kept.drawn.clone();
+    }
     final recorder = ui.PictureRecorder();
     _paint(Canvas(recorder), art, size);
     final picture = recorder.endRecording();
     _drawnSize = size;
     final image = picture.toImageSync(size.width.ceil(), size.height.ceil());
     picture.dispose();
+    kept?.art.dispose();
+    kept?.drawn.dispose();
+    _kept = (
+      art: art.clone(),
+      size: size,
+      sigma: widget.blurSigma,
+      filter: widget.colorFilter,
+      drawn: image.clone(),
+    );
     return _drawn = image;
   }
 
@@ -1361,7 +1445,16 @@ class _LockDepthForegroundState extends ConsumerState<_LockDepthForeground> {
               matrix.storage,
               filterQuality: FilterQuality.medium,
             ),
-            child: const _LockBackdrop(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const _LockBackdrop(),
+                // As dark as the scene around it; the always-on picture has
+                // no scrim.
+                if (widget.spread <= 0)
+                  CustomPaint(painter: _KeyguardScrimPainter()),
+              ],
+            ),
           ),
         );
       },

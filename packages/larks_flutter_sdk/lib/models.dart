@@ -17,6 +17,7 @@ export 'src/models/audio.dart'
         AudioRoleLevel;
 export 'src/models/mobile_window_fit.dart'
     show mobileWindowFrameRect, mobileWindowFillsParent;
+export 'src/models/weather.dart' show WeatherNow, WeatherSky;
 export 'src/models/clipboard_history.dart'
     show
         ClipboardHistoryContentKind,
@@ -37,8 +38,7 @@ export 'src/models/larks_window.dart'
         LarksWindow,
         LarksWindowContentKind,
         LarksWindowOpacityClass;
-export 'src/models/larks_pet.dart'
-    show LarksPet, LarksPetHold, LarksWindowHold;
+export 'src/models/larks_pet.dart' show LarksPet, LarksPetHold, LarksWindowHold;
 export 'src/models/larks_window_event.dart'
     show
         LarksWindowActionEvent,

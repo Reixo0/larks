@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' show ColorScheme;
@@ -612,38 +614,70 @@ Future<ColorScheme?> phoneMediaArtColorScheme(String url) async {
   } else {
     return null;
   }
+  return pictureScheme(path, 'content', phoneContentColorScheme, square: true);
+}
+
+/// The schemes of the last few pictures: a new media card, made at every
+/// lock, must not search the same cover's colours again.
+final Map<(String, String, DateTime, int), Future<ColorScheme?>>
+_pictureSchemes = {};
+
+/// The scheme [build] makes from the best seed of the picture at [path],
+/// scaled to 112 wide as WallpaperColors does ([square]: and high). [kind]
+/// names what [build] makes. Null for a picture that cannot be read.
+Future<ColorScheme?> pictureScheme(
+  String path,
+  String kind,
+  ColorScheme Function(int seed) build, {
+  bool square = false,
+}) async {
+  final file = await File(path).stat();
+  if (file.type != FileSystemEntityType.file) return null;
+  final key = (path, kind, file.modified, file.size);
+  final known = _pictureSchemes.remove(key);
+  if (known != null) return _pictureSchemes[key] = known;
+  if (_pictureSchemes.length >= 8) {
+    _pictureSchemes.remove(_pictureSchemes.keys.first);
+  }
+  return _pictureSchemes[key] = _readPictureScheme(path, build, square);
+}
+
+Future<ColorScheme?> _readPictureScheme(
+  String path,
+  ColorScheme Function(int seed) build,
+  bool square,
+) async {
   try {
     final bytes = await File(path).readAsBytes();
     final codec = await ui.instantiateImageCodec(
       bytes,
       targetWidth: 112,
-      targetHeight: 112,
+      targetHeight: square ? 112 : null,
     );
     final frame = await codec.getNextFrame();
-    final data = await frame.image.toByteData(
-      format: ui.ImageByteFormat.rawRgba,
-    );
+    codec.dispose();
+    final data = await frame.image.toByteData();
     frame.image.dispose();
     if (data == null) return null;
-    final rgba = data.buffer.asUint8List();
-    final pixels = <int>[];
-    for (var i = 0; i + 3 < rgba.length; i += 4) {
-      final a = rgba[i + 3];
-      if (a < 255) continue;
-      final r = rgba[i];
-      final g = rgba[i + 1];
-      final b = rgba[i + 2];
-      pixels.add((a << 24) | (r << 16) | (g << 8) | b);
-    }
-    if (pixels.isEmpty) return null;
-    final quantized = await QuantizerCelebi().quantize(pixels, 128);
-    final scored = Score.score(quantized.colorToCount);
-    if (scored.isEmpty) return null;
-    return phoneContentColorScheme(scored.first, dark: false);
+    final seed = await _seedOf(data.buffer.asUint8List());
+    return seed == null ? null : build(seed);
   } on Object {
     return null;
   }
 }
+
+/// Away from the thread that draws: on the phone the search takes as long as
+/// ten frames.
+Future<int?> _seedOf(Uint8List rgba) => Isolate.run(() async {
+  final pixels = <int>[
+    for (var i = 0; i + 3 < rgba.length; i += 4)
+      if (rgba[i + 3] == 255)
+        0xff000000 | rgba[i] << 16 | rgba[i + 1] << 8 | rgba[i + 2],
+  ];
+  if (pixels.isEmpty) return null;
+  final quantized = await QuantizerCelebi().quantize(pixels, 128);
+  return Score.score(quantized.colorToCount).firstOrNull;
+});
 
 /// The scrim Android's classic shade lays over the blurred scene
 /// (shade_panel_scrim: #404040 at 0.4). It is a fixed colour in Android

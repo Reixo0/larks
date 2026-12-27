@@ -105,9 +105,11 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
         _mode = mode;
         _frozenTextureId = frozenTexture;
       });
-      _controller
-        ..duration = androidDuration(_offDurationMs)
-        ..forward(from: 0.0).then((_) async {
+      final frames = _FrameGaps(_controller);
+      _controller.duration = androidDuration(_offDurationMs);
+      _controller.forward(from: 0.0)
+        ..whenCompleteOrCancel(frames.done)
+        ..then((_) async {
           if (!mounted || _mode != mode) return;
           setState(() {
             _mode = _PowerAnimMode.dark;
@@ -461,4 +463,34 @@ class _PowerButtonRevealPainter extends CustomPainter {
       oldDelegate.revealAmount != revealAmount ||
       oldDelegate.powerButtonYFraction != powerButtonYFraction ||
       oldDelegate.centerXFraction != centerXFraction;
+}
+
+/// Notes in the log when an animation stalled: how many frames it had, and
+/// the longest wait between two.
+class _FrameGaps {
+  _FrameGaps(this._animation) {
+    _animation.addListener(_frame);
+  }
+
+  final Animation<double> _animation;
+  final Stopwatch _clock = Stopwatch()..start();
+  int _frames = 0;
+  int _last = 0;
+  int _longest = 0;
+
+  void _frame() {
+    final now = _clock.elapsedMilliseconds;
+    _longest = math.max(_longest, now - _last);
+    _last = now;
+    _frames++;
+  }
+
+  void done() {
+    _animation.removeListener(_frame);
+    if (_longest < 50) return;
+    debugPrint(
+      'screen-off animation stalled: $_frames frames in '
+      '${_clock.elapsedMilliseconds} ms, longest wait $_longest ms',
+    );
+  }
 }

@@ -59,6 +59,14 @@ class _KeyguardGeometry {
   /// (date_weather_view_height).
   static const double smallDateGap = 16;
   static const double largeDateGap = 21.5;
+
+  /// The weather's own line: from the large clock's date's middle, or up
+  /// from the small clock's end so the notifications stay where they are;
+  /// as tall as its picture (keyguard_weather_area,
+  /// weather_image_max_size), and the room at its end.
+  static const double weatherGap = 18;
+  static const double weatherHeight = 20;
+  static const double weatherEnd = 24;
   static const double dateHeight = 48;
   static const double dateTextSize = 16;
 
@@ -265,6 +273,17 @@ class _KeyguardClock extends ConsumerWidget {
         ).width;
         final date = localizedShortDate(context, now);
         final dateStyle = _keyguardDateStyle(geometry.dp);
+        final dp = geometry.dp;
+        final dateLeft =
+            geometry.smallBox.left +
+            timeWidth +
+            _KeyguardGeometry.smallDateGap * dp;
+        Widget weather({bool centred = false}) => _KeyguardWeather(
+          style: dateStyle,
+          dp: dp,
+          doze: doze,
+          centred: centred,
+        );
         return IgnorePointer(
           child: Stack(
             fit: StackFit.expand,
@@ -282,26 +301,36 @@ class _KeyguardClock extends ConsumerWidget {
                 ),
               ),
               Positioned(
-                left:
-                    geometry.smallBox.left +
-                    timeWidth +
-                    _KeyguardGeometry.smallDateGap * geometry.dp,
-                right: 0,
+                left: dateLeft,
+                right: _KeyguardGeometry.weatherEnd * dp,
                 top: geometry.smallBox.top,
                 height: geometry.smallBox.height,
                 child: FadeTransition(
                   opacity: smallOpacity,
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      date,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
-                      textScaler: TextScaler.noScaling,
+                    child: _KeyguardDate(
+                      date: date,
                       style: dateStyle,
+                      dp: dp,
+                      doze: doze,
+                      stacked: true,
                     ),
                   ),
+                ),
+              ),
+              Positioned(
+                left: _KeyguardGeometry.weatherEnd * dp,
+                right: _KeyguardGeometry.weatherEnd * dp,
+                top:
+                    geometry.largeDateBox.center.dy +
+                    (_KeyguardGeometry.weatherGap +
+                            (caption == null ? 0 : 10)) *
+                        dp,
+                height: _KeyguardGeometry.weatherHeight * dp,
+                child: FadeTransition(
+                  opacity: ReverseAnimation(largeOpacity),
+                  child: weather(centred: true),
                 ),
               ),
               Positioned.fromRect(
@@ -311,11 +340,11 @@ class _KeyguardClock extends ConsumerWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        date,
-                        maxLines: 1,
-                        textScaler: TextScaler.noScaling,
+                      _KeyguardDate(
+                        date: date,
                         style: dateStyle,
+                        dp: dp,
+                        doze: doze,
                       ),
                       if (caption != null)
                         Text(
@@ -336,18 +365,180 @@ class _KeyguardClock extends ConsumerWidget {
   }
 }
 
-/// The date and the bottom line: white with Android's keyguard text shadow
-/// (a soft key shadow and a tight ambient one).
+/// The weather's picture, which loses its color on the always-on display.
+class _KeyguardWeatherIcon extends StatelessWidget {
+  const _KeyguardWeatherIcon({
+    required this.weather,
+    required this.size,
+    required this.doze,
+    required this.shadows,
+  });
+
+  final WeatherNow weather;
+  final double size;
+  final Animation<double> doze;
+  final List<Shadow>? shadows;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = weatherIcon(weather);
+    final grey = HSLColor.fromColor(color).withSaturation(0).toColor();
+    return AnimatedBuilder(
+      animation: doze,
+      builder: (context, _) => Icon(
+        icon,
+        size: size,
+        color: Color.lerp(color, grey, doze.value.clamp(0, 1)),
+        shadows: shadows,
+      ),
+    );
+  }
+}
+
+/// The smartspace's date and, unless the weather has its own line, the
+/// weather in short: beside the date under the large clock, and under the
+/// date ([stacked], with either weather) beside the small one.
+class _KeyguardDate extends ConsumerWidget {
+  const _KeyguardDate({
+    required this.date,
+    required this.style,
+    required this.dp,
+    required this.doze,
+    this.stacked = false,
+  });
+
+  final String date;
+  final TextStyle style;
+  final double dp;
+  final Animation<double> doze;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final short = ref.watch(
+      shellSettingsProvider.select(
+        (settings) =>
+            settings.lockScreen.smartspace && !settings.lockScreen.weather,
+      ),
+    );
+    final weather = short ? ref.watch(weatherProvider) : null;
+    Text text(String words) => Text(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.fade,
+      textScaler: TextScaler.noScaling,
+      style: style,
+    );
+    final brief = weather == null
+        ? const <Widget>[]
+        : <Widget>[
+            _KeyguardWeatherIcon(
+              weather: weather,
+              size: _KeyguardGeometry.weatherHeight * dp,
+              doze: doze,
+              shadows: style.shadows,
+            ),
+            SizedBox(width: (stacked ? 8 : 4) * dp),
+            text(weather.degrees),
+          ];
+    if (stacked) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          text(date),
+          if (weather != null)
+            Row(mainAxisSize: MainAxisSize.min, children: brief)
+          else
+            _KeyguardWeather(style: style, dp: dp, doze: doze, centred: false),
+        ],
+      );
+    }
+    if (weather == null) return text(date);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: text(date)),
+        SizedBox(width: 10 * dp),
+        ...brief,
+      ],
+    );
+  }
+}
+
+/// EvolutionX's weather line under the date (keyguard_weather_area). Its
+/// marquee is left out: beside the small clock a long line takes two rows,
+/// and what still does not fit ends in dots.
+class _KeyguardWeather extends ConsumerWidget {
+  const _KeyguardWeather({
+    required this.style,
+    required this.dp,
+    required this.doze,
+    required this.centred,
+  });
+
+  final TextStyle style;
+  final double dp;
+  final Animation<double> doze;
+  final bool centred;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lock = ref.watch(
+      shellSettingsProvider.select((settings) => settings.lockScreen),
+    );
+    final weather = lock.weather ? ref.watch(weatherProvider) : null;
+    if (weather == null) return const SizedBox.shrink();
+    return Row(
+      mainAxisAlignment: centred
+          ? MainAxisAlignment.center
+          : MainAxisAlignment.start,
+      children: [
+        _KeyguardWeatherIcon(
+          weather: weather,
+          size: _KeyguardGeometry.weatherHeight * dp,
+          doze: doze,
+          shadows: style.shadows,
+        ),
+        SizedBox(width: 8 * dp),
+        Flexible(
+          child: Text(
+            weather.line(
+              condition: weatherWords(context.l10n, weather.sky),
+              showPlace: lock.weatherLocation,
+              showCondition: lock.weatherText,
+              showWind: lock.weatherWind,
+              showHumidity: lock.weatherHumidity,
+            ),
+            maxLines: centred ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            textScaler: TextScaler.noScaling,
+            style: style,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The date and the bottom line: white with the keyguard's text shadow
+/// (keyguard_shadow_color), as bold as Android's.
 TextStyle _keyguardDateStyle(double dp) => TextStyle(
   fontFamily: ShellText.clockFontFamily,
   fontSize: _KeyguardGeometry.dateTextSize * dp,
   height: 1.2,
   letterSpacing: 0,
-  fontVariations: const [FontVariation('wght', 500)],
-  color: ShellMediaColors.lightForeground,
+  fontVariations: const [FontVariation('wght', 600)],
+  color: const Color(0xFFFFFFFF),
   shadows: [
-    Shadow(color: const Color(0x33000000), blurRadius: 3 * dp),
-    Shadow(color: const Color(0x4D000000), blurRadius: 1 * dp),
+    // As dark and as soft as the capture's, measured with this engine: it
+    // draws a small blur weaker than Android does.
+    Shadow(
+      color: const Color(0xB2000000),
+      offset: Offset(0.33 * dp, 0.33 * dp),
+      blurRadius: 2 * dp,
+    ),
   ],
 );
 

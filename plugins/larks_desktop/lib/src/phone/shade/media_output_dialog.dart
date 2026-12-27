@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' show ColorScheme, Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:material_color_utilities/quantize/quantizer_celebi.dart';
-import 'package:material_color_utilities/score/score.dart';
 
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/settings.dart' show ShellPaletteStyle;
@@ -126,39 +123,13 @@ Future<ColorScheme?> mediaOutputArtScheme(
 }) async {
   final path = mediaArtPath(artUrl);
   if (path == null) return null;
-  try {
-    final bytes = await File(path).readAsBytes();
-    // WallpaperColors scales the bitmap to about 112 x 112 first.
-    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 112);
-    final frame = await codec.getNextFrame();
-    final data = await frame.image.toByteData();
-    frame.image.dispose();
-    if (data == null) return null;
-    final pixels = <int>[];
-    for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
-      final a = data.getUint8(i + 3);
-      if (a < 255) continue;
-      pixels.add(
-        0xff000000 |
-            data.getUint8(i) << 16 |
-            data.getUint8(i + 1) << 8 |
-            data.getUint8(i + 2),
-      );
-    }
-    if (pixels.isEmpty) return null;
-    final result = await QuantizerCelebi().quantize(pixels, 128);
-    final seeds = Score.score(result.colorToCount);
-    if (seeds.isEmpty) return null;
-    return phoneColorScheme(
-      phoneDynamicScheme(
-        Color(seeds.first),
-        ShellPaletteStyle.tonalSpot,
-        dark: dark,
-      ),
-    );
-  } on Object {
-    return null;
-  }
+  return pictureScheme(
+    path,
+    dark ? 'tonal-dark' : 'tonal-light',
+    (seed) => phoneColorScheme(
+      phoneDynamicScheme(Color(seed), ShellPaletteStyle.tonalSpot, dark: dark),
+    ),
+  );
 }
 
 /// Opens the switcher from the media player's chip at [origin], in the

@@ -8291,5 +8291,49 @@
         "type": "String"
       }
     }
+  },
+  "weatherClear": "Clear",
+  "@weatherClear": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherMostlyClear": "Mostly clear",
+  "@weatherMostlyClear": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherPartlyCloudy": "Partly cloudy",
+  "@weatherPartlyCloudy": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherCloudy": "Cloudy",
+  "@weatherCloudy": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherFog": "Fog",
+  "@weatherFog": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherDrizzle": "Drizzle",
+  "@weatherDrizzle": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherRain": "Rain",
+  "@weatherRain": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherHeavyRain": "Heavy rain",
+  "@weatherHeavyRain": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherSleet": "Sleet",
+  "@weatherSleet": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherSnow": "Snow",
+  "@weatherSnow": {
+    "description": "The weather now, on the lock screen and At a Glance."
+  },
+  "weatherStorm": "Thunderstorm",
+  "@weatherStorm": {
+    "description": "The weather now, on the lock screen and At a Glance."
   }
 }

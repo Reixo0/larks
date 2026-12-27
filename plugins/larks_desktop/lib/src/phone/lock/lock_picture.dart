@@ -137,6 +137,7 @@ class _LockPictureStageState extends ConsumerState<LockPictureStage> {
               fit: StackFit.expand,
               children: [
                 if (wall) const _LockBackdrop(),
+                if (wall) CustomPaint(painter: _KeyguardScrimPainter()),
                 clock(_KeyguardClockLayer.largeTime),
                 if (wall) const _LockDepthForeground(),
                 clock(_KeyguardClockLayer.overlay),

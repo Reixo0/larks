@@ -11433,6 +11433,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{day} {month} at {time}'**
   String glanceDateTime(int day, String month, String time);
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get weatherClear;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Mostly clear'**
+  String get weatherMostlyClear;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Partly cloudy'**
+  String get weatherPartlyCloudy;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudy'**
+  String get weatherCloudy;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Fog'**
+  String get weatherFog;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Drizzle'**
+  String get weatherDrizzle;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Rain'**
+  String get weatherRain;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Heavy rain'**
+  String get weatherHeavyRain;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleet'**
+  String get weatherSleet;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Snow'**
+  String get weatherSnow;
+
+  /// The weather now, on the lock screen and At a Glance.
+  ///
+  /// In en, this message translates to:
+  /// **'Thunderstorm'**
+  String get weatherStorm;
 }
 
 class _AppLocalizationsDelegate

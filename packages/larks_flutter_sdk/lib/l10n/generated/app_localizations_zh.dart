@@ -6146,4 +6146,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String glanceDateTime(int day, String month, String time) {
     return '$month$day日 $time';
   }
+
+  @override
+  String get weatherClear => '晴';
+
+  @override
+  String get weatherMostlyClear => '大部晴朗';
+
+  @override
+  String get weatherPartlyCloudy => '局部多云';
+
+  @override
+  String get weatherCloudy => '多云';
+
+  @override
+  String get weatherFog => '雾';
+
+  @override
+  String get weatherDrizzle => '毛毛雨';
+
+  @override
+  String get weatherRain => '雨';
+
+  @override
+  String get weatherHeavyRain => '大雨';
+
+  @override
+  String get weatherSleet => '雨夹雪';
+
+  @override
+  String get weatherSnow => '雪';
+
+  @override
+  String get weatherStorm => '雷暴';
 }

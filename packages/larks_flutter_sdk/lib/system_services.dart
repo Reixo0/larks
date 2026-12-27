@@ -114,4 +114,5 @@ export 'src/services/power_status_service.dart'
 export 'src/services/status_notifier_service.dart' show StatusNotifierService;
 export 'src/services/system_actions_service.dart'
     show SystemActionsService, systemActionsServiceProvider;
+export 'src/services/weather_service.dart' show weatherProvider;
 export 'src/services/upower_service.dart' show upowerServiceProvider;

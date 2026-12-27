@@ -1763,5 +1763,16 @@
   "glanceTorchOn": "手电筒已开启",
   "glanceTorchOff": "点按即可关闭",
   "glanceChargingTime": "{level}% — {time}后充满",
-  "glanceDateTime": "{month}{day}日 {time}"
+  "glanceDateTime": "{month}{day}日 {time}",
+  "weatherClear": "晴",
+  "weatherMostlyClear": "大部晴朗",
+  "weatherPartlyCloudy": "局部多云",
+  "weatherCloudy": "多云",
+  "weatherFog": "雾",
+  "weatherDrizzle": "毛毛雨",
+  "weatherRain": "雨",
+  "weatherHeavyRain": "大雨",
+  "weatherSleet": "雨夹雪",
+  "weatherSnow": "雪",
+  "weatherStorm": "雷暴"
 }

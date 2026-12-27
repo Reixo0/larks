@@ -3,6 +3,7 @@ import 'day_schedule.dart';
 import 'dart:ui';
 
 import 'accessibility_settings.dart';
+import 'weather_settings.dart';
 import 'display_settings.dart';
 import 'power_menu_settings.dart';
 import 'input_deck_settings.dart';
@@ -598,6 +599,7 @@ class ShellHomeSettings {
     this.glanceBattery = true,
     this.glanceTorch = true,
     this.glanceNowPlaying = true,
+    this.glanceWeather = false,
     this.locked = false,
     this.optionWallpapers = true,
     this.optionLock = false,
@@ -649,6 +651,9 @@ class ShellHomeSettings {
   /// Lawnchair's `enable_smartspace_now_playing`.
   final bool glanceNowPlaying;
 
+  /// Lawnchair's `enable_smartspace_weather`: the weather under the date.
+  final bool glanceWeather;
+
   /// Lawnchair's `lock_home_screen`: nothing on home moves, comes or goes.
   final bool locked;
 
@@ -698,6 +703,7 @@ class ShellHomeSettings {
     bool? glanceBattery,
     bool? glanceTorch,
     bool? glanceNowPlaying,
+    bool? glanceWeather,
     bool? locked,
     bool? optionWallpapers,
     bool? optionLock,
@@ -724,6 +730,7 @@ class ShellHomeSettings {
     glanceBattery: glanceBattery ?? this.glanceBattery,
     glanceTorch: glanceTorch ?? this.glanceTorch,
     glanceNowPlaying: glanceNowPlaying ?? this.glanceNowPlaying,
+    glanceWeather: glanceWeather ?? this.glanceWeather,
     locked: locked ?? this.locked,
     optionWallpapers: optionWallpapers ?? this.optionWallpapers,
     optionLock: optionLock ?? this.optionLock,
@@ -752,6 +759,7 @@ class ShellHomeSettings {
     'glanceBattery': glanceBattery,
     'glanceTorch': glanceTorch,
     'glanceNowPlaying': glanceNowPlaying,
+    'glanceWeather': glanceWeather,
     'locked': locked,
     'optionWallpapers': optionWallpapers,
     'optionLock': optionLock,
@@ -782,6 +790,7 @@ class ShellHomeSettings {
       other.glanceBattery == glanceBattery &&
       other.glanceTorch == glanceTorch &&
       other.glanceNowPlaying == glanceNowPlaying &&
+      other.glanceWeather == glanceWeather &&
       other.locked == locked &&
       other.optionWallpapers == optionWallpapers &&
       other.optionLock == optionLock &&
@@ -810,6 +819,7 @@ class ShellHomeSettings {
     glanceBattery,
     glanceTorch,
     glanceNowPlaying,
+    glanceWeather,
     locked,
     optionWallpapers,
     optionLock,
@@ -863,6 +873,21 @@ class ShellLockScreenSettings {
     this.mediaArtBlur = 90,
     this.nowPlaying = false,
     this.nowPlayingAod = true,
+    this.smartspace = true,
+    this.weather = false,
+    this.weatherLocation = false,
+    this.weatherText = true,
+    this.weatherWind = false,
+    this.weatherHumidity = false,
+    this.pulse = false,
+    this.pulseHaptics = 0,
+    this.pulseStyle = 'solid',
+    this.pulseCapture = 0,
+    this.pulseRounded = false,
+    this.pulseColor = 'lavalamp',
+    this.pulseCustomColor = 0xffffffff,
+    this.pulseBars = 32,
+    this.pulseHeight = 100,
     this.leftShortcut = 'flashlight',
     this.rightShortcut = 'camera',
     this.chargingAnimation = false,
@@ -979,6 +1004,30 @@ class ShellLockScreenSettings {
   final bool nowPlaying;
   final bool nowPlayingAod;
 
+  /// EvolutionX's lockscreen_smartspace_enabled and lockscreen_weather_*:
+  /// the smartspace has the date and the weather in short; without it the
+  /// weather's own line can show.
+  final bool smartspace;
+  final bool weather;
+  final bool weatherLocation;
+  final bool weatherText;
+  final bool weatherWind;
+  final bool weatherHumidity;
+
+  /// EvolutionX's Pulse visualizer (lockscreen_pulse_enabled, pulse_*): its
+  /// style and color by EvolutionX's words, 8 to 64 bars and their
+  /// height in percent. Haptics: 1 ticks with the bass while it shows.
+  /// Capture: 0 the spectrum, 1 how far the sound swings.
+  final bool pulse;
+  final int pulseHaptics;
+  final String pulseStyle;
+  final int pulseCapture;
+  final bool pulseRounded;
+  final String pulseColor;
+  final int pulseCustomColor;
+  final int pulseBars;
+  final int pulseHeight;
+
   /// Bottom corner quick affordances: none, flashlight, camera, dnd, mute.
   final String leftShortcut;
   final String rightShortcut;
@@ -1038,6 +1087,21 @@ class ShellLockScreenSettings {
     int? mediaArtBlur,
     bool? nowPlaying,
     bool? nowPlayingAod,
+    bool? smartspace,
+    bool? weather,
+    bool? weatherLocation,
+    bool? weatherText,
+    bool? weatherWind,
+    bool? weatherHumidity,
+    bool? pulse,
+    int? pulseHaptics,
+    String? pulseStyle,
+    int? pulseCapture,
+    bool? pulseRounded,
+    String? pulseColor,
+    int? pulseCustomColor,
+    int? pulseBars,
+    int? pulseHeight,
     String? leftShortcut,
     String? rightShortcut,
     bool? chargingAnimation,
@@ -1096,6 +1160,21 @@ class ShellLockScreenSettings {
       mediaArtBlur: mediaArtBlur ?? this.mediaArtBlur,
       nowPlaying: nowPlaying ?? this.nowPlaying,
       nowPlayingAod: nowPlayingAod ?? this.nowPlayingAod,
+      smartspace: smartspace ?? this.smartspace,
+      weather: weather ?? this.weather,
+      weatherLocation: weatherLocation ?? this.weatherLocation,
+      weatherText: weatherText ?? this.weatherText,
+      weatherWind: weatherWind ?? this.weatherWind,
+      weatherHumidity: weatherHumidity ?? this.weatherHumidity,
+      pulse: pulse ?? this.pulse,
+      pulseHaptics: pulseHaptics ?? this.pulseHaptics,
+      pulseStyle: pulseStyle ?? this.pulseStyle,
+      pulseCapture: pulseCapture ?? this.pulseCapture,
+      pulseRounded: pulseRounded ?? this.pulseRounded,
+      pulseColor: pulseColor ?? this.pulseColor,
+      pulseCustomColor: pulseCustomColor ?? this.pulseCustomColor,
+      pulseBars: pulseBars ?? this.pulseBars,
+      pulseHeight: pulseHeight ?? this.pulseHeight,
       leftShortcut: leftShortcut ?? this.leftShortcut,
       rightShortcut: rightShortcut ?? this.rightShortcut,
       chargingAnimation: chargingAnimation ?? this.chargingAnimation,
@@ -1158,6 +1237,21 @@ class ShellLockScreenSettings {
         other.mediaArtBlur == mediaArtBlur &&
         other.nowPlaying == nowPlaying &&
         other.nowPlayingAod == nowPlayingAod &&
+        other.smartspace == smartspace &&
+        other.weather == weather &&
+        other.weatherLocation == weatherLocation &&
+        other.weatherText == weatherText &&
+        other.weatherWind == weatherWind &&
+        other.weatherHumidity == weatherHumidity &&
+        other.pulse == pulse &&
+        other.pulseHaptics == pulseHaptics &&
+        other.pulseStyle == pulseStyle &&
+        other.pulseCapture == pulseCapture &&
+        other.pulseRounded == pulseRounded &&
+        other.pulseColor == pulseColor &&
+        other.pulseCustomColor == pulseCustomColor &&
+        other.pulseBars == pulseBars &&
+        other.pulseHeight == pulseHeight &&
         other.leftShortcut == leftShortcut &&
         other.rightShortcut == rightShortcut &&
         other.chargingAnimation == chargingAnimation &&
@@ -1214,6 +1308,21 @@ class ShellLockScreenSettings {
     mediaArtBlur,
     nowPlaying,
     nowPlayingAod,
+    smartspace,
+    weather,
+    weatherLocation,
+    weatherText,
+    weatherWind,
+    weatherHumidity,
+    pulse,
+    pulseHaptics,
+    pulseStyle,
+    pulseCapture,
+    pulseRounded,
+    pulseColor,
+    pulseCustomColor,
+    pulseBars,
+    pulseHeight,
     leftShortcut,
     rightShortcut,
     chargingAnimation,
@@ -2071,6 +2180,7 @@ class ShellSettings {
     this.power = const ShellPowerSettings(),
     this.gestures = const ShellGesturesSettings(),
     this.accessibility = const ShellAccessibilitySettings(),
+    this.weather = const ShellWeatherSettings(),
     this.powerMenu = const PowerMenuSettings(),
     this.notifications = const ShellNotificationSettings(),
     this.sound = const ShellSoundSettings(),
@@ -2096,6 +2206,7 @@ class ShellSettings {
   final ShellPowerSettings power;
   final ShellGesturesSettings gestures;
   final ShellAccessibilitySettings accessibility;
+  final ShellWeatherSettings weather;
   final PowerMenuSettings powerMenu;
   final ShellNotificationSettings notifications;
   final ShellSoundSettings sound;
@@ -2117,6 +2228,7 @@ class ShellSettings {
     ShellPowerSettings? power,
     ShellGesturesSettings? gestures,
     ShellAccessibilitySettings? accessibility,
+    ShellWeatherSettings? weather,
     PowerMenuSettings? powerMenu,
     ShellNotificationSettings? notifications,
     ShellSoundSettings? sound,
@@ -2138,6 +2250,7 @@ class ShellSettings {
       power: power ?? this.power,
       gestures: gestures ?? this.gestures,
       accessibility: accessibility ?? this.accessibility,
+      weather: weather ?? this.weather,
       powerMenu: powerMenu ?? this.powerMenu,
       notifications: notifications ?? this.notifications,
       sound: sound ?? this.sound,
@@ -2474,6 +2587,51 @@ class ShellSettings {
       if (lockScreen.nowPlayingAod != before.nowPlayingAod) {
         section['nowPlayingAod'] = lockScreen.nowPlayingAod;
       }
+      if (lockScreen.smartspace != before.smartspace) {
+        section['smartspace'] = lockScreen.smartspace;
+      }
+      if (lockScreen.weather != before.weather) {
+        section['weather'] = lockScreen.weather;
+      }
+      if (lockScreen.weatherLocation != before.weatherLocation) {
+        section['weatherLocation'] = lockScreen.weatherLocation;
+      }
+      if (lockScreen.weatherText != before.weatherText) {
+        section['weatherText'] = lockScreen.weatherText;
+      }
+      if (lockScreen.weatherWind != before.weatherWind) {
+        section['weatherWind'] = lockScreen.weatherWind;
+      }
+      if (lockScreen.weatherHumidity != before.weatherHumidity) {
+        section['weatherHumidity'] = lockScreen.weatherHumidity;
+      }
+      if (lockScreen.pulse != before.pulse) {
+        section['pulse'] = lockScreen.pulse;
+      }
+      if (lockScreen.pulseHaptics != before.pulseHaptics) {
+        section['pulseHaptics'] = lockScreen.pulseHaptics;
+      }
+      if (lockScreen.pulseStyle != before.pulseStyle) {
+        section['pulseStyle'] = lockScreen.pulseStyle;
+      }
+      if (lockScreen.pulseCapture != before.pulseCapture) {
+        section['pulseCapture'] = lockScreen.pulseCapture;
+      }
+      if (lockScreen.pulseRounded != before.pulseRounded) {
+        section['pulseRounded'] = lockScreen.pulseRounded;
+      }
+      if (lockScreen.pulseColor != before.pulseColor) {
+        section['pulseColor'] = lockScreen.pulseColor;
+      }
+      if (lockScreen.pulseCustomColor != before.pulseCustomColor) {
+        section['pulseCustomColor'] = lockScreen.pulseCustomColor;
+      }
+      if (lockScreen.pulseBars != before.pulseBars) {
+        section['pulseBars'] = lockScreen.pulseBars;
+      }
+      if (lockScreen.pulseHeight != before.pulseHeight) {
+        section['pulseHeight'] = lockScreen.pulseHeight;
+      }
       if (lockScreen.leftShortcut != before.leftShortcut) {
         section['leftShortcut'] = lockScreen.leftShortcut;
       }
@@ -2541,6 +2699,9 @@ class ShellSettings {
     }
     if (accessibility != previous.accessibility) {
       patch['accessibility'] = accessibility.toJson();
+    }
+    if (weather != previous.weather) {
+      patch['weather'] = weather.toJson();
     }
     if (powerMenu != previous.powerMenu) {
       patch['powerMenu'] = powerMenu.toJson();
@@ -2713,6 +2874,21 @@ class ShellSettings {
         'mediaArtBlur': lockScreen.mediaArtBlur,
         'nowPlaying': lockScreen.nowPlaying,
         'nowPlayingAod': lockScreen.nowPlayingAod,
+        'smartspace': lockScreen.smartspace,
+        'weather': lockScreen.weather,
+        'weatherLocation': lockScreen.weatherLocation,
+        'weatherText': lockScreen.weatherText,
+        'weatherWind': lockScreen.weatherWind,
+        'weatherHumidity': lockScreen.weatherHumidity,
+        'pulse': lockScreen.pulse,
+        'pulseHaptics': lockScreen.pulseHaptics,
+        'pulseStyle': lockScreen.pulseStyle,
+        'pulseCapture': lockScreen.pulseCapture,
+        'pulseRounded': lockScreen.pulseRounded,
+        'pulseColor': lockScreen.pulseColor,
+        'pulseCustomColor': lockScreen.pulseCustomColor,
+        'pulseBars': lockScreen.pulseBars,
+        'pulseHeight': lockScreen.pulseHeight,
         'leftShortcut': lockScreen.leftShortcut,
         'rightShortcut': lockScreen.rightShortcut,
         'chargingAnimation': lockScreen.chargingAnimation,
@@ -2752,6 +2928,7 @@ class ShellSettings {
       'osk': osk.toJson(),
       'gestures': gestures.toJson(),
       'accessibility': accessibility.toJson(),
+      'weather': weather.toJson(),
       'powerMenu': powerMenu.toJson(),
       'inputDeck': inputDeck.toJson(),
       'applicationEnvironment': applicationEnvironment.toJson(),
@@ -3139,6 +3316,9 @@ class ShellSettings {
         glanceNowPlaying: homeJson['glanceNowPlaying'] is bool
             ? homeJson['glanceNowPlaying'] as bool
             : defaults.home.glanceNowPlaying,
+        glanceWeather: homeJson['glanceWeather'] is bool
+            ? homeJson['glanceWeather'] as bool
+            : defaults.home.glanceWeather,
         locked: homeJson['locked'] is bool
             ? homeJson['locked'] as bool
             : defaults.home.locked,
@@ -3310,6 +3490,51 @@ class ShellSettings {
         nowPlayingAod: lockJson['nowPlayingAod'] is bool
             ? lockJson['nowPlayingAod'] as bool
             : defaults.lockScreen.nowPlayingAod,
+        smartspace: lockJson['smartspace'] is bool
+            ? lockJson['smartspace'] as bool
+            : defaults.lockScreen.smartspace,
+        weather: lockJson['weather'] is bool
+            ? lockJson['weather'] as bool
+            : defaults.lockScreen.weather,
+        weatherLocation: lockJson['weatherLocation'] is bool
+            ? lockJson['weatherLocation'] as bool
+            : defaults.lockScreen.weatherLocation,
+        weatherText: lockJson['weatherText'] is bool
+            ? lockJson['weatherText'] as bool
+            : defaults.lockScreen.weatherText,
+        weatherWind: lockJson['weatherWind'] is bool
+            ? lockJson['weatherWind'] as bool
+            : defaults.lockScreen.weatherWind,
+        weatherHumidity: lockJson['weatherHumidity'] is bool
+            ? lockJson['weatherHumidity'] as bool
+            : defaults.lockScreen.weatherHumidity,
+        pulse: lockJson['pulse'] is bool
+            ? lockJson['pulse'] as bool
+            : defaults.lockScreen.pulse,
+        pulseHaptics: lockJson['pulseHaptics'] is int
+            ? lockJson['pulseHaptics'] as int
+            : defaults.lockScreen.pulseHaptics,
+        pulseStyle: lockJson['pulseStyle'] is String
+            ? lockJson['pulseStyle'] as String
+            : defaults.lockScreen.pulseStyle,
+        pulseCapture: lockJson['pulseCapture'] is int
+            ? lockJson['pulseCapture'] as int
+            : defaults.lockScreen.pulseCapture,
+        pulseRounded: lockJson['pulseRounded'] is bool
+            ? lockJson['pulseRounded'] as bool
+            : defaults.lockScreen.pulseRounded,
+        pulseColor: lockJson['pulseColor'] is String
+            ? lockJson['pulseColor'] as String
+            : defaults.lockScreen.pulseColor,
+        pulseCustomColor: lockJson['pulseCustomColor'] is int
+            ? lockJson['pulseCustomColor'] as int
+            : defaults.lockScreen.pulseCustomColor,
+        pulseBars: lockJson['pulseBars'] is num
+            ? (lockJson['pulseBars'] as num).round().clamp(8, 64)
+            : defaults.lockScreen.pulseBars,
+        pulseHeight: lockJson['pulseHeight'] is num
+            ? (lockJson['pulseHeight'] as num).round().clamp(25, 200)
+            : defaults.lockScreen.pulseHeight,
         leftShortcut: lockJson['leftShortcut'] is String
             ? lockJson['leftShortcut'] as String
             : defaults.lockScreen.leftShortcut,
@@ -3435,6 +3660,7 @@ class ShellSettings {
       quickSettings: ShellQuickSettingsSettings.fromJson(json['quickSettings']),
       gestures: ShellGesturesSettings.fromJson(json['gestures']),
       accessibility: ShellAccessibilitySettings.fromJson(json['accessibility']),
+      weather: ShellWeatherSettings.fromJson(json['weather']),
       powerMenu: PowerMenuSettings.fromJson(json['powerMenu']),
       notifications: ShellNotificationSettings.fromJson(json['notifications']),
       sound: ShellSoundSettings.fromJson(json['sound']),
@@ -3463,6 +3689,7 @@ class ShellSettings {
         other.power == power &&
         other.gestures == gestures &&
         other.accessibility == accessibility &&
+        other.weather == weather &&
         other.powerMenu == powerMenu &&
         other.notifications == notifications &&
         other.sound == sound &&
@@ -3486,6 +3713,7 @@ class ShellSettings {
     power,
     gestures,
     accessibility,
+    weather,
     powerMenu,
     notifications,
     sound,

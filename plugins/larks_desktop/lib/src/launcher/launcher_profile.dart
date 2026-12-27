@@ -29,6 +29,7 @@ class LauncherProfile {
     this.glanceBattery = true,
     this.glanceTorch = true,
     this.glanceNowPlaying = true,
+    this.glanceWeather = false,
     this.locked = false,
     this.wrapIcons = false,
     this.drawer = const ShellDrawerSettings(),
@@ -51,6 +52,7 @@ class LauncherProfile {
     glanceBattery: settings.glanceBattery,
     glanceTorch: settings.glanceTorch,
     glanceNowPlaying: settings.glanceNowPlaying,
+    glanceWeather: settings.glanceWeather,
     locked: settings.locked,
     wrapIcons: settings.wrapIcons,
     iconSizeFactor: settings.iconSizeFactor,
@@ -91,6 +93,9 @@ class LauncherProfile {
   final bool glanceTorch;
   final bool glanceNowPlaying;
 
+  /// Lawnchair `enable_smartspace_weather`.
+  final bool glanceWeather;
+
   /// Lawnchair `lock_home_screen`.
   final bool locked;
 
@@ -127,6 +132,7 @@ class LauncherProfile {
       other.glanceBattery == glanceBattery &&
       other.glanceTorch == glanceTorch &&
       other.glanceNowPlaying == glanceNowPlaying &&
+      other.glanceWeather == glanceWeather &&
       other.locked == locked &&
       other.wrapIcons == wrapIcons &&
       other.drawer == drawer &&
@@ -147,6 +153,7 @@ class LauncherProfile {
     glanceBattery,
     glanceTorch,
     glanceNowPlaying,
+    glanceWeather,
     locked,
     wrapIcons,
     drawer,

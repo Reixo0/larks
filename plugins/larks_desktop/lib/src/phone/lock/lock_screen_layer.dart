@@ -2,11 +2,21 @@ import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_metrics.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_profile.dart';
 
-import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:async'
+    show StreamSubscription, Timer, scheduleMicrotask, unawaited;
 import 'dart:convert' show jsonDecode;
 import 'dart:io'
-    show Directory, File, FileSystemEvent, FileSystemException, Platform;
+    show
+        Directory,
+        File,
+        FileSystemEvent,
+        FileSystemException,
+        Platform,
+        Process,
+        ProcessException,
+        ProcessSignal;
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter, TileMode;
 
@@ -39,8 +49,10 @@ import 'package:larks_flutter_sdk/system_services.dart'
         HapticsService,
         MobileNetworkSnapshot,
         hapticsServiceProvider,
+        mediaPlaybackProvider,
         mobileNetworkProvider,
-        mobileNetworkServiceProvider;
+        mobileNetworkServiceProvider,
+        weatherProvider;
 import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
@@ -55,8 +67,11 @@ import 'package:larks_flutter_sdk/wallpaper.dart'
 import '../../core/motion/android_motion.dart';
 import '../../core/state/flashlight.dart';
 import '../../core/state/notification_groups.dart';
+import '../../core/weather_look.dart';
+import '../../core/pulse_sound.dart';
 import '../keyboard/system_keyboard_layer.dart';
 import '../notifications/notification_banner.dart';
+import '../shade/media_output_dialog.dart' show mediaOutputArtScheme;
 import '../notifications/notification_media.dart'
     show NotificationAppIcon, NotificationSmallIcon;
 import '../gestures/back_gesture_layer.dart' show MobileBackGestureLayer;
@@ -91,6 +106,7 @@ part 'lock_authentication_panels.dart';
 part 'lock_charging_animation.dart';
 part 'lock_edge_light.dart';
 part 'lock_picture.dart';
+part 'lock_pulse.dart';
 part 'lock_pin_stage.dart';
 part 'lock_screen_background.dart';
 part 'lock_screen_pane.dart';

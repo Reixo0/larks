@@ -7,11 +7,12 @@ import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/system_services.dart'
-    show MprisPlaybackStatus, mediaPlaybackProvider;
+    show MprisPlaybackStatus, mediaPlaybackProvider, weatherProvider;
 import 'package:larks_flutter_sdk/tokens.dart';
 
 import '../../core/motion/android_motion.dart';
 import '../../core/state/flashlight.dart';
+import '../../core/weather_look.dart';
 import '../../phone/shade/dynamic_bar_keyguard.dart'
     show keyguardBatteryReadingsProvider, shortChargeDuration;
 import '../glance_cards.dart';
@@ -99,6 +100,9 @@ class HomeAtAGlance extends ConsumerWidget {
         );
       case GlanceCardKind.date:
         final now = clock.now;
+        final weather = profile.glanceWeather
+            ? ref.watch(weatherProvider)
+            : null;
         return _Card(
           kind: kind,
           title: profile.glanceShowsTime
@@ -108,6 +112,8 @@ class HomeAtAGlance extends ConsumerWidget {
                   localizedTime(context, now),
                 )
               : localizedShortDate(context, now),
+          subtitle: weather?.line(condition: weatherWords(l10n, weather.sky)),
+          icon: weather == null ? null : weatherIcon(weather).$1,
         );
     }
   }

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_sdk/system.dart' show BatteryStatus;
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/models.dart';
+import 'package:larks_flutter_sdk/rendering.dart' show ShellWallpaper;
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/state.dart';
@@ -20,6 +21,7 @@ import '../theme/phone_scheme.dart' show PhoneSurfaceEffects, phoneSchemeOf;
 import '../notifications/notification_media.dart' show NotificationAppIcon;
 import 'dynamic_bar.dart';
 import 'dynamic_bar_colors.dart';
+import 'screen_aligned.dart';
 
 // The Dynamic Bar on the lock screen (AxDynamicBarKeyguardChip, the
 // owner's EvolutionX build): in place of the keyguard indication, a glass
@@ -335,10 +337,11 @@ class KeyguardBatteryChip extends ConsumerWidget {
   );
 }
 
-/// MusicPillBlurHost: what lies behind, blurred at the system's blur
-/// strength under ax_blur_surface_light_expressive_tint; without window
-/// blurs the tint at 0xCC instead. A 0.3 dp edge, white at 0.3 in the dark.
-class _GlassPill extends StatelessWidget {
+/// MusicPillBlurHost: what lies behind the lock screen's window, blurred,
+/// under ax_blur_surface_light_expressive_tint. That is the wallpaper alone,
+/// neither darkened nor under the cover art. Without window blurs the tint at
+/// 0xCC instead. A 0.3 dp edge, white at 0.3 in the dark.
+class _GlassPill extends ConsumerWidget {
   const _GlassPill({
     required this.dp,
     required this.height,
@@ -357,8 +360,11 @@ class _GlassPill extends StatelessWidget {
   /// Inside the edge; 8 dp either side by default.
   final EdgeInsetsGeometry? padding;
 
+  /// Android's blur in the panel's pixels, measured on the phone.
+  static const double _sigma = 16;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = phoneSchemeOf(context);
     final theme = ShellTheme.of(context);
     final dark = scheme.brightness == Brightness.dark;
@@ -376,26 +382,40 @@ class _GlassPill extends StatelessWidget {
       constraints: BoxConstraints(minWidth: 48 * dp, maxWidth: maxWidth * dp),
       padding: padding ?? EdgeInsets.symmetric(horizontal: 8 * dp),
       decoration: ShapeDecoration(
-        // Lighter than Android's 0.4 tint (owner: Larks's blur looks darker).
-        color: blur
-            ? tint.withValues(alpha: 0.25)
-            : tint.withValues(alpha: 0.8),
+        color: blur ? tint : tint.withValues(alpha: 0.8),
         shape: shape,
       ),
       child: child,
     );
     if (blur) {
-      final sigma = theme.backdropBlurSigma * dp;
+      final sigma =
+          _sigma * theme.blurStrength / MediaQuery.devicePixelRatioOf(context);
+      final filter = ImageFilter.blur(
+        sigmaX: sigma,
+        sigmaY: sigma,
+        tileMode: TileMode.clamp,
+      );
+      final wallpaper = ref.watch(
+        shellSettingsProvider.select((s) => s.lockScreen.useSystemWallpaper),
+      );
       body = ClipPath(
         clipper: const ShapeBorderClipper(shape: StadiumBorder()),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: sigma,
-            sigmaY: sigma,
-            tileMode: TileMode.clamp,
-          ),
-          child: body,
-        ),
+        child: wallpaper
+            ? Stack(
+                children: [
+                  Positioned.fill(
+                    child: ScreenAligned(
+                      screen: MediaQuery.sizeOf(context),
+                      child: ImageFiltered(
+                        imageFilter: filter,
+                        child: const ShellWallpaper(lock: true),
+                      ),
+                    ),
+                  ),
+                  body,
+                ],
+              )
+            : BackdropFilter(filter: filter, child: body),
       );
     }
     return AnimatedSize(
