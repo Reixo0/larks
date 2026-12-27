@@ -104,9 +104,18 @@ class NotificationBannerLayer extends ConsumerWidget {
               game != null && game.notifications != GameNotifications.headsUp,
         ),
       );
+      // The app in front shows its own call, and on the lock screen the
+      // phone's own (a resident one) has Calls' window.
+      final frontApp = ref.watch(
+        referenceShellProvider.select((state) => state.primaryWindow?.appId),
+      );
       final shown = [
         for (final notification in notifications)
-          if ((!quietGame || popsUpOverGames(notification)) &&
+          if (!(notification.incomingCall &&
+                  ((locked && notification.resident) ||
+                      (frontApp != null &&
+                          frontApp == notification.desktopEntry))) &&
+              (!quietGame || popsUpOverGames(notification)) &&
               policy.popsUp(
                 notification,
                 locked: locked,

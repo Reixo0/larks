@@ -266,7 +266,8 @@ pub(super) fn activate_window(
 
 /// Brings `app_id`'s window forward for the client with process `asker`,
 /// which must hold the keyboard focus itself: an app the person is using may
-/// pass them on to another, and one behind may not take the screen.
+/// pass them on to another, and one behind may not take the screen. The calls
+/// app's ringer is the exception: a call that comes in shows whatever is open.
 #[cfg(feature = "flutter")]
 pub(crate) fn hand_over_focus(state: &mut RuntimeState, app_id: &str, asker: i32) -> bool {
     if !state.client_activation_permitted() {
@@ -284,13 +285,28 @@ pub(crate) fn hand_over_focus(state: &mut RuntimeState, app_id: &str, asker: i32
             .and_then(|surface| surface.client())
             .and_then(|client| client.get_credentials(&frontend.display_handle).ok())
             .map(|credentials| credentials.pid);
-        if focused != Some(asker) {
+        let rings = app_id == frontend.settings.calls_app() && is_calls_ringer(asker);
+        if focused != Some(asker) && !rings {
             tracing::debug!(app_id, asker, "refused a focus hand-over from an app not in front");
             return false;
         }
         frontend.newest_window_of(app_id)
     };
     window.is_some_and(|window| activate_window(state, &window, SERIAL_COUNTER.next_serial()))
+}
+
+/// Whether process `pid` runs the calls app's ringer.
+#[cfg(feature = "flutter")]
+fn is_calls_ringer(pid: i32) -> bool {
+    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| names_calls_ringer(&exe))
+}
+
+/// The kernel adds " (deleted)" once an update replaced the running file.
+#[cfg(feature = "flutter")]
+fn names_calls_ringer(exe: &std::path::Path) -> bool {
+    exe.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.trim_end_matches(" (deleted)") == "calls-ringer")
 }
 
 /// Gives focus to the topmost remaining managed client window.
@@ -2966,6 +2982,17 @@ mod tests {
         authoritative_geometry_rejects_configure, configured_window_size,
         maximized_shell_content_geometry,
     };
+
+    #[cfg(feature = "flutter")]
+    #[test]
+    fn only_the_calls_ringer_counts_as_one() {
+        let ringer = |exe: &str| super::names_calls_ringer(std::path::Path::new(exe));
+        assert!(ringer("/usr/bin/calls-ringer"));
+        assert!(ringer("/usr/bin/calls-ringer (deleted)"));
+        assert!(!ringer("/usr/bin/larks-calls"));
+        assert!(!ringer("/opt/not-calls-ringer"));
+        assert!(!ringer("/"));
+    }
 
     fn rect(x: i32, y: i32, width: i32, height: i32) -> Rectangle<i32, Logical> {
         Rectangle::new(Point::from((x, y)), Size::from((width, height)))

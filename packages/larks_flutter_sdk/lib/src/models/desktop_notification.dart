@@ -245,8 +245,9 @@ class DesktopNotification {
   final List<DesktopNotificationReply> replies;
   final List<String> replyHistory;
 
-  /// Ongoing notifications belong in history, without a heads-up banner.
-  bool get historyOnly => resident || expireTimeoutMs == 0;
+  /// Ongoing notifications belong in history, without a heads-up banner; one
+  /// for a call ringing keeps its banner for as long as it rings.
+  bool get historyOnly => !incomingCall && (resident || expireTimeoutMs == 0);
 
   /// A call ringing here: the notification spec's `call.incoming` category.
   /// Its banner shows its actions, such as Answer and Decline, at once.

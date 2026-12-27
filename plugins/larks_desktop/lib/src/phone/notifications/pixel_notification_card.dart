@@ -34,6 +34,10 @@ abstract final class PixelNotificationMetrics {
   static const double actionsHeight = 40;
   static const double actionsBottom = 6;
 
+  /// A call's buttons, measured on Google Phone's pop-up.
+  static const double callButtonHeight = 40;
+  static const double callButtonsBottom = 13.5;
+
   /// The expanded template's list: 48 dp, its labels 30 dp above the card's
   /// end (EvolutionX's recording of 2026-11-22).
   static const double expandedActionsHeight = 48;
@@ -386,9 +390,8 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     final inboxLines = full && !conversation && group == null
         ? notification.lines
         : const <String>[];
-    final expandedTitle = full &&
-            group == null &&
-            notification.titleBig.isNotEmpty
+    final expandedTitle =
+        full && group == null && notification.titleBig.isNotEmpty
         ? notification.titleBig
         : title;
     final headerSub = notification.summaryText.isNotEmpty
@@ -422,17 +425,20 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     // standalone notification keeps the app icon on the left and shows its
     // large icon on the right; a row in an open group drops the app icon and
     // shows the large icon on the left. Conversations keep their avatar.
+    // A call shows who it is with there too (CallLayout, which shares the
+    // conversation's icon).
     final groupChild = widget.embedded && !widget.island;
+    final callFace = notification.call && full && group == null;
     final rightPicture =
-        image && !conversation && !groupChild && !widget.island;
+        image && !conversation && !callFace && !groupChild && !widget.island;
     final leftPicture = image && !rightPicture;
 
     final colorizedFill =
         !widget.embedded &&
-        full &&
-        group == null &&
-        notification.colorized &&
-        notification.color != 0
+            full &&
+            group == null &&
+            notification.colorized &&
+            notification.color != 0
         ? Color(notification.color | 0xFF000000)
         : null;
     final fgColor = colorizedFill != null
@@ -560,7 +566,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
               child: Text(' • $age', style: info),
             ),
           // alerted_icon: notification_2025_badge_size 14, margin 4.
-          if (widget.headsUp && !headed)
+          if (widget.headsUp && !headed && !callFace)
             MorphPart(
               id: 'alerted',
               child: Padding(
@@ -721,7 +727,16 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                content,
+                if (callFace && showActions && !expanded)
+                  // Its buttons start under the icon's row.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: PixelNotificationMetrics.minHeight,
+                    ),
+                    child: content,
+                  )
+                else
+                  content,
                 if (expandedConversation)
                   Padding(
                     // AOSP MessagingLinearLayout.maybeRemoveTopPadding: keep
@@ -813,7 +828,8 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                       notification: notification,
                       picture: leftPicture,
                       conversation: conversation,
-                      badge: conversation,
+                      caller: callFace,
+                      badge: conversation || callFace,
                       smallOnAccent: island,
                     ),
                   ),
@@ -845,9 +861,9 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
                 // The pill and its touch padding, centred on the one line.
                 top: oneLine
                     ? (PixelNotificationMetrics.compactHeight -
-                              PixelNotificationMetrics.pillHeight) /
-                          2 -
-                      PixelNotificationMetrics.margin
+                                  PixelNotificationMetrics.pillHeight) /
+                              2 -
+                          PixelNotificationMetrics.margin
                     : 0,
                 child: MorphPart(
                   id: 'expander',
@@ -879,7 +895,8 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
     // shade's blur: on EvolutionX #8a111417, the surfaceContainerLow tone at
     // 54 % (`cmd overlay lookup android android:color/
     // system_surface_effect_1_dark`).
-    var background = colorizedFill ??
+    var background =
+        colorizedFill ??
         (widget.embedded
             ? const Color(0x00000000)
             : widget.headsUp ||
@@ -1259,6 +1276,7 @@ class _PixelAppIcon extends StatelessWidget {
     required this.notification,
     this.picture = false,
     this.conversation = false,
+    this.caller = false,
     this.badge = false,
     this.smallOnAccent = false,
   });
@@ -1274,6 +1292,10 @@ class _PixelAppIcon extends StatelessWidget {
   /// MessagingStyle conversation (may render face pile or sender avatar when
   /// [picture] is false).
   final bool conversation;
+
+  /// A call: without a [picture], the caller's first letter on the colour
+  /// the notification gives, or a silhouette for a bare number.
+  final bool caller;
 
   /// With [picture] or conversation avatar, the app's icon in a small badge
   /// at its corner, as on Android's conversations.
@@ -1353,6 +1375,40 @@ class _PixelAppIcon extends StatelessWidget {
         return _withAppBadge(avatar, scheme);
       }
     }
+    if (caller) {
+      final letter = callerLetter(notification.summary);
+      if (letter == null || notification.color == 0) {
+        return _withAppBadge(
+          _SenderAvatarCircle(
+            image: null,
+            size: PixelNotificationMetrics.iconCircle,
+            scheme: scheme,
+          ),
+          scheme,
+        );
+      }
+      final fill = Color(notification.color | 0xFF000000);
+      return _withAppBadge(
+        Container(
+          width: PixelNotificationMetrics.iconCircle,
+          height: PixelNotificationMetrics.iconCircle,
+          decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: Text(
+            letter,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              color: fill.computeLuminance() < 0.3
+                  ? const Color(0xFFF5F8F9)
+                  : Color.lerp(fill, const Color(0xFF000000), 0.75),
+              fontSize: 22,
+              height: 1,
+            ),
+          ),
+        ),
+        scheme,
+      );
+    }
     if (smallOnAccent && notification.smallIcon != null) {
       return Container(
         width: PixelNotificationMetrics.iconCircle,
@@ -1387,6 +1443,13 @@ class _PixelAppIcon extends StatelessWidget {
       child: NotificationAppIcon(notification: notification),
     );
   }
+}
+
+/// The letter of a caller's avatar; none for a number.
+String? callerLetter(String name) {
+  final first = name.trim().characters.firstOrNull;
+  if (first == null || first.toLowerCase() == first.toUpperCase()) return null;
+  return first.toUpperCase();
 }
 
 /// Circular sender avatar, falling back to Android's `messaging_user`
@@ -1727,7 +1790,6 @@ class _PixelActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
-    final dark = scheme.brightness == Brightness.dark;
     final height = expanded
         ? PixelNotificationMetrics.expandedActionsHeight
         : PixelNotificationMetrics.actionsHeight;
@@ -1735,6 +1797,29 @@ class _PixelActions extends StatelessWidget {
         ? PixelNotificationMetrics.expandedActionInset
         : PixelNotificationMetrics.actionInset;
     final total = replies.length + actions.length;
+    if (actions.any(_CallButton.styles)) {
+      // CallStyle: its buttons share the card's width.
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: PixelNotificationMetrics.margin,
+          end: PixelNotificationMetrics.margin,
+          bottom: PixelNotificationMetrics.callButtonsBottom,
+        ),
+        child: Row(
+          children: <Widget>[
+            for (final (index, action) in actions.indexed) ...[
+              if (index > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _CallButton(
+                  action: action,
+                  onTap: () => onAction(action.key),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsetsDirectional.only(
         start: expanded
@@ -1782,58 +1867,6 @@ class _PixelActions extends StatelessWidget {
               );
             }
             final action = actions[index - replies.length];
-            final isAnswer = action.role == 'answer';
-            final isDecline =
-                action.role == 'decline' || action.role == 'hang_up';
-            if (isAnswer || isDecline) {
-              final pillColor = isAnswer
-                  ? (dark ? const Color(0xFF5DBA80) : const Color(0xFF1D873B))
-                  : (dark ? const Color(0xFFE66A5E) : const Color(0xFFD93025));
-              final pillFg = dark
-                  ? const Color(0xFF000000)
-                  : const Color(0xFFFFFFFF);
-              return Center(
-                child: Semantics(
-                  button: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onAction(action.key),
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: pillColor,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(
-                            isAnswer ? Icons.call : Icons.call_end,
-                            size: 16,
-                            color: pillFg,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            action.label,
-                            maxLines: 1,
-                            style: TextStyle(
-                              color: pillFg,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              fontVariations: PixelNotificationMetrics.axes(
-                                14,
-                                weight: 600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
             return Center(
               child: Semantics(
                 button: true,
@@ -1865,6 +1898,83 @@ class _PixelActions extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// One of a call's buttons: Decline, Answer or Hang up on their colours, any
+/// other on the card's own.
+class _CallButton extends StatelessWidget {
+  const _CallButton({required this.action, required this.onTap});
+
+  final DesktopNotificationAction action;
+  final VoidCallback onTap;
+
+  static bool styles(DesktopNotificationAction action) =>
+      _answers(action) || _ends(action);
+
+  static bool _answers(DesktopNotificationAction action) =>
+      action.role == 'answer';
+
+  static bool _ends(DesktopNotificationAction action) =>
+      action.role == 'decline' || action.role == 'hang_up';
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = phoneSchemeOf(context);
+    final dark = scheme.brightness == Brightness.dark;
+    final answers = _answers(action);
+    final ends = _ends(action);
+    final fill = answers
+        ? (dark ? const Color(0xFF5DBA80) : const Color(0xFF1D873B))
+        : ends
+        ? (dark ? const Color(0xFFE66A5E) : const Color(0xFFD93025))
+        : scheme.secondaryContainer;
+    final ink = answers || ends
+        ? (dark ? const Color(0xFF2E3036) : const Color(0xFFFFFFFF))
+        : scheme.onSecondaryContainer;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: PixelNotificationMetrics.callButtonHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(
+              PixelNotificationMetrics.callButtonHeight / 2,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (answers || ends) ...[
+                Icon(
+                  answers ? Icons.call_outlined : Icons.call_end_outlined,
+                  size: 20,
+                  color: ink,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  action.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 14,
+                    fontVariations: PixelNotificationMetrics.axes(14),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2193,7 +2303,9 @@ class _PixelProgressState extends State<_PixelProgress>
         ),
       );
     }
-    return widget.island ? bar : SizedBox(height: 15, child: Center(child: bar));
+    return widget.island
+        ? bar
+        : SizedBox(height: 15, child: Center(child: bar));
   }
 }
 
@@ -2705,8 +2817,7 @@ class _PixelNotificationGroupCardState extends State<PixelNotificationGroupCard>
             final openAtRest = motion.open && !motion.active;
             final members = _members.update(
               live,
-              animate:
-                  openAtRest && !MediaQuery.disableAnimationsOf(context),
+              animate: openAtRest && !MediaQuery.disableAnimationsOf(context),
             );
             _settleArrivals();
             _childMagnetic.syncRows(<(Object, int)>[
