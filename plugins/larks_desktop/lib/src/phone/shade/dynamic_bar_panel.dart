@@ -9,6 +9,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
@@ -2220,6 +2221,7 @@ class _SwipeAwayState extends State<_SwipeAway>
 
   late final AnimationController _settle = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
   )..addListener(_settled);
   Offset _offset = Offset.zero;
   int _axis = 0; // 1 sideways, 2 up
@@ -2315,7 +2317,7 @@ class _SwipeAwayState extends State<_SwipeAway>
     _settle.value = off;
     unawaited(
       _settle
-          .animateWith(
+          .play(
             SpringSimulation(
               dismiss
                   ? SpringDescription.withDampingRatio(

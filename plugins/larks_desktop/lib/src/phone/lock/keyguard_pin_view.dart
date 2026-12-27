@@ -5,6 +5,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/tokens.dart' show ShellText;
 
 import '../../core/android_text_scaler.dart';
@@ -445,7 +447,7 @@ class _PinKeyState extends State<_PinKey> with SingleTickerProviderStateMixin {
         onPointerDown: (_) => _down(),
         onPointerUp: (_) => _up(),
         onPointerCancel: (_) => _up(),
-        child: GestureDetector(
+        child: HoldDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.enabled ? widget.onTap : null,
           onLongPress: widget.enabled ? widget.onLongPress : null,
@@ -628,9 +630,10 @@ class _PinEntryState extends State<_PinEntry>
   /// scale.
   double get _ms => _clock.elapsedMicroseconds / 1000.0 / _scale;
 
-  static final double _scale =
+  late final double _scale =
       androidDuration(1000).inMicroseconds /
-      const Duration(seconds: 1).inMicroseconds;
+      const Duration(seconds: 1).inMicroseconds *
+      (animationsRemoved ? 0.01 : 1);
 
   void _wake() {
     if (!_ticker.isTicking) _ticker.start();

@@ -60,6 +60,16 @@ typedef LarksLocalApplicationsBuilder = List<LocalFlutterApplication> Function(
   StartupEnvironment environment,
 );
 
+/// Flutter's binding, with Accessibility's "Remove animations": every
+/// animation controller then finishes almost at once.
+class LarksWidgetsBinding extends WidgetsFlutterBinding {
+  /// The shell's root follows the setting.
+  static bool animationsRemoved = false;
+
+  @override
+  bool get disableAnimations => animationsRemoved || super.disableAnimations;
+}
+
 /// Starts a Larks shell with the complete required process configuration.
 ///
 /// The generated entry point passes its selected ShellApplication's root here.
@@ -70,7 +80,7 @@ Future<void> runLarksShell({
   LarksLocalApplicationsBuilder? localApplications,
 }) async {
   final environment = StartupEnvironment.capture();
-  WidgetsFlutterBinding.ensureInitialized();
+  LarksWidgetsBinding();
   GestureBinding.instance.samplingOffset = _touchSamplingOffset;
   _AnimationActivity.install();
   MotionTelemetry.install(enabled: environment.flag('LARKS_DART_FRAME_TRACE'));

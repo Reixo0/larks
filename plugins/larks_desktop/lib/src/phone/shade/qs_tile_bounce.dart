@@ -1,3 +1,5 @@
+import 'package:larks_flutter_sdk/motion.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -11,7 +13,11 @@ import 'shade_expansion_motion.dart' show androidAnimatorScale, androidDuration;
 /// and content scale bounce from AOSP Compose QS.
 class QsBounceableController {
   QsBounceableController(TickerProvider vsync)
-    : bounce = AnimationController.unbounded(vsync: vsync, value: 0),
+    : bounce = AnimationController.unbounded(
+        vsync: vsync,
+        animationBehavior: AnimationBehavior.normal,
+        value: 0,
+      ),
       _content = AnimationController(
         vsync: vsync,
         duration: androidDuration(_contentDurationMs),
@@ -84,7 +90,7 @@ class QsBounceableController {
   void onPressDown({required bool reduceMotion}) {
     if (_disposed || reduceMotion) return;
     _cancelWait();
-    bounce.animateWith(
+    bounce.play(
       SpringSimulation(
         _spring,
         bounce.value,
@@ -128,7 +134,7 @@ class QsBounceableController {
     if (_disposed) return;
     _cancelWait();
     if (bounce.value == 0 && !bounce.isAnimating) return;
-    bounce.animateWith(
+    bounce.play(
       SpringSimulation(
         _spring,
         bounce.value,

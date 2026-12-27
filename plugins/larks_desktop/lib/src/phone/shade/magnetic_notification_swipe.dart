@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
@@ -73,8 +74,16 @@ class _DirectionEstimator {
 
 class _RowMagneticState {
   _RowMagneticState(TickerProvider vsync, VoidCallback onTick)
-    : catchup = AnimationController.unbounded(vsync: vsync, value: 0),
-      neighborFollow = AnimationController.unbounded(vsync: vsync, value: 1),
+    : catchup = AnimationController.unbounded(
+        vsync: vsync,
+        animationBehavior: AnimationBehavior.normal,
+        value: 0,
+      ),
+      neighborFollow = AnimationController.unbounded(
+        vsync: vsync,
+        animationBehavior: AnimationBehavior.normal,
+        value: 1,
+      ),
       topRound = AnimationController(vsync: vsync, value: 0),
       bottomRound = AnimationController(vsync: vsync, value: 0) {
     catchup.addListener(onTick);
@@ -372,7 +381,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
         if (reduceMotion) {
           swiped.catchup.value = 0;
         } else {
-          swiped.catchup.animateWith(
+          swiped.catchup.play(
             SpringSimulation(
               _detachSpring,
               current - _rawDx,
@@ -413,7 +422,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
         if (reduceMotion) {
           swiped.catchup.value = 0;
         } else {
-          swiped.catchup.animateWith(
+          swiped.catchup.play(
             SpringSimulation(
               _attachSpring,
               current - coupledTarget,
@@ -444,7 +453,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
             neighbor.neighborFollow.value = 1;
           } else {
             neighbor.neighborFollow.value = 0;
-            neighbor.neighborFollow.animateWith(
+            neighbor.neighborFollow.play(
               SpringSimulation(
                 _attachSpring,
                 0,
@@ -538,7 +547,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
     if (reduceMotion) {
       swiped.catchup.value = 0;
     } else {
-      swiped.catchup.animateWith(
+      swiped.catchup.play(
         SpringSimulation(
           _attachSpring,
           current,
@@ -625,7 +634,7 @@ class MagneticNotificationSwipeManager extends ChangeNotifier {
       if (reduceMotion || current.abs() < 0.05) {
         neighbor.catchup.value = 0;
       } else {
-        neighbor.catchup.animateWith(
+        neighbor.catchup.play(
           SpringSimulation(
             _snapSpring,
             current,
@@ -827,6 +836,7 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
   /// What is left of the row's place as it closes (below 0: past its end).
   late final AnimationController _collapse = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 1,
   )..addListener(_onCollapse);
   double _height = 0;
@@ -944,7 +954,9 @@ class _MagneticSwipeRowState extends State<MagneticSwipeRow>
     } else {
       _dismissController.duration = slideDuration;
       _dismissController.forward(from: 0).orCancel.catchError((_) {});
-      await Future<void>.delayed(slideDuration * 0.7);
+      await Future<void>.delayed(
+        animationsRemoved ? Duration.zero : slideDuration * 0.7,
+      );
       if (!current()) return;
     }
     // Most of the way out: the notification goes, and the list keeps the row

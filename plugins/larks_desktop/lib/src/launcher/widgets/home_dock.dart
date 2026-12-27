@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 
 import '../../core/motion/android_motion.dart';
@@ -181,9 +182,7 @@ class _DockIcon extends StatelessWidget {
               ),
           LongPressGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-                () => LongPressGestureRecognizer(
-                  duration: HomeSlidingTile.holdDuration,
-                ),
+                () => HoldGestureRecognizer(share: HomeSlidingTile.holdShare),
                 (recognizer) =>
                     recognizer.onLongPressStart = (details) =>
                         _hold(context, details),

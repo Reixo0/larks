@@ -1,3 +1,4 @@
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
@@ -27,11 +28,23 @@ class ShadeExpansion {
     this.onDragEnd,
   }) : panel = AnimationController(vsync: vsync),
        qs = AnimationController(vsync: vsync),
-       overshoot = AnimationController.unbounded(vsync: vsync),
-       overscroll = AnimationController.unbounded(vsync: vsync),
+       overshoot = AnimationController.unbounded(
+         vsync: vsync,
+         animationBehavior: AnimationBehavior.normal,
+       ),
+       overscroll = AnimationController.unbounded(
+         vsync: vsync,
+         animationBehavior: AnimationBehavior.normal,
+       ),
        engaged = AnimationController(vsync: vsync, duration: _engageDuration),
-       depth = AnimationController.unbounded(vsync: vsync),
-       brightnessMirror = AnimationController.unbounded(vsync: vsync) {
+       depth = AnimationController.unbounded(
+         vsync: vsync,
+         animationBehavior: AnimationBehavior.normal,
+       ),
+       brightnessMirror = AnimationController.unbounded(
+         vsync: vsync,
+         animationBehavior: AnimationBehavior.normal,
+       ) {
     _catchUp = AnimationController(vsync: vsync, duration: _catchUpDuration)
       ..addListener(_followPanel);
     panel
@@ -72,7 +85,7 @@ class ShadeExpansion {
       brightnessMirror.value = target;
       return;
     }
-    brightnessMirror.animateWith(
+    brightnessMirror.play(
       SpringSimulation(
         AospDepthSpring.spring,
         brightnessMirror.value,
@@ -140,7 +153,7 @@ class ShadeExpansion {
       depth.value = target;
       return;
     }
-    depth.animateWith(
+    depth.play(
       SpringSimulation(
         AospDepthSpring.spring,
         depth.value,

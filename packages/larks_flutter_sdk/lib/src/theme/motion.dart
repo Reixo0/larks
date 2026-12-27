@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
@@ -170,6 +171,41 @@ double interval(double value, double begin, double end) {
   return ((value - begin) / (end - begin)).clamp(0.0, 1.0).toDouble();
 }
 
+/// Whether Accessibility's "Remove animations" is on, for motion that no
+/// [AnimationController] drives.
+bool get animationsRemoved => SemanticsBinding.instance.disableAnimations;
+
+/// Where a simulation comes to rest, from the first frame on.
+class SettledSimulation extends Simulation {
+  SettledSimulation(this._rest);
+
+  /// Where [simulation] ends.
+  SettledSimulation.of(Simulation simulation) : _rest = simulation.x(_long);
+
+  /// Seconds after which every spring of the shell stands still.
+  static const double _long = 30;
+
+  final double _rest;
+
+  @override
+  double x(double time) => _rest;
+
+  @override
+  double dx(double time) => 0;
+
+  @override
+  bool isDone(double time) => true;
+}
+
+extension ShellMotion on AnimationController {
+  /// [animateWith] that jumps to the end while animations are removed:
+  /// Flutter shortens only its timed animations and plays simulations whole.
+  /// Every spring of the shell goes through here; scrolling does not.
+  TickerFuture play(Simulation simulation) => animateWith(
+    animationsRemoved ? SettledSimulation.of(simulation) : simulation,
+  );
+}
+
 /// Drives [controller] to [target] with a spring seeded by [velocity].
 ///
 /// [velocity] is expressed in controller-value units per second, so a caller
@@ -189,7 +225,7 @@ TickerFuture springTo(
   Tolerance tolerance = Tolerance.defaultTolerance,
   String telemetryLabel = 'spring',
 }) {
-  final future = controller.animateWith(
+  final future = controller.play(
     SpringSimulation(
       spring,
       controller.value,

@@ -345,6 +345,7 @@ class _SystemBarEntranceState extends State<_SystemBarEntrance>
 
   late final AnimationController _controller = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
   );
   Timer? _delay;
 

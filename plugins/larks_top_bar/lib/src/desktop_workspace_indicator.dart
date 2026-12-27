@@ -125,6 +125,7 @@ class _WorkspaceActiveLensState extends State<_WorkspaceActiveLens>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shape = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 1,
   );
   var _generation = 0;

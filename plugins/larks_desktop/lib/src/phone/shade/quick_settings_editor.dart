@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:larks_flutter_sdk/localization.dart';
 
@@ -731,7 +732,7 @@ class _EditTileState extends State<_EditTile> {
             button: true,
             selected: widget.selected,
             label: widget.spec.label,
-            child: GestureDetector(
+            child: HoldDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.onTap,
               onLongPressStart: widget.onDragStart,

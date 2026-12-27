@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
@@ -90,7 +91,7 @@ class _GameStatsOverlayState extends ConsumerState<GameStatsOverlay> {
       child: ShellInputRegion(
         key: _box,
         debugLabel: 'Game stats',
-        child: GestureDetector(
+        child: HoldDetector(
           behavior: HitTestBehavior.opaque,
           onLongPressStart: _grab,
           onLongPressMoveUpdate: (press) => _follow(press.globalPosition),

@@ -10,6 +10,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/effects.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
@@ -98,9 +99,11 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
 
   late final AnimationController _visibility = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
   );
   late final AnimationController _overscroll = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
   );
   // volume_dialog_ringer_drawer_motion_scene: 400 ms,
   // cubic(0.05, 0.7, 0.1, 1), at the phone's 0.75.
@@ -248,7 +251,8 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
 
   void _armHide() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(_timeout, () {
+    final accessibility = ref.read(shellSettingsProvider).accessibility;
+    _hideTimer = Timer(accessibility.timeout(_timeout), () {
       if (mounted && _held == 0) _dismiss();
     });
   }
@@ -270,7 +274,7 @@ class _PixelVolumeDialogState extends ConsumerState<PixelVolumeDialog>
       controller.value = target;
       return;
     }
-    controller.animateWith(
+    controller.play(
       SpringSimulation(
         spring,
         controller.value,
@@ -977,6 +981,7 @@ class _VolumeSliderState extends State<_VolumeSlider>
 
   late final AnimationController _shown = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: widget.value,
   );
   int? _pointer;
@@ -1011,7 +1016,7 @@ class _VolumeSliderState extends State<_VolumeSlider>
       _shown.value = target;
       return;
     }
-    _shown.animateWith(
+    _shown.play(
       SpringSimulation(
         _spring,
         _shown.value,

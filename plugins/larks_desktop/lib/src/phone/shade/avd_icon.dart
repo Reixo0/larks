@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
+
 import '../../core/motion/android_motion.dart';
 import 'qs_tile_avds.dart';
 
@@ -64,7 +66,7 @@ class _AvdIconState extends State<AvdIcon> with SingleTickerProviderStateMixin {
       _t = 0;
       _first = true;
       _ticker.start();
-    } else if (animate) {
+    } else if (animate && !animationsRemoved) {
       _t = 0;
       _first = true;
       _ticker.start();

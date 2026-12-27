@@ -10,6 +10,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/settings.dart' show PhoneRingerMode;
@@ -640,6 +641,7 @@ class _PanelSliderState extends State<PixelPanelSlider>
 
   late final AnimationController _shown = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: widget.value,
   );
   int? _pointer;
@@ -661,7 +663,7 @@ class _PanelSliderState extends State<PixelPanelSlider>
   void didUpdateWidget(PixelPanelSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_pointer == null && !_dragging && oldWidget.value != widget.value) {
-      _shown.animateWith(
+      _shown.play(
         SpringSimulation(_spring, _shown.value, widget.value, _shown.velocity),
       );
     }

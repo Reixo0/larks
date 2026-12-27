@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
 import '../theme/phone_scheme.dart';
@@ -137,7 +138,7 @@ class _GameTileFaceState extends State<GameTileFace> {
       label: widget.title,
       value: widget.state,
       excludeSemantics: true,
-      child: GestureDetector(
+      child: HoldDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: enabled ? (_) => _press(true) : null,
         onTapUp: enabled ? (_) => _press(false) : null,

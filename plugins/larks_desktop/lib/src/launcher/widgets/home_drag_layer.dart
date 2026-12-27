@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import 'package:larks_flutter_sdk/motion.dart';
 
 import '../../core/motion/android_motion.dart';
 import '../home_drag_controller.dart';

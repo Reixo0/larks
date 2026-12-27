@@ -51,6 +51,7 @@ class _EdgeStretchState extends State<EdgeStretch>
   /// bottom.
   late final AnimationController _pull = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 0,
   );
 
@@ -113,9 +114,8 @@ class _EdgeStretchState extends State<EdgeStretch>
           animation: _pull,
           // The desktop's scroll bar is not for here.
           child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(scrollbars: false),
             child: widget.child,
           ),
           builder: (context, child) => Transform.scale(

@@ -125,8 +125,9 @@ class _MobileNotificationBannerViewState
       return;
     }
     // heads_up_notification_decay, 5 s unless the settings say otherwise.
-    final seconds = ref.read(shellSettingsProvider).notifications.headsUpTimeout;
-    _timeout = Timer(Duration(seconds: seconds), () {
+    final settings = ref.read(shellSettingsProvider);
+    final decay = Duration(seconds: settings.notifications.headsUpTimeout);
+    _timeout = Timer(settings.accessibility.timeout(decay), () {
       if (mounted) widget.onHide(notification.id);
     });
   }
@@ -160,11 +161,11 @@ class _MobileNotificationBannerViewState
               _statusBarPadding;
           final maxBannerWidth = landscape
               ? ((size.width -
-                        padding.left -
-                        padding.right -
-                        2 * _sideMargin -
-                        16) /
-                    2)
+                            padding.left -
+                            padding.right -
+                            2 * _sideMargin -
+                            16) /
+                        2)
                     .clamp(280.0, 460.0)
               : double.infinity;
           return Align(

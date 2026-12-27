@@ -12,6 +12,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/popups.dart';
 import 'package:larks_flutter_sdk/rendering.dart' show AppIconImage;
@@ -228,14 +230,17 @@ class _QsDialogFrameState extends State<QsDialogFrame>
     with TickerProviderStateMixin {
   late final AnimationController _x = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 0,
   );
   late final AnimationController _y = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 0,
   );
   late final AnimationController _scale = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: 0,
   );
   late final Listenable _motion = Listenable.merge(<Listenable>[
@@ -281,7 +286,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
       _scale.value = 1;
       return;
     }
-    _x.animateWith(
+    _x.play(
       SpringSimulation(
         _QsDialog.launchX,
         0,
@@ -291,7 +296,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
         snapToEnd: true,
       ),
     );
-    _y.animateWith(
+    _y.play(
       SpringSimulation(
         _QsDialog.launchY,
         0,
@@ -301,7 +306,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
         snapToEnd: true,
       ),
     );
-    _scale.animateWith(
+    _scale.play(
       SpringSimulation(
         _QsDialog.launchScale,
         0,
@@ -337,7 +342,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
     });
     Future.wait<void>(<Future<void>>[
       _x
-          .animateWith(
+          .play(
             SpringSimulation(
               _QsDialog.collapseX,
               _x.value,
@@ -350,7 +355,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
           .orCancel
           .catchError((_) {}),
       _y
-          .animateWith(
+          .play(
             SpringSimulation(
               _QsDialog.collapseY,
               _y.value,
@@ -363,7 +368,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
           .orCancel
           .catchError((_) {}),
       _scale
-          .animateWith(
+          .play(
             SpringSimulation(
               _QsDialog.collapseScale,
               _scale.value,
@@ -1878,7 +1883,7 @@ class _NetworkPillState extends State<_NetworkPill> {
     final pressable = widget.onTap != null || widget.onLongPress != null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      child: GestureDetector(
+      child: HoldDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: pressable ? (_) => _press(true) : null,
         onTapUp: (_) => _press(false),

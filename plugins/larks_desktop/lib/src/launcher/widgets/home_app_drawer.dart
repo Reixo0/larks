@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/effects.dart';
@@ -710,7 +711,7 @@ class _DrawerTile extends StatelessWidget {
       button: true,
       label: HomeAppTile.nameOf(context, app),
       excludeSemantics: true,
-      child: GestureDetector(
+      child: HoldDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (_iconRect(context) case final rect?) onLaunch(app, rect);

@@ -6,12 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/system_services.dart'
     show Haptic, mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/localization.dart';
-import 'package:larks_flutter_sdk/motion.dart' show ShellSprings;
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/rendering.dart';
 import 'package:larks_flutter_sdk/settings.dart';
@@ -921,7 +922,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         ? ShellSprings.recentsOpen
         : ShellSprings.recentsClose;
     unawaited(
-      _drawer.animateWith(
+      _drawer.play(
         motion.createSimulation(
           start: _drawer.value,
           end: target,
@@ -1167,7 +1168,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
         ref.invalidate(homeCarouselWallpapersProvider);
         unawaited(ref.read(homeCarouselWallpapersProvider.future));
       }
-      _optionsTimer = Timer(const Duration(milliseconds: 400), () {
+      _optionsTimer = Timer(androidLongPress, () {
         _optionsTimer = null;
         if (!mounted || _pointer != event.pointer || drag.active) return;
         _taps.reset();

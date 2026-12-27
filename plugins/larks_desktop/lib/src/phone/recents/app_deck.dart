@@ -8,6 +8,9 @@ import 'package:flutter/widgets.dart' show EdgeInsets, Offset, Rect, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:motor/motor.dart' as motor;
 
+import 'package:larks_flutter_sdk/motion.dart'
+    show SettledSimulation, animationsRemoved;
+
 import 'package:larks_flutter_sdk/rendering.dart' show WindowPose;
 
 import 'overview_geometry.dart';
@@ -435,8 +438,13 @@ class DeckAxis {
   /// Coasts to [target] from [velocity], slowing down like a fling under
   /// friction, and stops there without overshooting. [target] must lie
   /// ahead in [velocity]'s direction.
-  void glide(double target, double velocity) =>
-      _run(target, _Glide(_value, target, velocity), velocity);
+  void glide(double target, double velocity) => _run(
+    target,
+    animationsRemoved
+        ? SettledSimulation(target)
+        : _Glide(_value, target, velocity),
+    velocity,
+  );
 
   /// How long [glide] takes from here to [target] at [velocity], in seconds.
   double glideTime(double target, double velocity) =>

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
@@ -59,9 +60,14 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
   }
 
   /// Unbounded controller so the spring simulation never clips velocity.
-  late final _open = AnimationController.unbounded(vsync: this, value: 0)
-    ..addListener(_openTick)
-    ..addStatusListener(_openStatusChanged);
+  late final _open =
+      AnimationController.unbounded(
+          vsync: this,
+          animationBehavior: AnimationBehavior.normal,
+          value: 0,
+        )
+        ..addListener(_openTick)
+        ..addStatusListener(_openStatusChanged);
 
   /// The folder name fades in after 32 ms (~0.16 of the open progress).
   static const double _nameDelay = 32 / 200;
@@ -178,7 +184,7 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
       _open.velocity,
       tolerance: const Tolerance(distance: 0.004, velocity: 0.01),
     );
-    _open.animateWith(simulation);
+    _open.play(simulation);
   }
 
   void _openChanged() {
@@ -440,8 +446,10 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
             child: ValueListenableBuilder<double>(
               valueListenable: _folders.progress,
               builder: (context, t, _) {
-                final nameFade =
-                    ((t - _nameDelay) / (1 - _nameDelay)).clamp(0.0, 1.0);
+                final nameFade = ((t - _nameDelay) / (1 - _nameDelay)).clamp(
+                  0.0,
+                  1.0,
+                );
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -474,8 +482,8 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
                 : ValueListenableBuilder<double>(
                     valueListenable: _folders.progress,
                     builder: (context, t, _) {
-                      final nameFade =
-                          ((t - _nameDelay) / (1 - _nameDelay)).clamp(0.0, 1.0);
+                      final nameFade = ((t - _nameDelay) / (1 - _nameDelay))
+                          .clamp(0.0, 1.0);
                       return GestureDetector(
                         onTap: () => _startEditing(name),
                         child: Text(

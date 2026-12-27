@@ -274,6 +274,7 @@ class _EdgePanelLayerState extends ConsumerState<EdgePanelLayer>
     memory.capture = _capture;
     _controller = AnimationController.unbounded(
       vsync: this,
+      animationBehavior: AnimationBehavior.normal,
       value: state.edgePanelVisible ? 1.0 : state.edgePanelDragProgress,
     )..addListener(_updatePresentation);
     _shown = unit(_controller.value) > 0.001;
@@ -343,7 +344,9 @@ class _EdgePanelLayerState extends ConsumerState<EdgePanelLayer>
     final height = visible ? _panelHeight.round() : 0;
     if (height == _reportedHeight) return;
     _reportedHeight = height;
-    final duration = androidDuration(visible ? 240 : 165);
+    final duration = animationsRemoved
+        ? Duration.zero
+        : androidDuration(visible ? 240 : 165);
     ref.read(larksBridgeProvider).reportKeyboardPanelMotion(height, duration);
   }
 

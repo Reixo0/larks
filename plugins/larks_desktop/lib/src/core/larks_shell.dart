@@ -1,3 +1,4 @@
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_profile.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_presentation.dart';
@@ -466,6 +467,14 @@ class _ShellEnvironment extends ConsumerWidget {
             ),
           )
         : (100, false);
+    final (removed, hold) = ref.watch(
+      shellSettingsProvider.select(
+        (s) =>
+            (s.accessibility.removeAnimations, s.accessibility.touchHoldDelay),
+      ),
+    );
+    LarksWidgetsBinding.animationsRemoved = removed;
+    androidLongPress = Duration(milliseconds: hold);
     androidDisplaySize = profile == ReferenceShellProfile.mobile
         ? View.of(context).devicePixelRatio / 2
         : 1;
@@ -478,6 +487,7 @@ class _ShellEnvironment extends ConsumerWidget {
         platformBrightness: animatedTheme.brightness,
         textScaler: AndroidTextScaler(fontSize),
         boldText: bold,
+        disableAnimations: removed,
       ),
       child: ScrollConfiguration(
         behavior: const _ShellScrollBehavior(),

@@ -204,7 +204,11 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
 
   void _scheduleAutoDismiss() {
     _autoDismissTimer?.cancel();
-    _autoDismissTimer = Timer(_autoDismissDelay, _startDismiss);
+    final accessibility = ref.read(shellSettingsProvider).accessibility;
+    _autoDismissTimer = Timer(
+      accessibility.timeout(_autoDismissDelay),
+      _startDismiss,
+    );
   }
 
   void _startDismiss() {

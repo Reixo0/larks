@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/input.dart'
     show ShellInputRegion, ShellKeyboardPolicy, ShellPointerPolicy;
@@ -223,7 +224,8 @@ class _ClipboardOverlayState extends ConsumerState<ClipboardOverlay>
 
   void _resetTimeout() {
     _timer?.cancel();
-    _timer = Timer(_timeout, _finish);
+    final accessibility = ref.read(shellSettingsProvider).accessibility;
+    _timer = Timer(accessibility.timeout(_timeout), _finish);
   }
 
   /// animateOut, then hideImmediate.

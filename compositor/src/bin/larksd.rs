@@ -176,6 +176,8 @@ mod startup;
 mod surface_feedback;
 #[path = "larksd/system_controls.rs"]
 mod system_controls;
+#[path = "larksd/sound_mix.rs"]
+mod sound_mix;
 #[path = "larksd/system_sound.rs"]
 mod system_sound;
 #[cfg(feature = "flutter")]

@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/input.dart' show InputEdge;
 import 'package:larks_flutter_sdk/settings.dart'
     show
@@ -599,7 +600,7 @@ class _MobileBackGestureLayerState extends ConsumerState<MobileBackGestureLayer>
     var predictiveMoving = false;
     if (_predictiveEligible || _predictiveCurrent > 0.0) {
       final rate = _predictiveTarget > _predictiveCurrent ? 22.0 : 16.0;
-      final step = 1.0 - math.exp(-rate * clampedDt);
+      final step = animationsRemoved ? 1.0 : 1.0 - math.exp(-rate * clampedDt);
       _predictiveCurrent += (_predictiveTarget - _predictiveCurrent) * step;
       if ((_predictiveTarget - _predictiveCurrent).abs() < 0.002) {
         _predictiveCurrent = _predictiveTarget;

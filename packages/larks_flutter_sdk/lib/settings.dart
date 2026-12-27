@@ -62,6 +62,8 @@ export 'src/settings/settings_store.dart'
 export 'src/settings/day_schedule.dart'
     show DaySchedule, DayScheduleMode, DayWindow, GeoPlace;
 export 'src/settings/display_cutout.dart' show DisplayCutout;
+export 'src/settings/accessibility_settings.dart'
+    show ColorCorrection, ScreenMixing, ShellAccessibilitySettings;
 export 'src/settings/display_settings.dart'
     show ScreenSaverKind, ShellDisplaySettings;
 export 'src/settings/power_menu_settings.dart'

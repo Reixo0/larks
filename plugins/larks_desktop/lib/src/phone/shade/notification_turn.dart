@@ -27,6 +27,7 @@ class _NotificationTurnState extends State<NotificationTurn>
   late final double? _from = widget.from;
   late final AnimationController _place = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: _from == null ? 1 : 0,
   );
   bool _started = false;

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../core/utf8_size.dart';
+import '../../settings/accessibility_settings.dart' show ScreenMixing;
 import '../larks_bridge_models.dart';
 import '../system_control_protocol.dart';
 import 'context.dart';
@@ -245,13 +246,20 @@ final class BridgeBrightnessClient {
     return true;
   }
 
-  /// How much red, green and blue every screen shows, from 0 to 1 (Night
-  /// Light), and whether only in [grey]s, applied as the picture leaves for the panel: nothing is drawn
-  /// again for it and screenshots keep their colors. The compositor's own
-  /// shell only.
-  void setDisplayTint(List<double> gains, {bool grey = false}) {
+  /// How every screen mixes its colors, and how much red, green and blue it
+  /// then shows, from 0 to 1 (Night Light), applied as the picture leaves for
+  /// the panel: nothing is drawn again for it and screenshots keep their
+  /// colors. The compositor's own shell only.
+  void setDisplayTint(
+    List<double> gains, {
+    ScreenMixing mixing = ScreenMixing.plain,
+  }) {
     if (_context.useControlSocket) return;
-    final data = ByteData(7)..setUint8(6, grey ? 1 : 0);
+    // larksd's gamma_control.rs reads it.
+    final data = ByteData(43)..setUint8(42, mixing.inverted ? 1 : 0);
+    for (var i = 0; i < 9; i++) {
+      data.setFloat32(6 + i * 4, mixing.rows[i], Endian.little);
+    }
     for (var i = 0; i < 3; i++) {
       data.setUint16(
         i * 2,
@@ -325,8 +333,7 @@ final class BridgeBrightnessClient {
     return null;
   }
 
-  Stream<LarksBrightnessState> get brightnessStates =>
-      _brightnessStates.stream;
+  Stream<LarksBrightnessState> get brightnessStates => _brightnessStates.stream;
 
   Stream<LarksSoftwareDimmingState> get softwareDimmingStates =>
       _softwareDimmingStates.stream;

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/rendering.dart' show MotionSnapshot;
@@ -902,7 +903,7 @@ class _WidgetCellState extends ConsumerState<_WidgetCell> {
     return Semantics(
       button: true,
       label: info.label,
-      child: GestureDetector(
+      child: HoldDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _choose,
         onLongPressStart: _held,

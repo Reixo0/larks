@@ -2,6 +2,7 @@ import 'day_schedule.dart';
 
 import 'dart:ui';
 
+import 'accessibility_settings.dart';
 import 'display_settings.dart';
 import 'power_menu_settings.dart';
 import 'input_deck_settings.dart';
@@ -2069,6 +2070,7 @@ class ShellSettings {
     this.quickSettings = const ShellQuickSettingsSettings(),
     this.power = const ShellPowerSettings(),
     this.gestures = const ShellGesturesSettings(),
+    this.accessibility = const ShellAccessibilitySettings(),
     this.powerMenu = const PowerMenuSettings(),
     this.notifications = const ShellNotificationSettings(),
     this.sound = const ShellSoundSettings(),
@@ -2093,6 +2095,7 @@ class ShellSettings {
   final ShellQuickSettingsSettings quickSettings;
   final ShellPowerSettings power;
   final ShellGesturesSettings gestures;
+  final ShellAccessibilitySettings accessibility;
   final PowerMenuSettings powerMenu;
   final ShellNotificationSettings notifications;
   final ShellSoundSettings sound;
@@ -2113,6 +2116,7 @@ class ShellSettings {
     ShellQuickSettingsSettings? quickSettings,
     ShellPowerSettings? power,
     ShellGesturesSettings? gestures,
+    ShellAccessibilitySettings? accessibility,
     PowerMenuSettings? powerMenu,
     ShellNotificationSettings? notifications,
     ShellSoundSettings? sound,
@@ -2133,6 +2137,7 @@ class ShellSettings {
       quickSettings: quickSettings ?? this.quickSettings,
       power: power ?? this.power,
       gestures: gestures ?? this.gestures,
+      accessibility: accessibility ?? this.accessibility,
       powerMenu: powerMenu ?? this.powerMenu,
       notifications: notifications ?? this.notifications,
       sound: sound ?? this.sound,
@@ -2534,6 +2539,9 @@ class ShellSettings {
     if (gestures != previous.gestures) {
       patch['gestures'] = gestures.toJson();
     }
+    if (accessibility != previous.accessibility) {
+      patch['accessibility'] = accessibility.toJson();
+    }
     if (powerMenu != previous.powerMenu) {
       patch['powerMenu'] = powerMenu.toJson();
     }
@@ -2743,6 +2751,7 @@ class ShellSettings {
       'display': display.toJson(),
       'osk': osk.toJson(),
       'gestures': gestures.toJson(),
+      'accessibility': accessibility.toJson(),
       'powerMenu': powerMenu.toJson(),
       'inputDeck': inputDeck.toJson(),
       'applicationEnvironment': applicationEnvironment.toJson(),
@@ -3425,6 +3434,7 @@ class ShellSettings {
       statusBar: ShellStatusBarSettings.fromJson(json['statusBar']),
       quickSettings: ShellQuickSettingsSettings.fromJson(json['quickSettings']),
       gestures: ShellGesturesSettings.fromJson(json['gestures']),
+      accessibility: ShellAccessibilitySettings.fromJson(json['accessibility']),
       powerMenu: PowerMenuSettings.fromJson(json['powerMenu']),
       notifications: ShellNotificationSettings.fromJson(json['notifications']),
       sound: ShellSoundSettings.fromJson(json['sound']),
@@ -3452,6 +3462,7 @@ class ShellSettings {
         other.quickSettings == quickSettings &&
         other.power == power &&
         other.gestures == gestures &&
+        other.accessibility == accessibility &&
         other.powerMenu == powerMenu &&
         other.notifications == notifications &&
         other.sound == sound &&
@@ -3474,6 +3485,7 @@ class ShellSettings {
     quickSettings,
     power,
     gestures,
+    accessibility,
     powerMenu,
     notifications,
     sound,

@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
+import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/system_services.dart';
@@ -127,6 +129,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
   bool _pressed = false;
   late final AnimationController _activeAnim = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
     value: widget.active ? 1.0 : 0.0,
   );
   late final AnimationController _tapAnim = AnimationController(
@@ -143,7 +146,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
       if (reduceMotion) {
         _activeAnim.value = target;
       } else {
-        _activeAnim.animateWith(
+        _activeAnim.play(
           SpringSimulation(
             _morphSpring,
             _activeAnim.value,
@@ -250,7 +253,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
             },
           ),
         },
-        child: GestureDetector(
+        child: HoldDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) {
             _press(true);

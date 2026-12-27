@@ -1012,7 +1012,7 @@ class _KeyguardShortcutButtonState
     };
     final bg = active ? scheme.primaryContainer : const Color(0x8A1E1E1E);
     final fg = active ? scheme.onPrimaryContainer : const Color(0xFFFFFFFF);
-    return GestureDetector(
+    return HoldDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),

@@ -6,6 +6,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:larks_flutter_sdk/motion.dart';
+
 import '../../core/motion/android_motion.dart' show androidAnimatorScale;
 import '../shade/shade_expansion_motion.dart'
     show AospFling, androidDuration, aospFling;
@@ -238,6 +240,7 @@ class _NotificationPullExpandState extends State<NotificationPullExpand>
   /// The height's spring on a tap (the contents keep their timed change).
   late final AnimationController _spring = AnimationController.unbounded(
     vsync: this,
+    animationBehavior: AnimationBehavior.normal,
   )..addListener(_onSpring);
   double _springTarget = 0;
   double _springStart = 0;
@@ -255,7 +258,7 @@ class _NotificationPullExpandState extends State<NotificationPullExpand>
     if (overshooting && turningBack) {
       _springSettling = true;
       _watchSpring(
-        _spring.animateWith(
+        _spring.play(
           SpringSimulation(
             NotificationHeightSpring.settle,
             value,
@@ -417,7 +420,7 @@ class _NotificationPullExpandState extends State<NotificationPullExpand>
       _maybeRest();
     });
     _watchSpring(
-      _spring.animateWith(
+      _spring.play(
         SpringSimulation(
           spring,
           height,
@@ -579,7 +582,7 @@ Future<void> playNotificationSpring(
     if (overshooting && controller.velocity.sign == startSign) {
       settling = true;
       watch(
-        controller.animateWith(
+        controller.play(
           SpringSimulation(
             NotificationHeightSpring.settle,
             controller.value,
@@ -595,7 +598,7 @@ Future<void> playNotificationSpring(
 
   controller.addListener(onTick);
   watch(
-    controller.animateWith(
+    controller.play(
       SpringSimulation(
         NotificationHeightSpring.describe(start, target),
         start,

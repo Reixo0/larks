@@ -22,6 +22,7 @@ import '../models/shortcut_configuration.dart';
 import '../models/suspend_mode.dart';
 import '../models/system_tray_item.dart';
 import '../models/ui_development.dart';
+import '../settings/accessibility_settings.dart' show ScreenMixing;
 import 'bridge/audio_client.dart';
 import 'bridge/brightness_client.dart';
 import 'bridge/configuration_client.dart';
@@ -500,8 +501,10 @@ class LarksBridge {
       _brightness.setSoftwareDimming(monitorId: monitorId, level: level);
 
   /// See [BridgeBrightnessClient.setDisplayTint].
-  void setDisplayTint(List<double> gains, {bool grey = false}) =>
-      _brightness.setDisplayTint(gains, grey: grey);
+  void setDisplayTint(
+    List<double> gains, {
+    ScreenMixing mixing = ScreenMixing.plain,
+  }) => _brightness.setDisplayTint(gains, mixing: mixing);
 
   /// Configures the compositor-owned lock, DPMS, and suspend idle policy.
   void setIdlePolicy({

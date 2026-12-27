@@ -4,7 +4,7 @@ library;
 
 export 'src/core/bounded_text.dart' show normalizeBoundedText;
 export 'src/core/larks_shell_bootstrap.dart'
-    show LarksLocalApplicationsBuilder, runLarksShell;
+    show LarksLocalApplicationsBuilder, LarksWidgetsBinding, runLarksShell;
 export 'src/core/fingerprint_stage.dart' show FingerprintStage;
 export 'src/core/shell_actions_binding.dart' show ShellActionsBinding;
 export 'src/core/shell_overlay_host.dart' show ShellOverlayHost;

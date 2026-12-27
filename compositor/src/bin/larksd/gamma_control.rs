@@ -9,20 +9,30 @@ use smithay::reexports::drm::Device as _;
 
 const MAX_GAMMA_LUT_ENTRIES: u32 = 65_536;
 const SOFTWARE_DIMMING_PACKET_BYTES: usize = 10;
-/// Red, green and blue, each a u16 of its full strength, and whether the
-/// picture has no color at all.
-const TINT_PACKET_BYTES: usize = 7;
+/// Red, green and blue, each a u16 of its full strength; the nine f32 of the
+/// matrix that mixes them, row by row; and whether the picture is inverted.
+const TINT_PACKET_BYTES: usize = 6 + 9 * 4 + 1;
+/// No color of a sensible matrix weighs more; the CTM of msm ends at 4.
+const HEAVIEST: f64 = 3.9;
 
 /// How much of red, green and blue an output shows.
 pub(super) type Gains = [f64; 3];
 const UNTINTED: Gains = [1.0; 3];
 
-/// What the shell wants of every output's colors: Night Light, Extra dim
-/// and the color calibration together, and the reading mode's greys.
+/// How the red, green and blue an output shows are mixed from the picture's:
+/// a row for each.
+pub(super) type Mixing = [f64; 9];
+const UNMIXED: Mixing = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+
+/// What the shell wants of every output's colors, in the order they come:
+/// color correction, inversion or the reading mode's greys mix them,
+/// `inverted` then turns light to dark, and Night Light, Extra dim and the
+/// color calibration together weaken each.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Tint {
     pub(super) gains: Gains,
-    pub(super) grey: bool,
+    pub(super) mixing: Mixing,
+    pub(super) inverted: bool,
 }
 
 /// The shell's tint; None when it is not one.
@@ -33,9 +43,22 @@ pub(super) fn decode_tint(packet: &[u8]) -> Option<Tint> {
     let gain = |at: usize| {
         f64::from(u16::from_le_bytes([packet[at], packet[at + 1]])) / f64::from(u16::MAX)
     };
+    let mixing: Mixing = std::array::from_fn(|at| {
+        let from = 6 + at * 4;
+        f64::from(f32::from_le_bytes([
+            packet[from],
+            packet[from + 1],
+            packet[from + 2],
+            packet[from + 3],
+        ]))
+    });
+    if mixing.iter().any(|weight| !(weight.abs() <= HEAVIEST)) {
+        return None;
+    }
     Some(Tint {
         gains: [gain(0), gain(2), gain(4)],
-        grey: packet[6] != 0,
+        mixing,
+        inverted: packet[TINT_PACKET_BYTES - 1] != 0,
     })
 }
 
@@ -126,6 +149,8 @@ struct ColorMatrix {
     property: Option<property::Handle>,
     blob: Option<u64>,
     dirty: bool,
+    /// Whether the LUT after it turns light to dark.
+    inverted: bool,
 }
 
 impl OutputGamma {
@@ -140,7 +165,8 @@ pub(super) struct GammaController {
     unsupported: BTreeMap<OutputId, crtc::Handle>,
     internal_levels: BTreeMap<OutputId, f64>,
     tint: Gains,
-    grey: bool,
+    mixing: Mixing,
+    inverted: bool,
 }
 
 impl Default for GammaController {
@@ -150,7 +176,8 @@ impl Default for GammaController {
             unsupported: BTreeMap::new(),
             internal_levels: BTreeMap::new(),
             tint: UNTINTED,
-            grey: false,
+            mixing: UNMIXED,
+            inverted: false,
         }
     }
 }
@@ -165,18 +192,20 @@ impl GammaController {
     /// Tints every output from the next [`Self::apply`] on, and those that
     /// come later as they come.
     pub(super) fn set_tint(&mut self, tint: Tint) {
-        if self.grey != tint.grey {
-            self.grey = tint.grey;
+        if self.mixing != tint.mixing {
+            self.mixing = tint.mixing;
             for state in self.outputs.values_mut() {
                 state.matrix.dirty = true;
             }
         }
-        if self.tint == tint.gains {
+        if self.tint == tint.gains && self.inverted == tint.inverted {
             return;
         }
         self.tint = tint.gains;
+        self.inverted = tint.inverted;
         for state in self.outputs.values_mut() {
             state.dirty = true;
+            state.matrix.inverted = tint.inverted;
         }
     }
 
@@ -256,8 +285,9 @@ impl GammaController {
             }
             match probe_output(drm, scanout) {
                 Ok(mut state) => {
-                    state.dirty = self.tint != UNTINTED;
-                    state.matrix.dirty = self.grey;
+                    state.dirty = self.tint != UNTINTED || self.inverted;
+                    state.matrix.dirty = self.mixing != UNMIXED;
+                    state.matrix.inverted = self.inverted;
                     self.unsupported.remove(&output);
                     info!(
                         output = scanout.output.name,
@@ -293,7 +323,7 @@ impl GammaController {
     ) -> GammaApplyOutcome {
         for (output, state) in &mut self.outputs {
             if std::mem::take(&mut state.matrix.dirty)
-                && let Err(error) = apply_matrix(drm, state, self.grey)
+                && let Err(error) = apply_matrix(drm, state, &self.mixing)
             {
                 warn!(?output, %error, "could not apply the DRM color matrix");
             }
@@ -537,42 +567,48 @@ fn probe_output(drm: &DrmDevice, scanout: &Scanout) -> Result<OutputGamma, Box<d
     })
 }
 
-/// How much each color weighs in a grey, as SurfaceFlinger's.
-const LUMINANCE: [f64; 3] = [0.2126, 0.7152, 0.0722];
-
 /// `drm_color_ctm`: three rows of three, each a sign and magnitude in 31.32
-/// bits. Every row gives the picture's grey. `by_columns` is for a driver
-/// that reads the matrix column by column.
-fn grey_matrix(by_columns: bool) -> Vec<u8> {
-    let scale = 2f64.powi(32);
+/// bits. `as_msm` is for msm, which reads the matrix column by column and
+/// only the bits 17 to 34 of each weight (`CONVERT_S3_15`): the sign bit is
+/// dropped, and a two's complement is what its hardware wants of them.
+fn color_matrix(mixing: &Mixing, as_msm: bool) -> Vec<u8> {
     (0..9)
-        .map(|at| LUMINANCE[if by_columns { at / 3 } else { at % 3 }])
-        .flat_map(|weight| ((weight * scale).round() as u64).to_ne_bytes())
+        .map(|at| mixing[if as_msm { at % 3 * 3 + at / 3 } else { at }])
+        .flat_map(|weight| {
+            let fixed = (weight * 2f64.powi(32)).round() as i64;
+            let bits = if as_msm {
+                fixed as u64
+            } else {
+                fixed.unsigned_abs() | (u64::from(fixed < 0) << 63)
+            };
+            bits.to_ne_bytes()
+        })
         .collect()
 }
 
 /// Whether the driver takes the CTM's rows for columns. msm does
 /// (`_dpu_crtc_get_pcc_coeff`), which made the greys green: each color of the
 /// panel got the whole picture times its own weight.
-fn reads_matrix_by_columns(drm: &DrmDevice) -> bool {
+fn is_msm(drm: &DrmDevice) -> bool {
     drm.get_driver().is_ok_and(|driver| driver.name() == "msm")
 }
 
-/// Takes the colors out of an output, or gives them back.
-fn apply_matrix(drm: &DrmDevice, state: &mut OutputGamma, grey: bool) -> Result<(), String> {
+/// Mixes an output's colors, or shows them as they are.
+fn apply_matrix(drm: &DrmDevice, state: &mut OutputGamma, mixing: &Mixing) -> Result<(), String> {
+    let mixes = *mixing != UNMIXED;
     let Some(property) = state.matrix.property else {
-        return if grey {
+        return if mixes {
             Err("the output has no color matrix".into())
         } else {
             Ok(())
         };
     };
-    if !grey && state.matrix.blob.is_none() {
+    if !mixes && state.matrix.blob.is_none() {
         return Ok(());
     }
-    let blob = grey
+    let blob = mixes
         .then(|| {
-            let mut matrix = grey_matrix(reads_matrix_by_columns(drm));
+            let mut matrix = color_matrix(mixing, is_msm(drm));
             drm_ffi::mode::create_property_blob(drm.as_fd(), &mut matrix)
                 .map(|blob| u64::from(blob.blob_id))
                 .map_err(|error| format!("creating CTM blob failed: {error}"))
@@ -630,8 +666,9 @@ fn output_lut(state: &OutputGamma, level: Gains) -> Result<Option<Vec<u8>>, Stri
     let expected = size
         .checked_mul(3)
         .ok_or_else(|| "gamma ramp length overflow".to_owned())?;
+    let inverted = state.matrix.inverted;
     Ok(Some(match state.external_ramp.as_deref() {
-        Some(ramp) if ramp.len() == expected => compose_drm_lut(ramp, size, level),
+        Some(ramp) if ramp.len() == expected => compose_drm_lut(ramp, size, level, inverted),
         Some(ramp) => {
             return Err(format!(
                 "gamma ramp has {} entries, expected {expected}",
@@ -639,17 +676,19 @@ fn output_lut(state: &OutputGamma, level: Gains) -> Result<Option<Vec<u8>>, Stri
             ));
         }
         None => match state.original_ramp.as_deref() {
-            Some(ramp) => compose_drm_lut(ramp, size, level),
-            None if level.iter().all(|gain| *gain >= 1.0) => return Ok(None),
-            None => compose_drm_lut(&linear_ramp(state.size), size, level),
+            Some(ramp) => compose_drm_lut(ramp, size, level, inverted),
+            None if !inverted && level.iter().all(|gain| *gain >= 1.0) => return Ok(None),
+            None => compose_drm_lut(&linear_ramp(state.size), size, level, inverted),
         },
     }))
 }
 
-fn compose_drm_lut(base: &[u16], size: usize, level: Gains) -> Vec<u8> {
+/// `inverted`: the darkest entry shows what the lightest would.
+fn compose_drm_lut(base: &[u16], size: usize, level: Gains, inverted: bool) -> Vec<u8> {
     let level = level.map(|gain| gain.clamp(0.0, 1.0));
     let mut bytes = Vec::with_capacity(size.saturating_mul(8));
     for index in 0..size {
+        let index = if inverted { size - 1 - index } else { index };
         for (channel, gain) in level.iter().enumerate() {
             let value = (f64::from(base[channel * size + index]) * gain).round() as u16;
             bytes.extend_from_slice(&value.to_ne_bytes());
@@ -700,7 +739,8 @@ fn install_blob(
 
 fn restore_output(drm: &DrmDevice, state: &mut OutputGamma) -> Result<(), String> {
     state.external_ramp = None;
-    if let Err(error) = apply_matrix(drm, state, false) {
+    state.matrix.inverted = false;
+    if let Err(error) = apply_matrix(drm, state, &UNMIXED) {
         warn!(%error, "could not give an output its colors back");
     }
     let result = apply_output(drm, state, UNTINTED);
@@ -897,67 +937,112 @@ mod tests {
         assert_eq!(decode_drm_lut(&bytes, 2), Some(original));
     }
 
+    fn packet(mixing: Mixing, inverted: bool) -> Vec<u8> {
+        let mut packet = vec![0xff, 0xff, 0, 0, 0xff, 0xff];
+        for weight in mixing {
+            packet.extend_from_slice(&(weight as f32).to_le_bytes());
+        }
+        packet.push(u8::from(inverted));
+        packet
+    }
+
     #[test]
     fn a_tint_scales_each_color_of_its_own() {
-        assert_eq!(decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff]), None);
-        let tint = |grey| Tint {
-            gains: [1.0, 0.0, 1.0],
-            grey,
-        };
-        assert_eq!(
-            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff, 0]),
-            Some(tint(false))
-        );
-        assert_eq!(
-            decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff, 1]),
-            Some(tint(true))
-        );
-        let bytes = compose_drm_lut(&[100, 200, 100, 200, 100, 200], 2, [1.0, 0.5, 0.25]);
+        assert_eq!(decode_tint(&[0xff, 0xff, 0, 0, 0xff, 0xff, 0]), None);
+        for inverted in [false, true] {
+            assert_eq!(
+                decode_tint(&packet(UNMIXED, inverted)),
+                Some(Tint {
+                    gains: [1.0, 0.0, 1.0],
+                    mixing: UNMIXED,
+                    inverted,
+                })
+            );
+        }
+        for wrong in [f64::NAN, f64::INFINITY, -4.0] {
+            let mut mixing = UNMIXED;
+            mixing[5] = wrong;
+            assert_eq!(decode_tint(&packet(mixing, false)), None);
+        }
+        let base = [100, 200, 100, 200, 100, 200];
+        let bytes = compose_drm_lut(&base, 2, [1.0, 0.5, 0.25], false);
         assert_eq!(
             decode_drm_lut(&bytes, 2),
             Some(vec![100, 200, 50, 100, 25, 50]),
         );
+        let bytes = compose_drm_lut(&base, 2, [1.0, 0.5, 0.25], true);
+        assert_eq!(
+            decode_drm_lut(&bytes, 2),
+            Some(vec![200, 100, 100, 50, 50, 25]),
+        );
     }
 
     #[test]
-    fn the_reading_mode_shows_every_color_as_one_grey() {
-        // What a driver makes of the matrix, reading it by rows or columns.
-        let shown = |by_columns: bool, picture: [f64; 3]| -> [f64; 3] {
-            let matrix: Vec<f64> = grey_matrix(by_columns)
+    fn a_matrix_reaches_either_driver_as_it_was_meant() {
+        // Every weight its own, some below zero, as inversion has them.
+        let mixing = [-0.402, 1.174, 0.228, 0.598, 0.174, 0.25, 0.599, 1.175, -0.772];
+        let words = |as_msm| -> Vec<u64> {
+            color_matrix(&mixing, as_msm)
                 .chunks_exact(8)
-                .map(|each| u64::from_ne_bytes(each.try_into().expect("eight bytes")) as f64)
-                .collect();
-            assert_eq!(matrix.len(), 9);
-            std::array::from_fn(|out| {
-                (0..3)
-                    .map(|of| {
-                        let at = if by_columns {
-                            of * 3 + out
-                        } else {
-                            out * 3 + of
-                        };
-                        matrix[at] * picture[of] / 2f64.powi(32)
-                    })
-                    .sum()
-            })
+                .map(|each| u64::from_ne_bytes(each.try_into().expect("eight bytes")))
+                .collect()
         };
-        for by_columns in [false, true] {
-            for (picture, grey) in [
-                ([1.0, 1.0, 1.0], 1.0),
-                ([1.0, 0.0, 0.0], 0.2126),
-                ([0.0, 1.0, 0.0], 0.7152),
-                ([0.0, 0.0, 1.0], 0.0722),
-            ] {
-                for color in shown(by_columns, picture) {
-                    assert!((color - grey).abs() < 1e-6);
-                }
-            }
+        // Any other driver: rows, a sign and a magnitude.
+        for (word, weight) in words(false).into_iter().zip(mixing) {
+            let size = (word & !(1 << 63)) as f64 / 2f64.powi(32);
+            let read = if word >> 63 == 1 { -size } else { size };
+            assert!((read - weight).abs() < 1e-6);
+        }
+        // msm: CONVERT_S3_15, then 18 bits of two's complement by columns.
+        for (at, word) in words(true).into_iter().enumerate() {
+            let bits = ((word & !(1 << 63)) >> 17) & 0x3ffff;
+            let value = if bits >> 17 == 1 {
+                bits as i64 - (1 << 18)
+            } else {
+                bits as i64
+            };
+            let weight = mixing[at % 3 * 3 + at / 3];
+            assert!((value as f64 / 32768.0 - weight).abs() < 1e-4);
         }
     }
 
     #[test]
+    fn inversion_needs_a_lut_even_at_full_strength() {
+        let mut controller = GammaController::default();
+        let output = OutputId(10);
+        controller.outputs.insert(
+            output,
+            OutputGamma {
+                crtc: from_u32(1).expect("nonzero CRTC handle"),
+                property: from_u32(2).expect("nonzero property handle"),
+                size: 2,
+                original_ramp: None,
+                installed_blob: None,
+                external_ramp: None,
+                dirty: false,
+                matrix: ColorMatrix::default(),
+            },
+        );
+        let tint = |inverted| Tint {
+            gains: UNTINTED,
+            mixing: UNMIXED,
+            inverted,
+        };
+        controller.set_tint(tint(true));
+        let state = &controller.outputs[&output];
+        assert!(state.dirty && !state.matrix.dirty);
+        let bytes = output_lut(state, UNTINTED).expect("a LUT").expect("inverted");
+        assert_eq!(
+            decode_drm_lut(&bytes, 2),
+            Some(vec![65_535, 0, 65_535, 0, 65_535, 0])
+        );
+        controller.set_tint(tint(false));
+        assert_eq!(output_lut(&controller.outputs[&output], UNTINTED), Ok(None));
+    }
+
+    #[test]
     fn internal_dimming_multiplies_every_external_gamma_channel() {
-        let bytes = compose_drm_lut(&[100, 200, 300, 400, 500, 600], 2, [0.5; 3]);
+        let bytes = compose_drm_lut(&[100, 200, 300, 400, 500, 600], 2, [0.5; 3], false);
         assert_eq!(
             decode_drm_lut(&bytes, 2),
             Some(vec![50, 100, 150, 200, 250, 300]),

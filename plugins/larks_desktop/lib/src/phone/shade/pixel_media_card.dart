@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/rendering.dart' show AppIconImage;
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/settings.dart' show shellSettingsProvider;
@@ -490,7 +491,7 @@ class _PixelMediaCardState extends ConsumerState<PixelMediaCard>
     final slot4 = custom();
 
     final art = _art;
-    return GestureDetector(
+    return HoldDetector(
       behavior: HitTestBehavior.opaque,
       onTap: playback.desktopEntry.isEmpty ? null : _open,
       onLongPress: live ? null : ref.read(mediaCardProvider.notifier).dismiss,

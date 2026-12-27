@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/platform.dart';
@@ -284,7 +285,7 @@ class _HandleState extends ConsumerState<_Handle> {
                 debugLabel: 'Game menu handle',
                 child: MediaQuery(
                   data: MediaQuery.of(context).copyWith(gestureSettings: _slop),
-                  child: GestureDetector(
+                  child: HoldDetector(
                     behavior: HitTestBehavior.opaque,
                     dragStartBehavior: DragStartBehavior.down,
                     onTapDown: (_) => _touched(),

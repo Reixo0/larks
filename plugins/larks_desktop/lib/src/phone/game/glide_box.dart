@@ -1,3 +1,5 @@
+import 'package:larks_flutter_sdk/motion.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -92,7 +94,7 @@ class _GlideBoxState extends State<GlideBox>
       _turn = widget.control._turn;
       final box = _box;
       final next = box == null ? null : widget.target(box);
-      if (next == null) {
+      if (next == null || animationsRemoved) {
         _glide.stop();
       } else {
         final from = _drawn.shape;

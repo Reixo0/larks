@@ -1,3 +1,4 @@
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_metrics.dart';
 

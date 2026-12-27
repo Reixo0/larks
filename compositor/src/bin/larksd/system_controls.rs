@@ -314,6 +314,8 @@ enum AudioCommand {
     SetDevice { name: String },
     RequestRoles,
     SetRoleLevel { role: AudioRole, level: f64 },
+    /// The audio adjustment is another one.
+    Mix,
     Stop,
 }
 
@@ -906,6 +908,11 @@ mod media;
 mod session;
 
 use audio::run_audio_worker;
+
+/// The audio adjustment (sound_mix.rs) is another one: the streams get it.
+pub(crate) fn mix_changed() {
+    audio::mix_changed();
+}
 use brightness::run_brightness_worker;
 #[cfg(feature = "flutter")]
 use media::{MediaCommand, run_media_worker};

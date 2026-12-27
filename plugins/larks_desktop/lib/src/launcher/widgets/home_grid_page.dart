@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/motion.dart' show SelectedListenable;
 import 'package:larks_flutter_sdk/rendering.dart';
@@ -68,8 +69,8 @@ class HomeSlidingTile extends StatefulWidget {
   final int index;
   final bool inFolder;
 
-  /// Launcher3 `CheckLongPressHelper`: 0.75 × 400 ms = 300 ms.
-  static const Duration holdDuration = Duration(milliseconds: 300);
+  /// Launcher3 `CheckLongPressHelper`: three quarters of the delay.
+  static const double holdShare = 0.75;
 
   @override
   State<HomeSlidingTile> createState() => _HomeSlidingTileState();
@@ -242,9 +243,7 @@ class _HomeSlidingTileState extends State<HomeSlidingTile>
                 ),
           LongPressGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-                () => LongPressGestureRecognizer(
-                  duration: HomeSlidingTile.holdDuration,
-                ),
+                () => HoldGestureRecognizer(share: HomeSlidingTile.holdShare),
                 (recognizer) => recognizer.onLongPressStart = _hold,
               ),
         },

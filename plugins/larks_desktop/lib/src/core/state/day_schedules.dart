@@ -50,7 +50,7 @@ class DaySchedulesController extends Notifier<void> {
 
   List<double> _shown = _plain;
   List<double> _target = _plain;
-  bool _grey = false;
+  ScreenMixing _mixing = ScreenMixing.plain;
   Timer? _next;
   Timer? _fading;
 
@@ -62,6 +62,10 @@ class DaySchedulesController extends Notifier<void> {
     _alwaysOnChanged = alwaysOn;
     ref.listen(
       shellSettingsProvider.select((s) => s.display),
+      (_, _) => _soon(),
+    );
+    ref.listen(
+      shellSettingsProvider.select((s) => s.accessibility),
       (_, _) => _soon(),
     );
     ref.listen(shellSettingsProvider.select(_isDark), (_, _) => _soon());
@@ -229,10 +233,14 @@ class DaySchedulesController extends Notifier<void> {
 
   void _tint(ShellDisplaySettings display, ShellDisplaySettings? before) {
     final target = display.tint;
-    final grey = display.readingMode != _grey;
-    _grey = display.readingMode;
+    final mixing = ScreenMixing.of(
+      ref.read(shellSettingsProvider).accessibility,
+      readingMode: display.readingMode,
+    );
+    final mixed = mixing != _mixing;
+    _mixing = mixing;
     if (listEquals(target, _target)) {
-      if (grey) _show(_shown);
+      if (mixed) _show(_shown);
       return;
     }
     _target = target;
@@ -279,7 +287,7 @@ class DaySchedulesController extends Notifier<void> {
 
   void _show(List<double> gains) {
     _shown = gains;
-    ref.read(larksBridgeProvider).setDisplayTint(gains, grey: _grey);
+    ref.read(larksBridgeProvider).setDisplayTint(gains, mixing: _mixing);
   }
 
   /// The time zone's city: near enough for the sunset, and no app or

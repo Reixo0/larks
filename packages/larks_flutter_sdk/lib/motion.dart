@@ -2,6 +2,9 @@ export 'src/theme/motion.dart'
     show
         Motion,
         MotionTelemetry,
+        SettledSimulation,
+        ShellMotion,
+        animationsRemoved,
         interval,
         springSettleDuration,
         springTo,

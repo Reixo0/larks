@@ -1,3 +1,4 @@
+import 'package:larks_desktop/src/core/gestures/hold_detector.dart';
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 
 import 'dart:async';
@@ -2631,7 +2632,7 @@ class _DataUsageLine extends ConsumerWidget {
         ? l10n.quickSettingsDataUsedThisWeek(amount, network)
         : l10n.quickSettingsDataUsedToday(amount, network);
     final scheme = phoneSchemeOf(context);
-    return GestureDetector(
+    return HoldDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: () {
         Haptic.heavyClick.play();

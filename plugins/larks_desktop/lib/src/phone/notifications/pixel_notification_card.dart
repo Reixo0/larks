@@ -987,7 +987,7 @@ class _PixelNotificationCardState extends State<PixelNotificationCard>
         label: collapsedText.isEmpty
             ? l10n.notificationSemantics(appName, title)
             : l10n.notificationSemanticsWithBody(appName, title, collapsedText),
-        child: GestureDetector(
+        child: HoldDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: onTap == null ? null : (_) => _press(true),
           onTapUp: (_) => _press(false),

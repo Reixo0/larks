@@ -755,6 +755,8 @@ struct SinkInputListQueryState {
     streams: Vec<AudioStreamState>,
     /// The output the media role sink's stream plays on.
     media_output: Option<u32>,
+    /// The PipeWire nodes of every role's stream to the output.
+    role_nodes: Vec<u32>,
 }
 
 unsafe extern "C" fn on_sink_input_list(
@@ -783,7 +785,12 @@ unsafe extern "C" fn on_sink_input_list(
         }
         // A role sink carrying its sound on to the output is not an app.
         // SAFETY: the proplist belongs to this callback record.
-        if !unsafe { is_role_stream(query.proplist_gets, info) } {
+        if unsafe { is_role_stream(query.proplist_gets, info) } {
+            // SAFETY: as above.
+            let node =
+                unsafe { pulse_proplist_str(query.proplist_gets, info.proplist, c"object.id") };
+            state.role_nodes.extend(node.and_then(|node| node.parse::<u32>().ok()));
+        } else {
             // SAFETY: volume is a complete pa_cvolume copied from libpulse.
             let average = unsafe { (query.cvolume_avg)(&info.volume) };
             state.streams.push(AudioStreamState {
@@ -1166,18 +1173,18 @@ fn query_sink_inputs(
     api: &PulseApi,
     connection: &PulseConnection,
 ) -> Option<Vec<AudioStreamState>> {
-    query_sink_input_list(api, connection).map(|(streams, _)| streams)
+    query_sink_input_list(api, connection).map(|state| state.streams)
 }
 
 /// Where the media role sink's sound goes now: the output's index.
 fn query_media_output(api: &PulseApi, connection: &PulseConnection) -> Option<u32> {
-    query_sink_input_list(api, connection).and_then(|(_, output)| output)
+    query_sink_input_list(api, connection).and_then(|state| state.media_output)
 }
 
 fn query_sink_input_list(
     api: &PulseApi,
     connection: &PulseConnection,
-) -> Option<(Vec<AudioStreamState>, Option<u32>)> {
+) -> Option<SinkInputListQueryState> {
     // SAFETY: the threaded-mainloop lock serializes this operation and the
     // callback never retains any server-owned pointers.
     unsafe {
@@ -1191,6 +1198,7 @@ fn query_sink_input_list(
                 success: false,
                 streams: Vec::with_capacity(16),
                 media_output: None,
+                role_nodes: Vec::with_capacity(8),
             }),
         };
         (api.mainloop_lock)(connection.mainloop);
@@ -1210,11 +1218,11 @@ fn query_sink_input_list(
         }
         (api.operation_unref)(operation);
         (api.mainloop_unlock)(connection.mainloop);
-        let mut state = lock_unpoisoned(&query.state);
-        let media_output = state.media_output;
-        state
-            .success
-            .then(|| (std::mem::take(&mut state.streams), media_output))
+        let state = query
+            .state
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.success.then_some(state)
     }
 }
 
@@ -1714,6 +1722,47 @@ impl OutputVolumes {
     }
 }
 
+/// Wakes the audio worker for a new audio adjustment.
+static MIX_CHANGED: Mutex<Option<SyncSender<AudioCommand>>> = Mutex::new(None);
+
+pub(super) fn mix_changed() {
+    if let Some(commands) = lock_unpoisoned(&MIX_CHANGED).as_ref() {
+        // A full queue wakes the worker as well.
+        let _ = commands.try_send(AudioCommand::Mix);
+    }
+}
+
+/// Which of the role streams have which audio adjustment.
+struct GivenMix {
+    mix: crate::sound_mix::Mix,
+    nodes: Vec<u32>,
+}
+
+impl GivenMix {
+    /// Gives the adjustment to every role stream that has not got it: all of
+    /// them after a change, and those WirePlumber makes anew.
+    fn follow(&mut self, api: &PulseApi, connection: &PulseConnection) {
+        let mix = crate::sound_mix::mix();
+        if self.mix != mix {
+            self.mix = mix;
+            self.nodes.clear();
+        } else if mix == crate::sound_mix::PLAIN {
+            return;
+        }
+        let Some(list) = query_sink_input_list(api, connection) else {
+            return;
+        };
+        self.nodes.retain(|node| list.role_nodes.contains(node));
+        for node in list.role_nodes {
+            // One that refuses is not asked again until the next change.
+            if !self.nodes.contains(&node) {
+                crate::sound_mix::give(node, mix);
+                self.nodes.push(node);
+            }
+        }
+    }
+}
+
 pub(super) fn run_audio_worker(
     commands: Receiver<AudioCommand>,
     events: SystemControlEventSender,
@@ -1735,6 +1784,11 @@ pub(super) fn run_audio_worker(
     // and a batch that reports nothing must not.
     let mut reported_target: Option<CString> = None;
     let mut output_volumes = OutputVolumes::load();
+    let mut given_mix = GivenMix {
+        mix: crate::sound_mix::PLAIN,
+        nodes: Vec::new(),
+    };
+    *lock_unpoisoned(&MIX_CHANGED) = Some(subscription_commands.clone());
     // A level the worker set quietly (an output's own level coming back) can
     // reach PipeWire after the read that reported it: the next report would
     // then look like a change someone made and pop the volume dialog. Reports
@@ -1748,6 +1802,7 @@ pub(super) fn run_audio_worker(
             if let Some(output) = query_default_sink(&api, &active) {
                 output_volumes.follow(&api, &active, output);
             }
+            given_mix.follow(&api, &active);
             connection = Some(active);
         }
         Err(error) => {
@@ -1816,6 +1871,8 @@ pub(super) fn run_audio_worker(
                     roles_requested = true;
                     state_requested = true;
                 }
+                // Every turn looks at it.
+                AudioCommand::Mix => {}
                 AudioCommand::Stop => return false,
             }
             true
@@ -1843,6 +1900,7 @@ pub(super) fn run_audio_worker(
         let Some(active) = connection.as_ref() else {
             continue;
         };
+        given_mix.follow(&api, active);
         let call_active = call_audio.active();
         let Some(target) = level_sink(&api, active, call_active, &headphones_connected) else {
             if !std::mem::replace(&mut failure_latched, true) {
