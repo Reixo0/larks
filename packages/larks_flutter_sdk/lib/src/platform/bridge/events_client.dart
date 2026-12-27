@@ -130,6 +130,7 @@ final class BridgeEventsClient {
           wire.ShellActionKind.OpenCamera => LarksShellAction.openCamera,
           wire.ShellActionKind.GameMenu => LarksShellAction.gameMenu,
           wire.ShellActionKind.GameGuide => LarksShellAction.gameGuide,
+          wire.ShellActionKind.RunAction => LarksShellAction.runAction,
         };
         if (!_shellActions.isClosed) {
           _shellActions.add(
@@ -147,6 +148,7 @@ final class BridgeEventsClient {
                   : null,
               quarterTurns: payload.quarterTurns,
               backLuma: payload.backLuma,
+              run: payload.runAction,
             ),
           );
         }

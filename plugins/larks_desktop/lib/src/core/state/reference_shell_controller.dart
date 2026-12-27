@@ -1134,6 +1134,21 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     focusWindow(window);
   }
 
+  /// Brings back the app used before the one in front, or from home the last
+  /// one (EvolutionX's "Last app").
+  void switchToLastApp() {
+    final front = state.foregroundObjectId;
+    final id = _recencyOrder().where((id) => id != front).lastOrNull;
+    final window = state.openAppWindowsByObjectId[id];
+    if (window != null) focusWindow(window);
+  }
+
+  /// Closes the app in front (EvolutionX's "Kill app").
+  void closeForegroundApp() {
+    final window = state.foregroundWindow;
+    if (window != null && !state.overviewVisible) dismissFromRecents(window);
+  }
+
   void focusWindow(LarksWindow window) {
     if (!window.isUserApp) {
       return;

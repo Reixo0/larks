@@ -201,6 +201,12 @@ pub(super) struct RuntimeState {
     pub(super) wake_key_pressed: bool,
     #[cfg(feature = "flutter")]
     pub(super) screen_sensors: Option<screen_sensors::ScreenSensors>,
+    /// Fingers that may be swiping with three.
+    #[cfg(feature = "flutter")]
+    pub(super) three_fingers: crate::gesture_actions::ThreeFingers,
+    /// What a gesture asked for, for the next turn of the loop.
+    #[cfg(feature = "flutter")]
+    pub(super) pending_gesture_action: Option<crate::gesture_actions::Action>,
     /// The proximity question a wake key waits on.
     #[cfg(feature = "flutter")]
     pub(super) wake_question: Option<u32>,

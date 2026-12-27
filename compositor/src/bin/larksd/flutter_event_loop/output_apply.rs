@@ -609,7 +609,7 @@ impl Session<'_, '_> {
     }
 
     /// The orientation sensor runs only while a panel that follows it is lit,
-    /// and so does face down detection.
+    /// and so do face down detection and the shake gesture.
     pub(super) fn synchronize_orientation_demand(&self) {
         if let Some(sensor) = &self.orientation_sensor {
             sensor.set_wanted(self.scanouts.iter().any(|scanout| {
@@ -622,14 +622,13 @@ impl Session<'_, '_> {
                 .wayland
                 .as_ref()
                 .is_some_and(|frontend| frontend.mobile_shell());
-            sensors.want_face_down(
-                phone
-                    && dpms::face_down_detection()
-                    && !self.events.ambient_display.refresh_under_way()
-                    && self.scanouts.iter().any(|scanout| {
-                        scanout.powered && output_policy::is_internal_panel(&scanout.output.name)
-                    }),
-            );
+            let lit = phone
+                && !self.events.ambient_display.refresh_under_way()
+                && self.scanouts.iter().any(|scanout| {
+                    scanout.powered && output_policy::is_internal_panel(&scanout.output.name)
+                });
+            sensors.want_face_down(lit && dpms::face_down_detection());
+            sensors.want_shake(lit && crate::gesture_actions::shake_action().is_some());
         }
     }
 

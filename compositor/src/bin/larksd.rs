@@ -97,6 +97,8 @@ mod game_frames;
 #[cfg(feature = "flutter")]
 #[path = "larksd/game_limits.rs"]
 mod game_limits;
+#[path = "larksd/gesture_actions.rs"]
+mod gesture_actions;
 #[cfg(feature = "flutter")]
 #[path = "larksd/game_pad.rs"]
 mod game_pad;

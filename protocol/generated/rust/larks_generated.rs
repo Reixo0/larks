@@ -797,10 +797,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 23;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 24;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 24] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 25] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -825,6 +825,7 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 24] = [
   ShellActionKind::OpenCamera,
   ShellActionKind::GameMenu,
   ShellActionKind::GameGuide,
+  ShellActionKind::RunAction,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -856,9 +857,10 @@ impl ShellActionKind {
   pub const OpenCamera: Self = Self(21);
   pub const GameMenu: Self = Self(22);
   pub const GameGuide: Self = Self(23);
+  pub const RunAction: Self = Self(24);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 23;
+  pub const ENUM_MAX: u8 = 24;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -884,6 +886,7 @@ impl ShellActionKind {
     Self::OpenCamera,
     Self::GameMenu,
     Self::GameGuide,
+    Self::RunAction,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -912,6 +915,7 @@ impl ShellActionKind {
       Self::OpenCamera => Some("OpenCamera"),
       Self::GameMenu => Some("GameMenu"),
       Self::GameGuide => Some("GameGuide"),
+      Self::RunAction => Some("RunAction"),
       _ => None,
     }
   }
@@ -6882,6 +6886,7 @@ impl<'a> ShellAction<'a> {
   pub const VT_WORKSPACE_ID: flatbuffers::VOffsetT = 12;
   pub const VT_QUARTER_TURNS: flatbuffers::VOffsetT = 14;
   pub const VT_BACK_LUMA: flatbuffers::VOffsetT = 16;
+  pub const VT_RUN_ACTION: flatbuffers::VOffsetT = 18;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -6896,6 +6901,7 @@ impl<'a> ShellAction<'a> {
     builder.add_texture_id(args.texture_id);
     builder.add_monitor_id(args.monitor_id);
     builder.add_workspace_id(args.workspace_id);
+    builder.add_run_action(args.run_action);
     builder.add_back_luma(args.back_luma);
     builder.add_quarter_turns(args.quarter_turns);
     builder.add_has_monitor_id(args.has_monitor_id);
@@ -6953,6 +6959,13 @@ impl<'a> ShellAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u8>(ShellAction::VT_BACK_LUMA, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn run_action(&self) -> u8 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u8>(ShellAction::VT_RUN_ACTION, Some(0)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for ShellAction<'_> {
@@ -6969,6 +6982,7 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<u32>("workspace_id", Self::VT_WORKSPACE_ID, false)?
      .visit_field::<i8>("quarter_turns", Self::VT_QUARTER_TURNS, false)?
      .visit_field::<u8>("back_luma", Self::VT_BACK_LUMA, false)?
+     .visit_field::<u8>("run_action", Self::VT_RUN_ACTION, false)?
      .finish();
     Ok(())
   }
@@ -6981,6 +6995,7 @@ pub struct ShellActionArgs {
     pub workspace_id: u32,
     pub quarter_turns: i8,
     pub back_luma: u8,
+    pub run_action: u8,
 }
 impl<'a> Default for ShellActionArgs {
   #[inline]
@@ -6993,6 +7008,7 @@ impl<'a> Default for ShellActionArgs {
       workspace_id: 1,
       quarter_turns: 0,
       back_luma: 0,
+      run_action: 0,
     }
   }
 }
@@ -7031,6 +7047,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<u8>(ShellAction::VT_BACK_LUMA, back_luma, 0);
   }
   #[inline]
+  pub fn add_run_action(&mut self, run_action: u8) {
+    self.fbb_.push_slot::<u8>(ShellAction::VT_RUN_ACTION, run_action, 0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ShellActionBuilder {
@@ -7055,6 +7075,7 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("workspace_id", &self.workspace_id());
       ds.field("quarter_turns", &self.quarter_turns());
       ds.field("back_luma", &self.back_luma());
+      ds.field("run_action", &self.run_action());
       ds.finish()
   }
 }

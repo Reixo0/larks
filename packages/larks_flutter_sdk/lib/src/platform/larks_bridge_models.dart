@@ -39,6 +39,10 @@ enum LarksShellAction {
 
   /// Guide alone on a controller; Steam's in Steam's games.
   gameGuide,
+
+  /// A gesture does what the user picked for it: [LarksShellActionEvent.run]
+  /// says what.
+  runAction,
 }
 
 class LarksShellActionEvent {
@@ -50,6 +54,7 @@ class LarksShellActionEvent {
     required this.workspaceId,
     this.quarterTurns = 0,
     this.backLuma = 0,
+    this.run = 0,
   });
 
   final LarksShellAction action;
@@ -62,6 +67,10 @@ class LarksShellActionEvent {
   /// [LarksShellAction.rotationStarted]: the frozen frame's border luma,
   /// 0-255, the grey behind the turning layers.
   final int backLuma;
+
+  /// [LarksShellAction.runAction]: EvolutionX's number for what to do
+  /// (hardware_keys_action_values).
+  final int run;
 }
 
 // The bridge and services share these immutable snapshots without remapping.

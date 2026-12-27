@@ -2062,6 +2062,7 @@ fn process_input_event(
                 .screen_off_touch
                 .suppress(device.sysname(), touch, powered)
             {
+                state.three_fingers = Default::default();
                 return false;
             }
         }
@@ -2078,6 +2079,7 @@ fn process_input_event(
                 | InputEvent::TouchFrame { .. }
         )
     {
+        state.three_fingers = Default::default();
         return false;
     }
 
@@ -2129,6 +2131,11 @@ fn process_input_event(
         return flush_clients;
     }
 
+    #[cfg(feature = "flutter")]
+    if let Some(flush_clients) = process_three_fingers(state, &event) {
+        return flush_clients;
+    }
+
     if tablet::process_event(state, &event) {
         return true;
     }
@@ -2163,6 +2170,78 @@ fn process_input_event(
 
     process_wayland_input_event(state, event);
     true
+}
+
+/// Watches the phone's screen for a swipe with three fingers. Returns whether
+/// clients have something to hear once a touch is the gesture's.
+#[cfg(feature = "flutter")]
+fn process_three_fingers(
+    state: &mut RuntimeState,
+    event: &InputEvent<LibinputInputBackend>,
+) -> Option<bool> {
+    use crate::gesture_actions::{self, Touch, Verdict};
+
+    // The short side of the phone in dp, as the insets count it.
+    const SHORT_DP: f64 = 1216.0 * 160.0 / 468.0;
+    let (device, slot, at) = match event {
+        InputEvent::TouchDown { event, .. } => (event.device(), i32::from(event.slot()), {
+            Some((event.x_transformed(1), event.y_transformed(1)))
+        }),
+        InputEvent::TouchMotion { event, .. } => (event.device(), i32::from(event.slot()), {
+            Some((event.x_transformed(1), event.y_transformed(1)))
+        }),
+        InputEvent::TouchUp { event, .. } => (event.device(), i32::from(event.slot()), None),
+        InputEvent::TouchCancel { event, .. } => (event.device(), i32::from(event.slot()), None),
+        InputEvent::TouchFrame { event, .. } => (event.device(), 0, None),
+        _ => return None,
+    };
+    let locked = state.secure_session_locked();
+    let frontend = state.wayland.as_ref()?;
+    // The phone's own panel, with a desk beside it or alone.
+    let phone = frontend.phone_output()?.id;
+    if touch_output_for_device(frontend, &device).map(|output| output.id) != Some(phone) {
+        return None;
+    }
+    let (bounds, transform) = touch_device_mapping(frontend, &device);
+    let dp = f64::from(bounds.size.w.min(bounds.size.h).max(1)) / SHORT_DP;
+    let place = |(x, y)| {
+        let at = project_touch_position(bounds, transform, x, y) - bounds.loc.to_f64();
+        (at.x / dp, at.y / dp)
+    };
+    let touch = match (event, at) {
+        (InputEvent::TouchDown { .. }, Some(at)) => Touch::Down(slot, place(at)),
+        (InputEvent::TouchMotion { .. }, Some(at)) => Touch::Motion(slot, place(at)),
+        (InputEvent::TouchFrame { .. }, _) => Touch::Frame,
+        _ => Touch::Up(slot),
+    };
+    let size = (
+        f64::from(bounds.size.w) / dp,
+        f64::from(bounds.size.h) / dp,
+    );
+    let verdict = state
+        .three_fingers
+        .note(touch, std::time::Instant::now(), size, || {
+            // In a game three fingers play it.
+            !locked
+                && gesture_actions::swipe_action().is_some()
+                && !frontend.foreground_window_is_game()
+        });
+    match verdict {
+        Verdict::Pass => None,
+        Verdict::Take => Some(false),
+        Verdict::Swiped => {
+            state.pending_gesture_action = gesture_actions::swipe_action();
+            Some(false)
+        }
+        Verdict::Claim(slots) => {
+            state.frontend_mut().edge_swipe_candidates.clear();
+            super::input_deck::cancel_screen_gestures(state);
+            let actions = state.frontend_mut().touch_gestures.cancel_all();
+            touch_gestures::apply_actions(state, actions);
+            flutter_route::cancel_captured_touch_routes(state, &slots);
+            Some(true)
+        }
+    }
 }
 
 pub(in super::super) fn reset_all_input_devices(state: &mut RuntimeState) {

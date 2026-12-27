@@ -394,7 +394,7 @@ class _ProfileScene extends StatelessWidget {
                       // Android's clipboard overlay, in the screenshot window layer.
                       const ClipboardOverlay(),
                       // Above everything, the lock screen included.
-                      const ScreenshotSelectionLayer(),
+                      const ScreenshotSelectionLayer(crops: true),
                       const MobileScreenshotFlash(),
                       const PowerMenuShortcut(),
                       const PhoneButtonActions(),

@@ -179,6 +179,28 @@ class SystemLevelHudController extends Notifier<SystemLevelHudState?>
     );
   }
 
+  /// Shows the volume as it is, or puts it away (EvolutionX's "Toggle volume
+  /// panel").
+  void toggleVolume() {
+    final shown = state;
+    if (shown != null &&
+        shown.visible &&
+        shown.kind == SystemLevelHudKind.audio) {
+      _hideTimer?.cancel();
+      state = shown.copyWith(visible: false);
+      return;
+    }
+    final level = _lastAudioLevel;
+    if (level == null) return;
+    _show(
+      kind: SystemLevelHudKind.audio,
+      level: level,
+      previousLevel: level,
+      muted: _lastAudioMuted ?? false,
+      limitReached: false,
+    );
+  }
+
   void _show({
     required SystemLevelHudKind kind,
     required double level,

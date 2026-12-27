@@ -42,6 +42,10 @@ impl WaylandFrontend {
             .find(|output| is_internal_panel(&output.connector))
     }
 
+    pub(in super::super) fn phone_output_id(&self) -> Option<OutputId> {
+        self.phone_output().map(|output| output.id)
+    }
+
     /// Whether `output` is a desk: the mobile shell runs, a built-in panel
     /// carries it, and `output` is another display.
     pub(super) fn output_is_desk(&self, output: &WaylandOutput) -> bool {

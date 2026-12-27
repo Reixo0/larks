@@ -124,6 +124,12 @@ pub(super) fn start_screen_sensors(
                             state.wake_key_confirmed = true;
                         }
                     }
+                    ChannelEvent::Msg(screen_sensors::Reading::Shaken) => {
+                        // One that was on its way as the screen went dark.
+                        if !crate::wayland_frontend::all_outputs_powered_off(state) {
+                            state.pending_gesture_action = crate::gesture_actions::shake_action();
+                        }
+                    }
                     ChannelEvent::Closed => {}
                 })?;
             Ok(Some(sensors))

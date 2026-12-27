@@ -220,6 +220,14 @@ impl WaylandFrontend {
         })
     }
 
+    /// Whether the app in front is one of the shell's games.
+    pub(super) fn foreground_window_is_game(&self) -> bool {
+        self.foreground_window()
+            .and_then(|window| self.window_root_surface(&window))
+            .and_then(|root| self.window_id_for_surface(&root.id()))
+            .is_some_and(|id| crate::game_limits::is_game(id.get()))
+    }
+
     /// The window in front, an app's dialog or menu included.
     #[cfg(feature = "xwayland")]
     pub(super) fn topmost_window(&self) -> Option<Window> {

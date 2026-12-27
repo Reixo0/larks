@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value};
 use tracing::{info, warn};
 
+use crate::notification_sound::RingerMode;
+
 pub(crate) const KEY_VOLUMEDOWN: u32 = 114;
 pub(crate) const KEY_VOLUMEUP: u32 = 115;
 const KEY_LEFT: u32 = 105;
@@ -64,9 +66,46 @@ pub(crate) fn follow(document: &Map<String, Value>) {
             .map_or(0, |number| number.min(most));
         setting.store(u32::try_from(number).unwrap_or(0), Ordering::Relaxed);
     }
-    if END_CALL.load(Ordering::Relaxed) || ANSWER.load(Ordering::Relaxed) {
+    follow_blink(document);
+    if END_CALL.load(Ordering::Relaxed)
+        || ANSWER.load(Ordering::Relaxed)
+        || BLINK_RATE.load(Ordering::Relaxed) != 0
+    {
         watch_calls();
     }
+}
+
+/// How often a second the camera's light blinks for a call that comes in, as
+/// the settings and the ringer are now; 0 for not at all.
+static BLINK_RATE: AtomicU32 = AtomicU32::new(0);
+
+/// EvolutionX's "Blink flashlight on incoming call" (Telecom's Ringer).
+fn follow_blink(document: &Map<String, Value>) {
+    BLINK_RATE.store(
+        blink_rate(document, crate::system_sound::policy().vibration),
+        Ordering::Relaxed,
+    );
+}
+
+fn blink_rate(document: &Map<String, Value>, vibration: bool) -> u32 {
+    let find = |section: &str, key: &str| document.get(section).and_then(|of| of.get(key));
+    let ringer = RingerMode::of(document);
+    let blinks = match find("sound", "blinkOnCall").and_then(Value::as_u64) {
+        Some(1) => ringer == RingerMode::Normal,
+        Some(2) => ringer != RingerMode::Normal,
+        Some(3) => {
+            ringer == RingerMode::Silent || (ringer == RingerMode::Vibrate && !vibration)
+        }
+        Some(4) => true,
+        _ => false,
+    };
+    let on = |section, key| find(section, key).and_then(Value::as_bool) == Some(true);
+    if !blinks || (on("notifications", "doNotDisturb") && !on("sound", "blinkInDoNotDisturb")) {
+        return 0;
+    }
+    find("sound", "blinkRate")
+        .and_then(Value::as_u64)
+        .map_or(1, |rate| rate.clamp(1, 5) as u32)
 }
 
 pub(crate) fn torch_long_press() -> bool {
@@ -244,20 +283,37 @@ fn write_torch(level: u32) {
     }
 }
 
+/// How the camera's light flashes for what alerts.
+#[derive(Clone, Copy)]
+struct Flashes {
+    on: Duration,
+    off: Duration,
+    /// Flashes for as long as this holds, or else twice.
+    ringing: Option<fn() -> bool>,
+}
+
 /// Android's flash notification with the camera's light
 /// (FlashNotificationsController): on 350 ms and off 250 ms, twice, or while
 /// `ringing` says an alarm still does, 700 ms each. A torch that is on stays.
 pub(crate) fn flash_torch(ringing: Option<fn() -> bool>) {
+    let (on, off) = match ringing {
+        Some(_) => (700, 700),
+        None => (350, 250),
+    };
+    flash(Flashes {
+        on: Duration::from_millis(on),
+        off: Duration::from_millis(off),
+        ringing,
+    });
+}
+
+fn flash(Flashes { on, off, ringing }: Flashes) {
     static FLASHING: AtomicBool = AtomicBool::new(false);
     /// WAKE_LOCK_TIMEOUT_MS: no alarm flashes for longer.
     const LONGEST: Duration = Duration::from_secs(5 * 60);
     if torch_lit() || FLASHING.swap(true, Ordering::AcqRel) {
         return;
     }
-    let (on, off) = match ringing {
-        Some(_) => (700, 700),
-        None => (350, 250),
-    };
     let spawned = std::thread::Builder::new()
         .name("larks-flash".to_owned())
         .spawn(move || {
@@ -273,9 +329,9 @@ pub(crate) fn flash_torch(ringing: Option<fn() -> bool>) {
                     break;
                 }
                 write_torch(level);
-                std::thread::sleep(Duration::from_millis(on));
+                std::thread::sleep(on);
                 write_torch(0);
-                std::thread::sleep(Duration::from_millis(off));
+                std::thread::sleep(off);
                 flashes += 1;
             }
             FLASHING.store(false, Ordering::Release);
@@ -292,7 +348,7 @@ pub(crate) fn toggle_torch() {
     let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
     let on = !torch_lit();
     write_torch(if on { torch_level(torch_strength()) } else { 0 });
-    info!(on, "power button held: torch");
+    info!(on, "torch");
     let seconds = TORCH_SECONDS.load(Ordering::Relaxed);
     if !on || seconds == 0 {
         return;
@@ -411,8 +467,18 @@ fn follow_calls() -> zbus::Result<()> {
 }
 
 fn note_calls(calls: Vec<Call>) {
+    let rang = call_rings();
     *CALLS.lock().unwrap_or_else(PoisonError::into_inner) =
         calls.into_iter().map(|call| (call.0, call.3)).collect();
+    let rate = BLINK_RATE.load(Ordering::Relaxed);
+    if rate != 0 && !rang && call_rings() {
+        let half = Duration::from_millis(500) / rate;
+        flash(Flashes {
+            on: half,
+            off: half,
+            ringing: Some(call_rings),
+        });
+    }
 }
 
 #[cfg(test)]
@@ -501,6 +567,28 @@ mod tests {
         release(&mut keys, UP);
         let dark = Surroundings { dark: true, ..typing };
         assert_eq!(press(&mut keys, UP, dark), VolumeRoute::Deliver(UP));
+    }
+
+    #[test]
+    fn the_light_blinks_for_calls_as_the_ringer_allows() {
+        let rate = |mode: u64, ringer: &str, vibration: bool| {
+            let document = serde_json::json!({
+                "sound": {"blinkOnCall": mode, "ringerMode": ringer, "blinkRate": 4}});
+            blink_rate(document.as_object().unwrap(), vibration)
+        };
+        assert_eq!(rate(0, "normal", true), 0);
+        assert_eq!((rate(1, "normal", true), rate(1, "vibrate", true)), (4, 0));
+        assert_eq!((rate(2, "normal", true), rate(2, "vibrate", true)), (0, 4));
+        assert_eq!((rate(3, "vibrate", true), rate(3, "vibrate", false)), (0, 4));
+        assert_eq!((rate(3, "silent", true), rate(4, "normal", true)), (4, 4));
+        let quiet = |ignored: bool| {
+            let document = serde_json::json!({
+                "sound": {"blinkOnCall": 4, "blinkInDoNotDisturb": ignored},
+                "notifications": {"doNotDisturb": true}});
+            blink_rate(document.as_object().unwrap(), true)
+        };
+        assert_eq!((quiet(false), quiet(true)), (0, 1));
+        assert_eq!(blink_rate(&Map::new(), true), 0);
     }
 
     #[test]

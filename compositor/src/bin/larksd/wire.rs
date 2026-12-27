@@ -403,6 +403,8 @@ pub enum ShellAction {
     OpenCamera,
     GameMenu,
     GameGuide,
+    /// Whatever the user picked, by EvolutionX's number for it.
+    Run(u8),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -450,6 +452,7 @@ impl ShellAction {
             Self::OpenCamera => fb::ShellActionKind::OpenCamera,
             Self::GameMenu => fb::ShellActionKind::GameMenu,
             Self::GameGuide => fb::ShellActionKind::GameGuide,
+            Self::Run(_) => fb::ShellActionKind::RunAction,
         }
     }
 }

@@ -347,7 +347,8 @@ enum ShellActionKind {
   RotationStarted(20),
   OpenCamera(21),
   GameMenu(22),
-  GameGuide(23);
+  GameGuide(23),
+  RunAction(24);
 
   final int value;
   const ShellActionKind(this.value);
@@ -378,6 +379,7 @@ enum ShellActionKind {
       case 21: return ShellActionKind.OpenCamera;
       case 22: return ShellActionKind.GameMenu;
       case 23: return ShellActionKind.GameGuide;
+      case 24: return ShellActionKind.RunAction;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -386,7 +388,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 23;
+  static const int maxValue = 24;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
@@ -3530,10 +3532,11 @@ class ShellAction {
   int get workspaceId => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 12, 1);
   int get quarterTurns => const fb.Int8Reader().vTableGet(_bc, _bcOffset, 14, 0);
   int get backLuma => const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 16, 0);
+  int get runAction => const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 18, 0);
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, quarterTurns: ${quarterTurns}, backLuma: ${backLuma}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, quarterTurns: ${quarterTurns}, backLuma: ${backLuma}, runAction: ${runAction}}';
   }
 }
 
@@ -3551,7 +3554,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
   }
 
   int addAction(ShellActionKind? action) {
@@ -3582,6 +3585,10 @@ class ShellActionBuilder {
     fbBuilder.addUint8(6, backLuma);
     return fbBuilder.offset;
   }
+  int addRunAction(int? runAction) {
+    fbBuilder.addUint8(7, runAction);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -3596,6 +3603,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final int? _workspaceId;
   final int? _quarterTurns;
   final int? _backLuma;
+  final int? _runAction;
 
   ShellActionObjectBuilder({
     ShellActionKind? action,
@@ -3605,6 +3613,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     int? workspaceId,
     int? quarterTurns,
     int? backLuma,
+    int? runAction,
   })
       : _action = action,
         _monitorId = monitorId,
@@ -3612,12 +3621,13 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
         _textureId = textureId,
         _workspaceId = workspaceId,
         _quarterTurns = quarterTurns,
-        _backLuma = backLuma;
+        _backLuma = backLuma,
+        _runAction = runAction;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(7);
+    fbBuilder.startTable(8);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
@@ -3625,6 +3635,7 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addUint32(4, _workspaceId);
     fbBuilder.addInt8(5, _quarterTurns);
     fbBuilder.addUint8(6, _backLuma);
+    fbBuilder.addUint8(7, _runAction);
     return fbBuilder.endTable();
   }
 

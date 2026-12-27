@@ -300,19 +300,52 @@ fn synchronize_phone_with_desk(events: &mut RuntimeState, now: Instant) {
     }
 }
 
+/// Does what a gesture was given to do (PhoneWindowManager's
+/// performKeyAction), with its haptic.
+#[cfg(feature = "flutter")]
+fn synchronize_gesture_action(scanouts: &[Scanout], events: &mut RuntimeState) {
+    use crate::gesture_actions::Action;
+    let Some(action) = events.pending_gesture_action.take() else {
+        return;
+    };
+    match action {
+        Action::Camera => events.queue_shell_action(wire::ShellAction::OpenCamera, None),
+        Action::Shell(number) => {
+            events.queue_shell_action(wire::ShellAction::Run(number), None);
+        }
+        Action::Screenshot => events.screenshot_requested = true,
+        Action::PartialScreenshot => request_partial_screenshot(scanouts, events),
+        Action::Torch => crate::button_actions::toggle_torch(),
+        Action::ScreenOff => {
+            let phone = events.idle_policy.phone_output();
+            if power_button_screen_lit(phone, scanouts, events) {
+                toggle_screen(scanouts, events);
+            }
+        }
+    }
+    if let Some(authentication) = events.authentication.as_ref() {
+        authentication.haptic_feedback(crate::haptics::Kind::HeavyClick);
+    }
+    info!(?action, "a gesture did what it was given");
+}
+
+fn request_partial_screenshot(scanouts: &[Scanout], events: &mut RuntimeState) {
+    let panel = scanouts
+        .iter()
+        .find(|scanout| output_policy::is_internal_panel(&scanout.output.name))
+        .and_then(|scanout| i64::try_from(scanout.output.id.0).ok());
+    events.request_screenshot_selection(panel);
+}
+
 pub(super) fn synchronize_power_button(scanouts: &[Scanout], events: &mut RuntimeState) {
+    #[cfg(feature = "flutter")]
+    synchronize_gesture_action(scanouts, events);
     match events.power_button.take_screenshot(
         crate::button_actions::partial_screenshot(),
         Instant::now(),
     ) {
         Some(idle_policy::ChordScreenshot::Whole) => events.screenshot_requested = true,
-        Some(idle_policy::ChordScreenshot::Part) => {
-            let panel = scanouts
-                .iter()
-                .find(|scanout| output_policy::is_internal_panel(&scanout.output.name))
-                .and_then(|scanout| i64::try_from(scanout.output.id.0).ok());
-            events.request_screenshot_selection(panel);
-        }
+        Some(idle_policy::ChordScreenshot::Part) => request_partial_screenshot(scanouts, events),
         None => {}
     }
     #[cfg(feature = "flutter")]

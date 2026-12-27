@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,6 +24,26 @@ use super::wayland_frontend::OutputCompositeSource;
 
 const MAX_PENDING_SCREENSHOT_WRITES: usize = 2;
 const BYTES_PER_PIXEL: usize = 4;
+
+/// EvolutionX's "Copy to clipboard only" and "Hide status bar in
+/// screenshots".
+static CLIPBOARD_ONLY: AtomicBool = AtomicBool::new(false);
+static NO_STATUS_BAR: AtomicBool = AtomicBool::new(false);
+
+/// Takes the settings as they are now.
+pub(crate) fn follow(document: &serde_json::Map<String, serde_json::Value>) {
+    for (key, setting) in [
+        ("screenshotClipboardOnly", &CLIPBOARD_ONLY),
+        ("screenshotHideStatusBar", &NO_STATUS_BAR),
+    ] {
+        let on = document
+            .get("gestures")
+            .and_then(|gestures| gestures.get(key))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        setting.store(on, Ordering::Relaxed);
+    }
+}
 
 struct ScreenshotJob {
     pixels: Vec<u8>,
@@ -163,12 +184,22 @@ impl ScreenshotManager {
         modifier: Modifier,
         sources: &mut [OutputCompositeSource],
         request: ScreenshotRequest,
+        phone: Option<OutputId>,
     ) -> Result<(), Box<dyn Error>> {
         if request.request_id.is_some() {
             return Err(io::Error::other("region capture requires a frozen screenshot").into());
         }
         let source = project_request(request, atlas)
             .ok_or_else(|| io::Error::other("screenshot region is outside the canvas"))?;
+        // Beside a desk the phone's screen is only a part of the picture.
+        let whole = request.region.is_none()
+            && atlas.outputs.len() == 1
+            && atlas.outputs.first().map(|output| output.id) == phone;
+        let source = if whole && NO_STATUS_BAR.load(Ordering::Relaxed) {
+            below_status_bar(source, crate::display_cutout::current())
+        } else {
+            source
+        };
         let atlas_size = atlas_physical_size(atlas)?;
         let mut buffer = ScreenshotBuffer::allocate(allocator, atlas.pixel_size, modifier)?;
         super::wayland_frontend::compose_output_targets_to_atlas(
@@ -360,6 +391,38 @@ fn project_request(
     ))
 }
 
+/// The phone's whole screen without its status bar's strip.
+fn below_status_bar(
+    screen: Rectangle<i32, Physical>,
+    cutout: crate::display_cutout::Cutout,
+) -> Rectangle<i32, Physical> {
+    let bar = cutout.status_px(screen.size.w, screen.size.h);
+    if bar <= 0 || bar >= screen.size.h {
+        return screen;
+    }
+    Rectangle::new(
+        (screen.loc.x, screen.loc.y + bar).into(),
+        (screen.size.w, screen.size.h - bar).into(),
+    )
+}
+
+/// Where a screenshot meant only for the clipboard lies, for the shell to
+/// show: the last one alone.
+fn clipboard_directory() -> io::Result<PathBuf> {
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .ok_or_else(|| io::Error::other("no home for the screenshot"))?;
+    let directory = cache.join("larks/screenshots");
+    if let Ok(old) = fs::read_dir(&directory) {
+        for file in old.flatten() {
+            let _ = fs::remove_file(file.path());
+        }
+    }
+    Ok(directory)
+}
+
 struct WrittenScreenshot {
     path: PathBuf,
     png: Vec<u8>,
@@ -397,7 +460,11 @@ fn write_png(mut job: ScreenshotJob) -> Result<WrittenScreenshot, Box<dyn Error 
         pixel[3] = u8::MAX;
     }
 
-    let directory = screenshot_directory()?;
+    let directory = if CLIPBOARD_ONLY.load(Ordering::Relaxed) {
+        clipboard_directory()?
+    } else {
+        screenshot_directory()?
+    };
     fs::create_dir_all(&directory)?;
     let (file, path) = create_screenshot_file(&directory)?;
     let mut sink = ScreenshotPngSink {

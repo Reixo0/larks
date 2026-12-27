@@ -761,6 +761,8 @@ impl SettingsManager {
         crate::refresh_policy::follow(&manager.document);
         crate::dpms::follow(&manager.document);
         crate::button_actions::follow(&manager.document);
+        crate::gesture_actions::follow(&manager.document);
+        crate::screenshot::follow(&manager.document);
         crate::text_size::follow(&manager.document);
         crate::display_cutout::follow(&manager.document);
         crate::notification_history::follow(&manager.document);
@@ -1268,6 +1270,8 @@ impl SettingsManager {
         crate::refresh_policy::follow(&self.document);
         crate::dpms::follow(&self.document);
         crate::button_actions::follow(&self.document);
+        crate::gesture_actions::follow(&self.document);
+        crate::screenshot::follow(&self.document);
         crate::text_size::follow(&self.document);
         crate::display_cutout::follow(&self.document);
         crate::notification_history::follow(&self.document);

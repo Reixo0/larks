@@ -10,8 +10,16 @@ import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
+import 'screenshot_crop_page.dart';
+
+/// Picks the part of the screen for a screenshot: on a desk by dragging over
+/// it, on a phone alone by cropping the picture.
 class ScreenshotSelectionLayer extends ConsumerWidget {
-  const ScreenshotSelectionLayer({super.key});
+  const ScreenshotSelectionLayer({this.crops = false, super.key});
+
+  /// The phone's scene. With a desk beside it the picture holds both screens
+  /// and is picked from as on the desk.
+  final bool crops;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,6 +27,15 @@ class ScreenshotSelectionLayer extends ConsumerWidget {
     if (session?.phase != ScreenshotSelectionPhase.selecting ||
         session?.textureId == null) {
       return const SizedBox.shrink();
+    }
+    final alone = (ref.watch(displayLayoutProvider)?.outputs.length ?? 1) == 1;
+    if (crops && alone) {
+      return Positioned.fill(
+        child: ScreenshotCropPage(
+          key: ValueKey<int>(session!.requestId),
+          session: session,
+        ),
+      );
     }
     return Positioned.fill(
       child: _ScreenshotSelectionSurface(

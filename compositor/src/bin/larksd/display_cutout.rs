@@ -25,6 +25,14 @@ impl Cutout {
         })
     }
 
+    /// The status bar's height on a screen this many pixels large.
+    pub(super) fn status_px(self, width: i32, height: i32) -> i32 {
+        // The short side in dp: 1216 pixels at 468 dpi.
+        const SHORT_DP: f64 = 1216.0 * 160.0 / 468.0;
+        let dp = self.status_dp(width > height);
+        (dp * f64::from(width.min(height)) / SHORT_DP).round() as i32
+    }
+
     pub(super) fn status_dp(self, landscape: bool) -> f64 {
         f64::from(self.0[usize::from(landscape)]) / 10.0
     }

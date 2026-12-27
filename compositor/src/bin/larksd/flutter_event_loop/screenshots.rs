@@ -129,6 +129,12 @@ impl Session<'_, '_> {
         &mut self,
         request: Option<flutter_runtime::system_command::ScreenshotRequest>,
     ) -> Result<(), Box<dyn Error>> {
+        // The phone's own panel, with a desk beside it or alone.
+        let phone = self
+            .events
+            .wayland
+            .as_ref()
+            .and_then(|frontend| frontend.phone_output_id());
         let Self {
             screenshot_manager: manager,
             renderer,
@@ -163,7 +169,7 @@ impl Session<'_, '_> {
                 .ok_or("live screenshot atlas has no outputs")?
                 .id;
             let modifier = screenshot_buffer_modifier(scheduler, output_swapchains, source_output)?;
-            match manager.capture_live(renderer, allocator, &atlas, modifier, &mut sources, request)
+            match manager.capture_live(renderer, allocator, &atlas, modifier, &mut sources, request, phone)
             {
                 // The pixels are copied: feedback the shell shows now is not in them.
                 Ok(()) => {

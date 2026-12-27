@@ -21,6 +21,8 @@ import '../../core/state/reference_shell_controller.dart'
     show referenceShellProvider;
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import '../theme/phone_scheme.dart';
+import 'crop_frame.dart';
+import 'screenshot_crop_page.dart' show cropHandoverProvider;
 
 /// Android 15/16 `ScreenshotShelfView` + EvolutionX optional shutter flash.
 ///
@@ -136,7 +138,42 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
     super.dispose();
   }
 
+  /// A partial screenshot is done with on its crop page: no flash or shelf
+  /// follows, at most Markup or the share sheet.
+  Future<void> _onCropCaptured(CropPurpose purpose) async {
+    if (purpose == CropPurpose.save) return;
+    final place = ref.read(cropHandoverProvider).place;
+    final serial = ++_captureSerial;
+    final captureTime = DateTime.now();
+    final previousPath = _filePath;
+    _autoDismissTimer?.cancel();
+    _handedOver();
+    setState(() {
+      _shelfVisible = false;
+      _dismissing = false;
+      _imageBytes = null;
+      _filePath = null;
+    });
+    await _loadCapturedPng(serial, captureTime, previousPath);
+    if (!mounted || serial != _captureSerial || _filePath == null) return;
+    if (purpose == CropPurpose.share) {
+      _shareScreenshot();
+    } else {
+      _openScreenshot(
+        from: switch (place) {
+          (final x, final y, final w, final h) => Rect.fromLTWH(x, y, w, h),
+          null => null,
+        },
+      );
+    }
+  }
+
   void _onScreenshotCaptured() {
+    final purpose = ref.read(cropHandoverProvider).take(DateTime.now());
+    if (purpose != null) {
+      unawaited(_onCropCaptured(purpose));
+      return;
+    }
     final serial = ++_captureSerial;
     final captureTime = DateTime.now();
     final previousPath = _filePath;
@@ -185,9 +222,10 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
     DateTime captureTime,
     String? previousPath,
   ) async {
-    final dirPath = _screenshotDirectory();
-    if (dirPath == null) return;
-    final dir = Directory(dirPath);
+    final directories = [
+      for (final path in [_screenshotDirectory(), _clipboardDirectory()])
+        if (path != null) Directory(path),
+    ];
     // Only match screenshots created at or after this capture (250 ms slack
     // for IPC latency between larksd capture and Flutter receipt).
     final minEpochMs = captureTime.millisecondsSinceEpoch - 250;
@@ -196,9 +234,10 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
     for (var attempt = 0; attempt < 70; attempt++) {
       if (!mounted || serial != _captureSerial) return;
       try {
-        if (await dir.exists()) {
-          File? newest;
-          int? newestMs;
+        File? newest;
+        int? newestMs;
+        for (final dir in directories) {
+          if (!await dir.exists()) continue;
           await for (final entity in dir.list(followLinks: false)) {
             if (entity is! File) continue;
             final name = entity.uri.pathSegments.last;
@@ -210,20 +249,21 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
               newestMs = tsMs;
             }
           }
-          if (newest != null) {
-            final bytes = await newest.readAsBytes();
-            if (_isCompletePng(bytes)) {
-              final ratio = _pngAspectRatio(bytes);
-              if (!mounted || serial != _captureSerial) return;
-              setState(() {
-                _filePath = newest!.path;
-                _imageBytes = bytes;
-                if (ratio != null && ratio > 0.2 && ratio < 5.0) {
-                  _aspectRatio = ratio;
-                }
-              });
-              return;
-            }
+        }
+        if (newest != null) {
+          final path = newest.path;
+          final bytes = await newest.readAsBytes();
+          if (_isCompletePng(bytes)) {
+            final ratio = _pngAspectRatio(bytes);
+            if (!mounted || serial != _captureSerial) return;
+            setState(() {
+              _filePath = path;
+              _imageBytes = bytes;
+              if (ratio != null && ratio > 0.2 && ratio < 5.0) {
+                _aspectRatio = ratio;
+              }
+            });
+            return;
           }
         }
       } catch (_) {
@@ -251,6 +291,18 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
     final home = Platform.environment['HOME'];
     if (home == null || home.isEmpty) return null;
     return '$home/Pictures/Screenshots';
+  }
+
+  /// Where larksd keeps the last screenshot that was only copied
+  /// ("Copy to clipboard only").
+  String? _clipboardDirectory() {
+    final cache = Platform.environment['XDG_CACHE_HOME'];
+    if (cache != null && cache.startsWith('/')) {
+      return '$cache/larks/screenshots';
+    }
+    final home = Platform.environment['HOME'];
+    if (home == null || home.isEmpty) return null;
+    return '$home/.cache/larks/screenshots';
   }
 
   static bool _isCompletePng(Uint8List bytes) {
@@ -295,21 +347,22 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
       'secondaryFixed': scheme.secondaryFixed,
       'onSecondaryFixed': scheme.onSecondaryFixed,
       'outline': scheme.outline,
+      'secondary': scheme.secondary,
     }.entries.map((e) => '${e.key}=${hex(e.value)}').join(',');
   }
 
   /// Opens the screenshot in Markup (larks-markup, its own window, as
   /// Android opens Google Markup); the preview goes away.
-  void _openScreenshot() {
+  void _openScreenshot({Rect? from}) {
     final bytes = _imageBytes;
     final path = _filePath;
     if (bytes == null || path == null) return;
     Haptic.click.play();
     _autoDismissTimer?.cancel();
     final box = _previewKey.currentContext?.findRenderObject() as RenderBox?;
-    final from = box != null && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : null;
+    if (box != null && box.hasSize) {
+      from = box.localToGlobal(Offset.zero) & box.size;
+    }
     ref.read(larksBridgeProvider).launchApplication(<String>[
       'larks-markup',
       '--colors',
@@ -563,7 +616,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
                               // runs.
                               if (sharing) ...[
                                 _ShelfChip(
-                                  icon: _shareIcon,
+                                  icon: screenshotShareIcon,
                                   scheme: scheme,
                                   dp: dp,
                                   onTap: _shareScreenshot,
@@ -571,7 +624,7 @@ class _MobileScreenshotFlashState extends ConsumerState<MobileScreenshotFlash>
                                 SizedBox(width: 8.0 * dp),
                               ],
                               _ShelfChip(
-                                icon: _editIcon,
+                                icon: screenshotEditIcon,
                                 scheme: scheme,
                                 dp: dp,
                                 onTap: _openScreenshot,
@@ -654,7 +707,7 @@ class _ShelfChip extends StatelessWidget {
 }
 
 /// ic_screenshot_share.
-const _shareIcon =
+const screenshotShareIcon =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="'
     'M36,32.17c-1.52,0 -2.89,0.59 -3.93,1.54L17.82,25.4c0.11,-0.45 0.18,-0.92 '
     '0.18,-1.4s-0.07,-0.95 -0.18,-1.4l14.1,-8.23c1.07,1 2.5,1.62 4.08,1.62 '
@@ -665,7 +718,7 @@ const _shareIcon =
     '5.83,-5.83 -2.61,-5.83 -5.83,-5.83z"/></svg>';
 
 /// ic_screenshot_edit.
-const _editIcon =
+const screenshotEditIcon =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
     'M20.41,4.94l-1.35,-1.35c-0.78,-0.78 -2.05,-0.78 -2.83,0l0,0L3,16.82V21h4.18'
     'L20.41,7.77C21.2,6.99 21.2,5.72 20.41,4.94zM6.41,19.06L5,19v-1.36l9.82,'

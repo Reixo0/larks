@@ -936,6 +936,10 @@ fn encode_shell_action(
             workspace_id: u32::from(workspace_id.unwrap_or(1)),
             quarter_turns,
             back_luma,
+            run_action: match action {
+                ShellAction::Run(number) => number,
+                _ => 0,
+            },
         },
     );
     let envelope = fb::Envelope::create(

@@ -5,7 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/platform.dart';
 import 'package:larks_flutter_sdk/state.dart'
     show larksBridgeProvider, screenshotSelectionProvider;
+import 'package:larks_flutter_sdk/system_services.dart'
+    show mediaPlayerServiceProvider;
 
+import '../../core/state/reference_shell_controller.dart';
+import '../../core/state/system_level_hud.dart';
 import '../state/unlock_then.dart';
 import 'open_camera.dart';
 
@@ -14,7 +18,8 @@ import 'open_camera.dart';
 /// Power pressed twice opens the camera (GestureLauncherService). On a locked
 /// phone it asks to be unlocked first: Larks has no camera over the lock
 /// screen. A short Power and Volume Down picks a part of the screen for a
-/// screenshot, which the desktop shell answers itself while it is up.
+/// screenshot, which the desktop shell answers itself while it is up. A swipe
+/// with three fingers and a shake do what the user picked for them.
 class PhoneButtonActions extends ConsumerStatefulWidget {
   const PhoneButtonActions({super.key});
 
@@ -45,10 +50,32 @@ class _PhoneButtonActionsState extends ConsumerState<PhoneButtonActions> {
           }
         case LarksShellAction.screenshotDone:
           selection.done(event.requestId);
+        case LarksShellAction.runAction:
+          _run(event.run);
         default:
           break;
       }
     });
+  }
+
+  /// PhoneWindowManager's performKeyAction, for what is the shell's of it, by
+  /// the numbers of hardware_keys_action_values.
+  void _run(int action) {
+    final shell = ref.read(referenceShellProvider.notifier);
+    final state = ref.read(referenceShellProvider);
+    if (state.lockLayerVisible) return;
+    switch (action) {
+      case 2:
+        state.overviewVisible ? shell.closeOverview() : shell.openOverview();
+      case 8:
+        shell.switchToLastApp();
+      case 10:
+        shell.closeForegroundApp();
+      case 11:
+        unawaited(ref.read(mediaPlayerServiceProvider).playPause());
+      case 16:
+        ref.read(systemLevelHudProvider.notifier).toggleVolume();
+    }
   }
 
   @override

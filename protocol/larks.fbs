@@ -120,7 +120,10 @@ enum ShellActionKind : ubyte {
   // game menu over a game.
   GameMenu = 22,
   // Guide was pressed alone. It is Steam's in Steam's games.
-  GameGuide = 23
+  GameGuide = 23,
+  // A gesture or button does what the user picked for it, which is the
+  // shell's to do: run_action says what.
+  RunAction = 24
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -620,6 +623,8 @@ table ShellAction {
   // RotationStarted only: the frozen frame's border luma, 0-255, the grey
   // Android puts behind the turning layers (TransitionAnimation.getBorderLuma).
   back_luma:ubyte;
+  // RunAction only: EvolutionX's hardware_keys_action_values.
+  run_action:ubyte;
 }
 
 // Rust-authoritative software cursor state. Flutter cursor intents and
