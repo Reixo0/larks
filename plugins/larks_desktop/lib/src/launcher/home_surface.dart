@@ -43,6 +43,7 @@ import 'home_picture.dart';
 import 'home_popup.dart';
 import 'home_popup_layout.dart';
 import 'home_resize_controller.dart';
+import 'icon_look.dart';
 import 'launcher_profile.dart';
 import 'launcher_tones.dart';
 import 'widget_picker_model.dart';
@@ -1823,6 +1824,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     LauncherProfile.current = LauncherProfile.of(
       ref.watch(shellSettingsProvider.select((settings) => settings.home)),
       darkText: ref.watch(homeDarkTextProvider),
+      look: ref.watch(iconLookProvider),
     );
     final content = RepaintBoundary(
       key: _picture.boundary,

@@ -23,6 +23,11 @@ class _Reader {
   int count(String key, int fallback, int low, int high) =>
       number(key, fallback.toDouble(), low.toDouble(), high.toDouble()).round();
 
+  String word(String key, String fallback) {
+    final value = _json[key];
+    return value is String ? value : fallback;
+  }
+
   Set<String> names(String key) {
     final value = _json[key];
     return value is List ? {...value.whereType<String>()} : const {};
@@ -176,6 +181,7 @@ class ShellDrawerSettings {
 @immutable
 class ShellFolderSettings {
   const ShellFolderSettings({
+    this.shape = 'system',
     this.columns = 4,
     this.rows = 4,
     this.previewOpacity = 1,
@@ -188,6 +194,7 @@ class ShellFolderSettings {
     const base = ShellFolderSettings();
     final read = _Reader(json);
     return ShellFolderSettings(
+      shape: read.word('shape', base.shape),
       columns: read.count('columns', base.columns, 2, 5),
       rows: read.count('rows', base.rows, 2, 5),
       previewOpacity: read.number('previewOpacity', 1, 0, 1),
@@ -196,6 +203,9 @@ class ShellFolderSettings {
       labelSizeFactor: read.number('labelSizeFactor', 1, 0.5, 1.5),
     );
   }
+
+  /// `folder_shape`: `system`, or the closed folder's own.
+  final String shape;
 
   /// `folder_columns` and `pref_folderRows`, 2 to 5: the most a page has.
   final int columns;
@@ -214,6 +224,7 @@ class ShellFolderSettings {
   final double labelSizeFactor;
 
   Map<String, Object> toJson() => {
+    'shape': shape,
     'columns': columns,
     'rows': rows,
     'previewOpacity': previewOpacity,
@@ -223,6 +234,7 @@ class ShellFolderSettings {
   };
 
   List<Object> get _values => [
+    shape,
     columns,
     rows,
     previewOpacity,

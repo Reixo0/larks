@@ -381,7 +381,8 @@ Future<void> publishWallpaperSeedsState(
 /// (`system_accent1..3_*`, `system_neutral1..2_*`, and semantic
 /// `system_*_{dark,light,fixed}` roles) to
 /// `$XDG_STATE_HOME/larks/monet-palette-v1.json` so LarksDroid's Android apps
-/// match Larks's exact Material You theme.
+/// match Larks's exact Material You theme. [iconMask] is the outline Android
+/// cuts its icons to, where that is not its own circle.
 Future<void> publishMonetPaletteState(
   Color seed,
   ShellPaletteStyle style, {
@@ -389,6 +390,7 @@ Future<void> publishMonetPaletteState(
   bool fidelity = false,
   ShellPaletteTuning tuning = const ShellPaletteTuning(),
   Brightness brightness = Brightness.dark,
+  String? iconMask,
 }) async {
   final xdg = Platform.environment['XDG_STATE_HOME'];
   final homeDir = Platform.environment['HOME'];
@@ -471,7 +473,10 @@ Future<void> publishMonetPaletteState(
     await Directory(stateDir).create(recursive: true);
     final target = File('$stateDir/monet-palette-v1.json');
     final tmp = File('$stateDir/.monet-palette-v1.json.tmp');
-    await tmp.writeAsString(jsonEncode(map), flush: true);
+    await tmp.writeAsString(
+      jsonEncode({...map, 'icon_mask': ?iconMask}),
+      flush: true,
+    );
     await tmp.rename(target.path);
   } on Object {
     // Non-fatal.

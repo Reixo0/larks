@@ -1,13 +1,15 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/applications.dart';
 
-import '../home_grid_geometry.dart';
+import '../icon_look.dart';
+import '../icon_shape.dart';
 import '../launcher_profile.dart';
 import '../launcher_tones.dart';
 import 'launcher_icon.dart';
 
-/// The closed folder's circle, as solid as Folders says.
+/// The closed folder's plate, as solid as Folders says.
 Color folderPreviewColor(LauncherTones tones) => tones.folderPreview.withValues(
   alpha: LauncherProfile.current.folder.previewOpacity,
 );
@@ -61,14 +63,7 @@ class HomeFolderIcon extends StatelessWidget {
         final center = size / 2;
         return Stack(
           children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: folderPreviewColor(LauncherTones.of(context)),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
+            const Positioned.fill(child: HomeFolderPlate()),
             for (var index = 0; index < apps.length && index < 4; index++)
               Positioned(
                 left:
@@ -90,24 +85,18 @@ class HomeFolderIcon extends StatelessWidget {
   }
 }
 
-class HomeFolderPlate extends StatelessWidget {
-  const HomeFolderPlate({super.key, this.child});
-
-  final Widget? child;
+/// Launcher3's PreviewBackground: the closed folder's plate, in the shape
+/// Icon shape gives folders.
+class HomeFolderPlate extends ConsumerWidget {
+  const HomeFolderPlate({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) => DecoratedBox(
-        // Launcher3's PreviewBackground: the closed folder's colour.
-        decoration: BoxDecoration(
-          color: folderPreviewColor(LauncherTones.of(context)),
-          borderRadius: BorderRadius.circular(
-            constraints.biggest.shortestSide *
-                HomeTileMetrics.iconRadiusFraction,
-          ),
-        ),
-        child: child,
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ShapedIcon(
+      shape: ref.watch(iconLookProvider.select((look) => look.folder)),
+      child: ColoredBox(
+        color: folderPreviewColor(LauncherTones.of(context)),
+        child: const SizedBox.expand(),
       ),
     );
   }

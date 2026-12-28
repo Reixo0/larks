@@ -3,6 +3,7 @@ import 'package:larks_desktop/src/core/state/airplane.dart';
 import 'package:larks_desktop/src/core/state/cooling.dart';
 import 'package:larks_desktop/src/core/state/day_schedules.dart';
 
+import '../launcher/icon_shape.dart';
 import '../phone/lock/music_ticker.dart';
 
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
@@ -99,6 +100,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           settings.appearance.paletteContrast,
           settings.appearance.paletteFidelity,
           settings.appearance.paletteTuning,
+          settings.appearance.iconShape,
           settings.appearance.colorSchemePreference,
         ),
       ),
@@ -278,6 +280,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
         contrast: appearance.paletteContrast,
         fidelity: appearance.paletteFidelity,
         tuning: appearance.paletteTuning,
+        iconMask: IconShape.system(appearance.iconShape).mask,
         brightness: dark ? Brightness.dark : Brightness.light,
       );
       if (!mounted) return;

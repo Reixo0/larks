@@ -10,6 +10,8 @@ import 'package:larks_flutter_sdk/wallpaper.dart' show wallpaperSeedsProvider;
 import '../core/android_text_scaler.dart';
 import '../core/state/reference_shell_metrics.dart';
 
+import 'icon_look.dart';
+
 /// Home screen settings, after Lawnchair's (Settings > Home screen and
 /// Dock). The defaults are the owner's Lawnchair setup on EvolutionX:
 /// 5 x 6 grid, 5 apps in the dock, labels on home but not in the dock, no
@@ -36,13 +38,16 @@ class LauncherProfile {
     this.folder = const ShellFolderSettings(),
     this.layout = const ShellHomeLayoutSettings(),
     this.darkText = false,
+    this.look = const IconLook(),
   });
 
   /// The profile [settings] describe.
   factory LauncherProfile.of(
     ShellHomeSettings settings, {
     bool darkText = false,
+    IconLook look = const IconLook(),
   }) => LauncherProfile(
+    look: look,
     columns: settings.columns,
     rows: settings.rows,
     dockIcons: settings.dockIcons,
@@ -111,6 +116,11 @@ class LauncherProfile {
   /// by Lawnchair's `workspace_text_color`.
   final bool darkText;
 
+  /// How icons are drawn. They follow it themselves, but not while home is
+  /// covered, when Phone Settings asks for its picture: home then draws its
+  /// tiles again.
+  final IconLook look;
+
   /// What home writes with (workspace_text_color_light and _dark), and its
   /// shadows, which dark text has none of.
   Color get textColor =>
@@ -138,7 +148,8 @@ class LauncherProfile {
       other.drawer == drawer &&
       other.folder == folder &&
       other.layout == layout &&
-      other.darkText == darkText;
+      other.darkText == darkText &&
+      identical(other.look, look);
 
   @override
   int get hashCode => Object.hash(
@@ -160,6 +171,7 @@ class LauncherProfile {
     folder,
     layout,
     darkText,
+    look,
   );
 
   /// The profile home uses. Settings will replace it.

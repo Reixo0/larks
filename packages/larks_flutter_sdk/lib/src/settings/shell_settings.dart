@@ -164,6 +164,7 @@ class ShellAppearanceSettings {
     this.paletteContrast = 0.0,
     this.paletteFidelity = false,
     this.paletteTuning = const ShellPaletteTuning(),
+    this.iconShape = 'circle',
   });
 
   final DesktopColorSchemePreference colorSchemePreference;
@@ -201,6 +202,9 @@ class ShellAppearanceSettings {
   /// EvolutionX's second seed, chroma, hue and lightness.
   final ShellPaletteTuning paletteTuning;
 
+  /// EvolutionX's Icon shape: what Android's icons are cut to.
+  final String iconShape;
+
   ShellAppearanceSettings copyWith({
     DesktopColorSchemePreference? colorSchemePreference,
     ShellAccentSource? accentSource,
@@ -225,6 +229,7 @@ class ShellAppearanceSettings {
     double? paletteContrast,
     bool? paletteFidelity,
     ShellPaletteTuning? paletteTuning,
+    String? iconShape,
   }) {
     return ShellAppearanceSettings(
       colorSchemePreference:
@@ -257,6 +262,7 @@ class ShellAppearanceSettings {
       paletteContrast: paletteContrast ?? this.paletteContrast,
       paletteFidelity: paletteFidelity ?? this.paletteFidelity,
       paletteTuning: paletteTuning ?? this.paletteTuning,
+      iconShape: iconShape ?? this.iconShape,
     );
   }
 
@@ -285,7 +291,8 @@ class ShellAppearanceSettings {
         other.paletteStyle == paletteStyle &&
         other.paletteContrast == paletteContrast &&
         other.paletteFidelity == paletteFidelity &&
-        other.paletteTuning == paletteTuning;
+        other.paletteTuning == paletteTuning &&
+        other.iconShape == iconShape;
   }
 
   @override
@@ -313,6 +320,7 @@ class ShellAppearanceSettings {
     paletteContrast,
     paletteFidelity,
     paletteTuning,
+    iconShape,
   ]);
 }
 
@@ -618,6 +626,8 @@ class ShellHomeSettings {
     this.optionApps = true,
     this.optionOrder = const <String>[],
     this.wrapIcons = false,
+    this.iconShape = 'system',
+    this.iconPack = '',
     this.iconSizeFactor = 1,
     this.labelSizeFactor = 1,
     this.drawer = const ShellDrawerSettings(),
@@ -688,6 +698,13 @@ class ShellHomeSettings {
   /// adaptive version on a white circle. Off: drawn as they are.
   final bool wrapIcons;
 
+  /// Lawnchair's Icon shape: `system`, or home's own.
+  final String iconShape;
+
+  /// The icon pack: an Android one's package, `theme:` and the name of a
+  /// Linux icon theme, or empty for the apps' own icons.
+  final String iconPack;
+
   /// Lawnchair's `home_icon_size_factor`, 0.5 to 1.5.
   final double iconSizeFactor;
 
@@ -722,6 +739,8 @@ class ShellHomeSettings {
     bool? optionApps,
     List<String>? optionOrder,
     bool? wrapIcons,
+    String? iconShape,
+    String? iconPack,
     double? iconSizeFactor,
     double? labelSizeFactor,
     ShellDrawerSettings? drawer,
@@ -749,6 +768,8 @@ class ShellHomeSettings {
     optionApps: optionApps ?? this.optionApps,
     optionOrder: optionOrder ?? this.optionOrder,
     wrapIcons: wrapIcons ?? this.wrapIcons,
+    iconShape: iconShape ?? this.iconShape,
+    iconPack: iconPack ?? this.iconPack,
     iconSizeFactor: iconSizeFactor ?? this.iconSizeFactor,
     labelSizeFactor: labelSizeFactor ?? this.labelSizeFactor,
     drawer: drawer ?? this.drawer,
@@ -778,6 +799,8 @@ class ShellHomeSettings {
     'optionApps': optionApps,
     'optionOrder': optionOrder,
     'wrapIcons': wrapIcons,
+    'iconShape': iconShape,
+    'iconPack': iconPack,
     'iconSizeFactor': iconSizeFactor,
     'labelSizeFactor': labelSizeFactor,
     'drawer': drawer.toJson(),
@@ -809,6 +832,8 @@ class ShellHomeSettings {
       other.optionApps == optionApps &&
       listEquals(other.optionOrder, optionOrder) &&
       other.wrapIcons == wrapIcons &&
+      other.iconShape == iconShape &&
+      other.iconPack == iconPack &&
       other.iconSizeFactor == iconSizeFactor &&
       other.labelSizeFactor == labelSizeFactor &&
       other.drawer == drawer &&
@@ -838,6 +863,8 @@ class ShellHomeSettings {
     optionApps,
     Object.hashAll(optionOrder),
     wrapIcons,
+    iconShape,
+    iconPack,
     iconSizeFactor,
     labelSizeFactor,
     drawer,
@@ -2378,6 +2405,9 @@ class ShellSettings {
       if (appearance.paletteTuning != before.paletteTuning) {
         section['paletteTuning'] = appearance.paletteTuning.toJson();
       }
+      if (appearance.iconShape != before.iconShape) {
+        section['iconShape'] = appearance.iconShape;
+      }
       patch['appearance'] = section;
     }
 
@@ -2816,6 +2846,7 @@ class ShellSettings {
         'paletteContrast': appearance.paletteContrast,
         'paletteFidelity': appearance.paletteFidelity,
         'paletteTuning': appearance.paletteTuning.toJson(),
+        'iconShape': appearance.iconShape,
       },
       'layout': <String, Object?>{
         'windowLayout': layout.windowLayout.name,
@@ -3159,6 +3190,9 @@ class ShellSettings {
         paletteTuning: ShellPaletteTuning.fromJson(
           appearanceJson['paletteTuning'],
         ),
+        iconShape: appearanceJson['iconShape'] is String
+            ? appearanceJson['iconShape'] as String
+            : defaults.appearance.iconShape,
       ),
       layout: ShellLayoutSettings(
         keyboardResizeStep: layoutJson['keyboardResizeStep'] is String
@@ -3364,6 +3398,12 @@ class ShellSettings {
         wrapIcons: homeJson['wrapIcons'] is bool
             ? homeJson['wrapIcons'] as bool
             : defaults.home.wrapIcons,
+        iconShape: homeJson['iconShape'] is String
+            ? homeJson['iconShape'] as String
+            : defaults.home.iconShape,
+        iconPack: homeJson['iconPack'] is String
+            ? homeJson['iconPack'] as String
+            : defaults.home.iconPack,
         iconSizeFactor: _number(
           homeJson['iconSizeFactor'],
           defaults.home.iconSizeFactor,

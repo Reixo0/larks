@@ -20,6 +20,7 @@ import 'package:larks_flutter_sdk/motion.dart'
 import 'package:larks_flutter_sdk/rendering.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 
+import '../../launcher/icon_look.dart';
 import '../../launcher/home_grid_geometry.dart';
 import '../../launcher/home_icon_locator.dart';
 import '../../launcher/widgets/home_item_icon.dart';
@@ -484,7 +485,11 @@ class _AppFlightLayerState extends ConsumerState<AppFlightLayer>
             1.0,
           );
     final radius = lerpDouble(
-      rect.shortestSide * HomeTileMetrics.iconRadiusFraction,
+      rect.shortestSide *
+          math.min(
+            HomeTileMetrics.iconRadiusFraction,
+            ref.read(iconLookProvider).shape.roundness / 2,
+          ),
       _windowRadius * carded,
       _ease(grown / 0.3),
     )!;

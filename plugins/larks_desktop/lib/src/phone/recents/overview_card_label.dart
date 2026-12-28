@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/models.dart';
-import 'package:larks_flutter_sdk/rendering.dart';
 
 import '../../launcher/home_icon_locator.dart' show launcherAppIdentity;
+import '../../launcher/widgets/launcher_icon.dart';
 import '../theme/phone_scheme.dart';
 
 /// The application identity shown on a recents card.
@@ -110,7 +110,7 @@ class OverviewCardLabel extends ConsumerWidget {
                 dimension: iconSize,
                 child: icon != null
                     ? FittedBox(child: Icon(icon, color: scheme.onSurface))
-                    : AppIconImage(iconPath: application.iconPath),
+                    : LauncherIcon(iconPath: application.iconPath),
               ),
               SizedBox(width: 8 * dp),
               SizedBox(

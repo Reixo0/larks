@@ -14,6 +14,7 @@ import '../../core/motion/android_motion.dart';
 import '../home_grid_geometry.dart';
 import '../home_interactions.dart';
 import '../launcher_layout_rules.dart';
+import '../icon_look.dart';
 import '../launcher_profile.dart';
 import '../launcher_tones.dart';
 import 'home_app_tile.dart';
@@ -525,7 +526,13 @@ class _HomeFolderPanelState extends ConsumerState<HomeFolderPanel>
     )!;
     final reveal = RRect.fromRectAndRadius(
       Rect.lerp(circle, _card, t)!,
-      Radius.circular(lerpDouble(circle.shortestSide / 2, _radius, t)!),
+      Radius.circular(
+        lerpDouble(
+          circle.shortestSide / 2 * ref.read(iconLookProvider).folder.roundness,
+          _radius,
+          t,
+        )!,
+      ),
     );
     final cardTransform = Matrix4.identity()
       ..translateByDouble(origin.dx, origin.dy, 0, 1)
