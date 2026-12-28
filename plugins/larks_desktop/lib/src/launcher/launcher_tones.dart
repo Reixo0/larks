@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../core/color/monet/monet.dart';
 
-import 'package:larks_flutter_sdk/settings.dart' show ShellPaletteStyle;
 import 'package:larks_flutter_sdk/shell_theme.dart';
 
 import '../phone/theme/phone_scheme.dart';
@@ -124,18 +123,31 @@ class LauncherTones {
   final Color folderScrim;
 
   static Color _tone(TonalPalette palette, int tone) =>
-      Color(palette.tone(tone));
+      Color(phoneTone(palette, tone));
 
-  static final Map<(int, bool, ShellPaletteStyle), LauncherTones> _cache = {};
+  static (Object, LauncherTones)? _cache;
 
   static LauncherTones of(BuildContext context) {
     final theme = ShellTheme.of(context);
     final dark = theme.colors.brightness == Brightness.dark;
-    final style = PhonePalette.styleOf(context);
     final seed = theme.accentSeed.withValues(alpha: 1);
-    return _cache[(seed.toARGB32(), dark, style)] ??= LauncherTones._(
-      phoneDynamicScheme(seed, style, dark: dark),
+    final config = PhonePalette.configOf(context);
+    final key = (seed, dark, config);
+    final cached = _cache;
+    if (cached != null && cached.$1 == key) return cached.$2;
+    final (style, contrast, fidelity, tuning) = config;
+    final tones = LauncherTones._(
+      phoneDynamicScheme(
+        seed,
+        style,
+        dark: dark,
+        contrast: contrast,
+        fidelity: fidelity,
+        tuning: tuning,
+      ),
       dark: dark,
     );
+    _cache = (key, tones);
+    return tones;
   }
 }

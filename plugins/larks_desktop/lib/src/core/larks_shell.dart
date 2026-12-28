@@ -223,6 +223,7 @@ class LarksShell extends ConsumerWidget {
           style: appearance.paletteStyle,
           contrast: appearance.paletteContrast,
           fidelity: appearance.paletteFidelity,
+          tuning: appearance.paletteTuning,
           child: LarksLocalizationScope(
             locale: presentation.locale,
             twentyFourHourClock: presentation.twentyFourHourClock,

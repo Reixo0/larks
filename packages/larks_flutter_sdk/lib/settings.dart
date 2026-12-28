@@ -64,6 +64,7 @@ export 'src/settings/day_schedule.dart'
 export 'src/settings/display_cutout.dart' show DisplayCutout;
 export 'src/settings/accessibility_settings.dart'
     show ColorCorrection, ScreenMixing, ShellAccessibilitySettings;
+export 'src/settings/palette_tuning.dart' show ShellPaletteTuning;
 export 'src/settings/weather_settings.dart'
     show ShellWeatherSettings, WeatherPlace;
 export 'src/settings/display_settings.dart'

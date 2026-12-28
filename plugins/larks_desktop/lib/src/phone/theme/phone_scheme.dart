@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -10,7 +11,8 @@ import 'package:material_color_utilities/hct/hct.dart';
 import 'package:material_color_utilities/quantize/quantizer_celebi.dart';
 import 'package:material_color_utilities/score/score.dart';
 
-import 'package:larks_flutter_sdk/settings.dart' show ShellPaletteStyle;
+import 'package:larks_flutter_sdk/settings.dart'
+    show ShellPaletteStyle, ShellPaletteTuning;
 import 'package:larks_flutter_sdk/shell_theme.dart';
 
 import '../../core/color/monet/monet.dart' hide Platform;
@@ -23,24 +25,25 @@ class PhonePalette extends InheritedWidget {
     required this.style,
     this.contrast = 0.0,
     this.fidelity = false,
+    this.tuning = const ShellPaletteTuning(),
     required super.child,
   });
 
   final ShellPaletteStyle style;
   final double contrast;
   final bool fidelity;
+  final ShellPaletteTuning tuning;
 
   /// Tonal spot, Android's default, when nothing above sets one.
-  static ShellPaletteStyle styleOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PhonePalette>()?.style ??
-      ShellPaletteStyle.tonalSpot;
-
-  static (ShellPaletteStyle, double, bool) configOf(BuildContext context) {
+  static (ShellPaletteStyle, double, bool, ShellPaletteTuning) configOf(
+    BuildContext context,
+  ) {
     final p = context.dependOnInheritedWidgetOfExactType<PhonePalette>();
     return (
       p?.style ?? ShellPaletteStyle.tonalSpot,
       p?.contrast ?? 0.0,
       p?.fidelity ?? false,
+      p?.tuning ?? const ShellPaletteTuning(),
     );
   }
 
@@ -48,7 +51,8 @@ class PhonePalette extends InheritedWidget {
   bool updateShouldNotify(PhonePalette oldWidget) =>
       oldWidget.style != style ||
       oldWidget.contrast != contrast ||
-      oldWidget.fidelity != fidelity;
+      oldWidget.fidelity != fidelity ||
+      oldWidget.tuning != tuning;
 }
 
 /// The Monet scheme Android 17's SystemUI builds (monet ColorScheme with
@@ -56,23 +60,93 @@ class PhonePalette extends InheritedWidget {
 /// palettes (Accent1-3, Neutral1-2) Launcher3 and Lawnchair read by tone,
 /// and for the Material roles below. Spritz is the neutral style,
 /// Monochromatic the monochrome one.
+///
+/// [fidelity] is EvolutionX's Color Fidelity, the content style, and [tuning]
+/// its other options (ThemeOverlayController.createOverlays). Read a tuned
+/// scheme's palettes with [phoneTone], its roles with [phoneColorScheme].
 DynamicScheme phoneDynamicScheme(
   Color seed,
   ShellPaletteStyle style, {
   required bool dark,
   double contrast = 0.0,
   bool fidelity = false,
+  ShellPaletteTuning tuning = const ShellPaletteTuning(),
 }) {
-  final source = Hct.fromInt(seed.withValues(alpha: 1).toARGB32());
-  const spec = SpecVersion.SPEC_2026;
-  if (fidelity) {
-    return SchemeFidelity(
-      sourceColorHct: source,
-      isDark: dark,
-      contrastLevel: contrast,
-      specVersion: spec,
+  final used = fidelity ? ShellPaletteStyle.content : style;
+  Hct hct(Color color) => Hct.fromInt(color.withValues(alpha: 1).toARGB32());
+  var source = hct(seed);
+  if (tuning.hue != 0) {
+    source = Hct.from(
+      (source.hue + tuning.hue) % 360,
+      source.chroma,
+      source.tone,
     );
   }
+  var scheme = _plainScheme(source, used, dark, contrast);
+  if (tuning == const ShellPaletteTuning()) return scheme;
+  if (tuning.secondary) {
+    final other = _plainScheme(
+      hct(tuning.secondaryColor),
+      used,
+      dark,
+      contrast,
+    );
+    scheme = DynamicScheme(
+      sourceColorHctList: scheme.sourceColorHctList,
+      variant: scheme.variant,
+      isDark: dark,
+      contrastLevel: contrast,
+      platform: scheme.platform,
+      specVersion: scheme.specVersion,
+      primaryPalette: scheme.primaryPalette,
+      secondaryPalette: other.secondaryPalette,
+      tertiaryPalette: other.tertiaryPalette,
+      neutralPalette: scheme.neutralPalette,
+      neutralVariantPalette: scheme.neutralVariantPalette,
+      errorPalette: scheme.errorPalette,
+    );
+  }
+  final shift = dark ? tuning.lightnessDark : tuning.lightnessLight;
+  void tune(TonalPalette palette, double own) =>
+      _tunings[palette] = (own != 0 ? own : tuning.chroma, shift);
+  tune(scheme.primaryPalette, tuning.primaryChroma);
+  tune(scheme.secondaryPalette, tuning.secondaryChroma);
+  tune(scheme.tertiaryPalette, tuning.tertiaryChroma);
+  tune(scheme.neutralPalette, tuning.neutralChroma);
+  tune(scheme.neutralVariantPalette, tuning.neutralVariantChroma);
+  tune(scheme.errorPalette, 0);
+  return scheme;
+}
+
+/// How [phoneDynamicScheme] tuned a palette: its colors' chroma boost in
+/// percent, and the tones they are moved by.
+final Expando<(double, double)> _tunings = Expando<(double, double)>();
+
+/// EvolutionX hands the boosted color's J on as if it were the tone, which
+/// darkens everything a little with the first percent; here the tone stays.
+int _tuned(TonalPalette palette, int argb) {
+  final tuning = _tunings[palette];
+  if (tuning == null || tuning == (0.0, 0.0)) return argb;
+  final (boost, shift) = tuning;
+  final color = Hct.fromInt(argb);
+  return Hct.from(
+    color.hue,
+    math.min(color.chroma * (1 + boost / 100), 150),
+    (color.tone + shift).clamp(0.0, 100.0),
+  ).toInt();
+}
+
+/// The [tone] of one of a [phoneDynamicScheme]'s palettes, tuned as it is.
+int phoneTone(TonalPalette palette, int tone) =>
+    _tuned(palette, palette.tone(tone));
+
+DynamicScheme _plainScheme(
+  Hct source,
+  ShellPaletteStyle style,
+  bool dark,
+  double contrast,
+) {
+  const spec = SpecVersion.SPEC_2026;
   return switch (style) {
     ShellPaletteStyle.tonalSpot => SchemeTonalSpot(
       sourceColorHct: source,
@@ -222,8 +296,8 @@ Map<String, Object> _colorChoice(
     if (plain) return [primary, primary, primary];
     return [
       primary,
-      scheme.secondaryPalette.tone(dark ? 35 : 85),
-      scheme.tertiaryPalette.tone(70),
+      phoneTone(scheme.secondaryPalette, dark ? 35 : 85),
+      phoneTone(scheme.tertiaryPalette, 70),
     ];
   }
 
@@ -313,6 +387,8 @@ Future<void> publishMonetPaletteState(
   ShellPaletteStyle style, {
   double contrast = 0.0,
   bool fidelity = false,
+  ShellPaletteTuning tuning = const ShellPaletteTuning(),
+  Brightness brightness = Brightness.dark,
 }) async {
   final xdg = Platform.environment['XDG_STATE_HOME'];
   final homeDir = Platform.environment['HOME'];
@@ -329,6 +405,7 @@ Future<void> publishMonetPaletteState(
     dark: true,
     contrast: contrast,
     fidelity: fidelity,
+    tuning: tuning,
   );
   final lightDyn = phoneDynamicScheme(
     seed,
@@ -336,6 +413,7 @@ Future<void> publishMonetPaletteState(
     dark: false,
     contrast: contrast,
     fidelity: fidelity,
+    tuning: tuning,
   );
   final dark = phoneColorScheme(darkDyn);
   final light = phoneColorScheme(lightDyn);
@@ -358,15 +436,17 @@ Future<void> publishMonetPaletteState(
   ];
   void addPalette(String prefix, TonalPalette p) {
     for (final (suffix, tone) in tones) {
-      map['${prefix}_$suffix'] = p.tone(tone);
+      map['${prefix}_$suffix'] = phoneTone(p, tone);
     }
   }
 
-  addPalette('system_accent1', darkDyn.primaryPalette);
-  addPalette('system_accent2', darkDyn.secondaryPalette);
-  addPalette('system_accent3', darkDyn.tertiaryPalette);
-  addPalette('system_neutral1', darkDyn.neutralPalette);
-  addPalette('system_neutral2', darkDyn.neutralVariantPalette);
+  // Android has these for light and for dark mode, by one name.
+  final shown = brightness == Brightness.dark ? darkDyn : lightDyn;
+  addPalette('system_accent1', shown.primaryPalette);
+  addPalette('system_accent2', shown.secondaryPalette);
+  addPalette('system_accent3', shown.tertiaryPalette);
+  addPalette('system_neutral1', shown.neutralPalette);
+  addPalette('system_neutral2', shown.neutralVariantPalette);
 
   _addRoles(map, 'dark', dark);
   _addRoles(map, 'light', light);
@@ -402,55 +482,64 @@ final MaterialDynamicColors _roles = MaterialDynamicColors();
 
 /// Flutter's Material roles from a [phoneDynamicScheme].
 ColorScheme phoneColorScheme(DynamicScheme s) {
-  Color c(DynamicColor? role) => Color(role!.getArgb(s));
+  // Which chroma boost a role takes, as resolveChromaBoost has it.
+  Color of(TonalPalette palette, DynamicColor? role) =>
+      Color(_tuned(palette, role!.getArgb(s)));
+  final (a1, a2, a3) = (
+    s.primaryPalette,
+    s.secondaryPalette,
+    s.tertiaryPalette,
+  );
+  final (n1, n2) = (s.neutralPalette, s.neutralVariantPalette);
+  final rest = s.errorPalette;
   final scheme = ColorScheme(
     brightness: s.isDark ? Brightness.dark : Brightness.light,
-    primary: c(_roles.primary()),
-    onPrimary: c(_roles.onPrimary()),
-    primaryContainer: c(_roles.primaryContainer()),
-    onPrimaryContainer: c(_roles.onPrimaryContainer()),
-    primaryFixed: c(_roles.primaryFixed()),
-    primaryFixedDim: c(_roles.primaryFixedDim()),
-    onPrimaryFixed: c(_roles.onPrimaryFixed()),
-    onPrimaryFixedVariant: c(_roles.onPrimaryFixedVariant()),
-    secondary: c(_roles.secondary()),
-    onSecondary: c(_roles.onSecondary()),
-    secondaryContainer: c(_roles.secondaryContainer()),
-    onSecondaryContainer: c(_roles.onSecondaryContainer()),
-    secondaryFixed: c(_roles.secondaryFixed()),
-    secondaryFixedDim: c(_roles.secondaryFixedDim()),
-    onSecondaryFixed: c(_roles.onSecondaryFixed()),
-    onSecondaryFixedVariant: c(_roles.onSecondaryFixedVariant()),
-    tertiary: c(_roles.tertiary()),
-    onTertiary: c(_roles.onTertiary()),
-    tertiaryContainer: c(_roles.tertiaryContainer()),
-    onTertiaryContainer: c(_roles.onTertiaryContainer()),
-    tertiaryFixed: c(_roles.tertiaryFixed()),
-    tertiaryFixedDim: c(_roles.tertiaryFixedDim()),
-    onTertiaryFixed: c(_roles.onTertiaryFixed()),
-    onTertiaryFixedVariant: c(_roles.onTertiaryFixedVariant()),
-    error: c(_roles.error()),
-    onError: c(_roles.onError()),
-    errorContainer: c(_roles.errorContainer()),
-    onErrorContainer: c(_roles.onErrorContainer()),
-    surface: c(_roles.surface()),
-    onSurface: c(_roles.onSurface()),
-    surfaceDim: c(_roles.surfaceDim()),
-    surfaceBright: c(_roles.surfaceBright()),
-    surfaceContainerLowest: c(_roles.surfaceContainerLowest()),
-    surfaceContainerLow: c(_roles.surfaceContainerLow()),
-    surfaceContainer: c(_roles.surfaceContainer()),
-    surfaceContainerHigh: c(_roles.surfaceContainerHigh()),
-    surfaceContainerHighest: c(_roles.surfaceContainerHighest()),
-    onSurfaceVariant: c(_roles.onSurfaceVariant()),
-    outline: c(_roles.outline()),
-    outlineVariant: c(_roles.outlineVariant()),
-    shadow: c(_roles.shadow()),
-    scrim: c(_roles.scrim()),
-    inverseSurface: c(_roles.inverseSurface()),
-    onInverseSurface: c(_roles.inverseOnSurface()),
-    inversePrimary: c(_roles.inversePrimary()),
-    surfaceTint: c(_roles.surfaceTint()),
+    primary: of(a1, _roles.primary()),
+    onPrimary: of(a1, _roles.onPrimary()),
+    primaryContainer: of(a1, _roles.primaryContainer()),
+    onPrimaryContainer: of(a1, _roles.onPrimaryContainer()),
+    primaryFixed: of(a1, _roles.primaryFixed()),
+    primaryFixedDim: of(a1, _roles.primaryFixedDim()),
+    onPrimaryFixed: of(a1, _roles.onPrimaryFixed()),
+    onPrimaryFixedVariant: of(a1, _roles.onPrimaryFixedVariant()),
+    secondary: of(a2, _roles.secondary()),
+    onSecondary: of(a2, _roles.onSecondary()),
+    secondaryContainer: of(a2, _roles.secondaryContainer()),
+    onSecondaryContainer: of(a2, _roles.onSecondaryContainer()),
+    secondaryFixed: of(a2, _roles.secondaryFixed()),
+    secondaryFixedDim: of(a2, _roles.secondaryFixedDim()),
+    onSecondaryFixed: of(a2, _roles.onSecondaryFixed()),
+    onSecondaryFixedVariant: of(a2, _roles.onSecondaryFixedVariant()),
+    tertiary: of(a3, _roles.tertiary()),
+    onTertiary: of(a3, _roles.onTertiary()),
+    tertiaryContainer: of(a3, _roles.tertiaryContainer()),
+    onTertiaryContainer: of(a3, _roles.onTertiaryContainer()),
+    tertiaryFixed: of(a3, _roles.tertiaryFixed()),
+    tertiaryFixedDim: of(a3, _roles.tertiaryFixedDim()),
+    onTertiaryFixed: of(a3, _roles.onTertiaryFixed()),
+    onTertiaryFixedVariant: of(a3, _roles.onTertiaryFixedVariant()),
+    error: of(rest, _roles.error()),
+    onError: of(rest, _roles.onError()),
+    errorContainer: of(rest, _roles.errorContainer()),
+    onErrorContainer: of(rest, _roles.onErrorContainer()),
+    surface: of(n1, _roles.surface()),
+    onSurface: of(n1, _roles.onSurface()),
+    surfaceDim: of(n1, _roles.surfaceDim()),
+    surfaceBright: of(n1, _roles.surfaceBright()),
+    surfaceContainerLowest: of(n1, _roles.surfaceContainerLowest()),
+    surfaceContainerLow: of(n1, _roles.surfaceContainerLow()),
+    surfaceContainer: of(n1, _roles.surfaceContainer()),
+    surfaceContainerHigh: of(n1, _roles.surfaceContainerHigh()),
+    surfaceContainerHighest: of(n1, _roles.surfaceContainerHighest()),
+    onSurfaceVariant: of(n2, _roles.onSurfaceVariant()),
+    outline: of(n1, _roles.outline()),
+    outlineVariant: of(n1, _roles.outlineVariant()),
+    shadow: of(rest, _roles.shadow()),
+    scrim: of(n1, _roles.scrim()),
+    inverseSurface: of(n1, _roles.inverseSurface()),
+    onInverseSurface: of(n1, _roles.inverseOnSurface()),
+    inversePrimary: of(a1, _roles.inversePrimary()),
+    surfaceTint: of(rest, _roles.surfaceTint()),
   );
   _dynamicOf[scheme] = s;
   return scheme;
@@ -462,8 +551,9 @@ ColorScheme phoneColorScheme(DynamicScheme s) {
 ColorScheme phoneSchemeOf(BuildContext context) {
   final theme = ShellTheme.of(context);
   final brightness = context.shellColors.brightness;
-  final (style, contrast, fidelity) = PhonePalette.configOf(context);
-  final key = (theme.accentSeed, brightness, style, contrast, fidelity);
+  final config = PhonePalette.configOf(context);
+  final (style, contrast, fidelity, tuning) = config;
+  final key = (theme.accentSeed, brightness, config);
   final cached = _schemeCache;
   if (cached != null && cached.$1 == key) return cached.$2;
   final scheme = phoneColorScheme(
@@ -473,14 +563,14 @@ ColorScheme phoneSchemeOf(BuildContext context) {
       dark: brightness == Brightness.dark,
       contrast: contrast,
       fidelity: fidelity,
+      tuning: tuning,
     ),
   );
   _schemeCache = (key, scheme);
   return scheme;
 }
 
-((Color, Brightness, ShellPaletteStyle, double, bool), ColorScheme)?
-_schemeCache;
+(Object, ColorScheme)? _schemeCache;
 
 /// Android 17's custom "surface effect" colours, from the same palettes as
 /// [ColorScheme] (looked up on EvolutionX: `cmd overlay lookup android
@@ -502,7 +592,7 @@ extension PhoneSurfaceEffects on ColorScheme {
   /// A palette's tone as a colour (Android's system_accentN_M and
   /// system_neutralN_M are these tones).
   Color _tone(TonalPalette palette, int tone, [double alpha = 1]) =>
-      Color(palette.tone(tone)).withValues(alpha: alpha);
+      Color(phoneTone(palette, tone)).withValues(alpha: alpha);
 
   /// Android's system_accent[palette]_[shade] (1 primary, 2 secondary,
   /// 3 tertiary): shade 0, 10 and 50 are tones 100, 99 and 95, then each

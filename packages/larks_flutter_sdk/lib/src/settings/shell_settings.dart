@@ -3,6 +3,7 @@ import 'day_schedule.dart';
 import 'dart:ui';
 
 import 'accessibility_settings.dart';
+import 'palette_tuning.dart';
 import 'weather_settings.dart';
 import 'display_settings.dart';
 import 'power_menu_settings.dart';
@@ -162,6 +163,7 @@ class ShellAppearanceSettings {
     this.paletteStyle = ShellPaletteStyle.tonalSpot,
     this.paletteContrast = 0.0,
     this.paletteFidelity = false,
+    this.paletteTuning = const ShellPaletteTuning(),
   });
 
   final DesktopColorSchemePreference colorSchemePreference;
@@ -196,6 +198,9 @@ class ShellAppearanceSettings {
   /// EvolutionX Color Fidelity: preserve the original seed color accurately.
   final bool paletteFidelity;
 
+  /// EvolutionX's second seed, chroma, hue and lightness.
+  final ShellPaletteTuning paletteTuning;
+
   ShellAppearanceSettings copyWith({
     DesktopColorSchemePreference? colorSchemePreference,
     ShellAccentSource? accentSource,
@@ -219,6 +224,7 @@ class ShellAppearanceSettings {
     ShellPaletteStyle? paletteStyle,
     double? paletteContrast,
     bool? paletteFidelity,
+    ShellPaletteTuning? paletteTuning,
   }) {
     return ShellAppearanceSettings(
       colorSchemePreference:
@@ -250,6 +256,7 @@ class ShellAppearanceSettings {
       paletteStyle: paletteStyle ?? this.paletteStyle,
       paletteContrast: paletteContrast ?? this.paletteContrast,
       paletteFidelity: paletteFidelity ?? this.paletteFidelity,
+      paletteTuning: paletteTuning ?? this.paletteTuning,
     );
   }
 
@@ -277,7 +284,8 @@ class ShellAppearanceSettings {
         other.allowClientCursorSurfaces == allowClientCursorSurfaces &&
         other.paletteStyle == paletteStyle &&
         other.paletteContrast == paletteContrast &&
-        other.paletteFidelity == paletteFidelity;
+        other.paletteFidelity == paletteFidelity &&
+        other.paletteTuning == paletteTuning;
   }
 
   @override
@@ -304,6 +312,7 @@ class ShellAppearanceSettings {
     paletteStyle,
     paletteContrast,
     paletteFidelity,
+    paletteTuning,
   ]);
 }
 
@@ -2366,6 +2375,9 @@ class ShellSettings {
       if (appearance.paletteFidelity != before.paletteFidelity) {
         section['paletteFidelity'] = appearance.paletteFidelity;
       }
+      if (appearance.paletteTuning != before.paletteTuning) {
+        section['paletteTuning'] = appearance.paletteTuning.toJson();
+      }
       patch['appearance'] = section;
     }
 
@@ -2803,6 +2815,7 @@ class ShellSettings {
         'paletteStyle': appearance.paletteStyle.name,
         'paletteContrast': appearance.paletteContrast,
         'paletteFidelity': appearance.paletteFidelity,
+        'paletteTuning': appearance.paletteTuning.toJson(),
       },
       'layout': <String, Object?>{
         'windowLayout': layout.windowLayout.name,
@@ -3143,6 +3156,9 @@ class ShellSettings {
         paletteFidelity: appearanceJson['paletteFidelity'] is bool
             ? appearanceJson['paletteFidelity'] as bool
             : defaults.appearance.paletteFidelity,
+        paletteTuning: ShellPaletteTuning.fromJson(
+          appearanceJson['paletteTuning'],
+        ),
       ),
       layout: ShellLayoutSettings(
         keyboardResizeStep: layoutJson['keyboardResizeStep'] is String

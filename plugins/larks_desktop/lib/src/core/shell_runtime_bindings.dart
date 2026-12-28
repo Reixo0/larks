@@ -98,6 +98,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           settings.appearance.paletteStyle,
           settings.appearance.paletteContrast,
           settings.appearance.paletteFidelity,
+          settings.appearance.paletteTuning,
           settings.appearance.colorSchemePreference,
         ),
       ),
@@ -268,6 +269,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           dark: dark,
           contrast: appearance.paletteContrast,
           fidelity: appearance.paletteFidelity,
+          tuning: appearance.paletteTuning,
         ),
       ).primary;
       await publishMonetPaletteState(
@@ -275,6 +277,8 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
         appearance.paletteStyle,
         contrast: appearance.paletteContrast,
         fidelity: appearance.paletteFidelity,
+        tuning: appearance.paletteTuning,
+        brightness: dark ? Brightness.dark : Brightness.light,
       );
       if (!mounted) return;
       ref.read(larksBridgeProvider).publishThemeAccent(primary.toARGB32());
