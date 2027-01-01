@@ -481,7 +481,7 @@ impl WaylandFrontend {
                 let saved = self
                     .window_record_for_surface_mut(&root.id())
                     .and_then(|record| record.mobile_restore.take());
-                let (mut target, mut authority, mut state) = if let Some((intent, state)) = saved {
+                let (target, authority, state) = if let Some((intent, state)) = saved {
                     (intent.target, intent.authority, state)
                 } else {
                     let current = self.window_geometry_target(window);
@@ -497,22 +497,12 @@ impl WaylandFrontend {
                         WindowPlacementState::default(),
                     )
                 };
-                if !self.window_layout.manages_geometry()
-                    && !state.fullscreen
-                    && let Some(record) = self.window_record_for_surface_mut(&root.id())
-                    && record.shell_presentation.is_none()
-                    && let Some(normal) = record.layout_restore_geometry.take()
-                {
-                    target = normal;
-                    authority = WindowGeometryAuthority::Pending;
-                    state.maximized = false;
-                }
                 if let Some(toplevel) = window.toplevel() {
                     configure_desktop_toplevel(toplevel, target.size, state);
                 }
                 self.set_window_geometry_target_with_authority(window, target, authority);
             }
-            self.rebuild_window_layout();
+            self.arrange_phone_windows();
         }
         self.send_keyboard_insets(0);
         self.client_input_route_cache = None;

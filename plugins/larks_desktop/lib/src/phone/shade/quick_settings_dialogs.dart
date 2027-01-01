@@ -88,22 +88,29 @@ void showInternetPanel(
   debugLabel: mobile ? 'Internet details' : 'Wi-Fi details',
   origin: origin,
   wide: true,
-  builder: (close) {
-    void open(String page) {
-      openPage(page);
-      close.now();
-    }
-
-    final panel = QuickSettingsInternetDialog(
-      canConfigMobileData: mobile,
-      onClose: close.call,
-      onOpenSettings: () => open('wifi'),
-      onOpenMobileSettings: () => open('mobile'),
-      onOpenHotspotSettings: () => open('hotspot'),
-    );
-    return wrap?.call(close, panel) ?? panel;
-  },
+  builder: internetPanel(openPage: openPage, mobile: mobile, wrap: wrap),
 );
+
+/// What [showInternetPanel] shows.
+Widget Function(QsDialogClose close) internetPanel({
+  required ValueChanged<String> openPage,
+  bool mobile = false,
+  QsPanelWrap? wrap,
+}) => (close) {
+  void open(String page) {
+    openPage(page);
+    close.now();
+  }
+
+  final panel = QuickSettingsInternetDialog(
+    canConfigMobileData: mobile,
+    onClose: close.call,
+    onOpenSettings: () => open('wifi'),
+    onOpenMobileSettings: () => open('mobile'),
+    onOpenHotspotSettings: () => open('hotspot'),
+  );
+  return wrap?.call(close, panel) ?? panel;
+};
 
 /// The Bluetooth dialog; as [showInternetPanel].
 void showBluetoothPanel(
@@ -117,26 +124,32 @@ void showBluetoothPanel(
   debugLabel: 'Bluetooth details',
   origin: origin,
   wide: true,
-  builder: (close) {
-    void open(String page) {
-      openPage(page);
-      close.now();
-    }
-
-    final panel = QuickSettingsBluetoothDialog(
-      onClose: close.call,
-      onOpenSettings: () => open('bluetooth'),
-      onOpenDevice: (path) => open('bluetooth:$path'),
-    );
-    return wrap?.call(close, panel) ?? panel;
-  },
+  builder: bluetoothPanel(openPage: openPage, wrap: wrap),
 );
+
+/// What [showBluetoothPanel] shows.
+Widget Function(QsDialogClose close) bluetoothPanel({
+  required ValueChanged<String> openPage,
+  QsPanelWrap? wrap,
+}) => (close) {
+  void open(String page) {
+    openPage(page);
+    close.now();
+  }
+
+  final panel = QuickSettingsBluetoothDialog(
+    onClose: close.call,
+    onOpenSettings: () => open('bluetooth'),
+    onOpenDevice: (path) => open('bluetooth:$path'),
+  );
+  return wrap?.call(close, panel) ?? panel;
+};
 
 /// Closes a Quick Settings dialog: called, it shrinks back into its tile;
 /// [now] takes it away at once, for an app launched out of it, as Android
 /// hides the dialog when the launch takes it over.
 final class QsDialogClose {
-  QsDialogClose._(this._animated, this._now);
+  const QsDialogClose(this._animated, this._now);
 
   final VoidCallback _animated;
   final VoidCallback _now;
@@ -254,7 +267,7 @@ class _QsDialogFrameState extends State<QsDialogFrame>
   /// Taken away at once for a launch out of it.
   bool _gone = false;
 
-  late final QsDialogClose _closer = QsDialogClose._(_close, _closeNow);
+  late final QsDialogClose _closer = QsDialogClose(_close, _closeNow);
 
   /// It has shrunk into its tile, and nothing of it shows any more.
   static const double _shrunk = 0.03;
@@ -1136,6 +1149,21 @@ class QsDialogButton extends StatelessWidget {
 /// What a dialog holds. Upright it is Android's: the title, the rows and
 /// Done below each other. On its side there is little height and much
 /// width: Done goes beside the title, and [side] beside [rows].
+/// Makes a [QsDialogPage] a page of the desktop's panel: a back arrow and a
+/// gear in its title row, and no Done.
+class QsDetailScope extends InheritedWidget {
+  const QsDetailScope({super.key, this.onSettings, required super.child});
+
+  final VoidCallback? onSettings;
+
+  static QsDetailScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<QsDetailScope>();
+
+  @override
+  bool updateShouldNotify(QsDetailScope oldWidget) =>
+      (oldWidget.onSettings == null) != (onSettings == null);
+}
+
 class QsDialogPage extends StatelessWidget {
   const QsDialogPage({
     super.key,
@@ -1258,6 +1286,63 @@ class QsDialogPage extends StatelessWidget {
         ),
         body,
         const SizedBox(height: 12),
+      ]);
+    }
+    if (QsDetailScope.maybeOf(context) case final scope?) {
+      Widget button(IconData icon, String label, VoidCallback onTap) =>
+          Semantics(
+            button: true,
+            label: label,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Icon(icon, size: 22, color: scheme.onSurface),
+                ),
+              ),
+            ),
+          );
+      return column([
+        Row(
+          children: [
+            button(
+              Icons.arrow_back_rounded,
+              context.l10n.quickSettingsDone,
+              onDone,
+            ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: style.copyWith(fontSize: 16),
+              ),
+            ),
+            if (scope.onSettings case final open?)
+              button(Icons.settings_rounded, title, open)
+            else
+              const SizedBox(width: 48),
+          ],
+        ),
+        if (subtitle.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: small.copyWith(fontSize: 12),
+            ),
+          ),
+        body,
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(children: buttons.sublist(0, actions.length)),
+          ),
       ]);
     }
     return column([

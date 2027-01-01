@@ -1,6 +1,10 @@
 //! Cursor publication and frontend identity.
 
+#[cfg(feature = "flutter")]
+use super::file_drag::{FileDrag, FilesAction};
 use super::*;
+#[cfg(feature = "flutter")]
+use crate::wire::ShellAction;
 
 #[cfg(feature = "flutter")]
 fn finish_cursor_state(
@@ -408,6 +412,28 @@ impl WaylandFrontend {
         buffer_surface_ids.clear();
         debug_assert!(self.published_surface_ids_scratch.is_empty());
         self.published_surface_ids_scratch = buffer_surface_ids;
+    }
+
+    #[cfg(feature = "flutter")]
+    pub(super) fn name_dragged_files(&mut self) {
+        if let Some(paths) = self.file_drag.as_mut().and_then(FileDrag::named) {
+            let at = self.flutter_scene_pointer_position();
+            self.pending_files_actions.push(FilesAction {
+                action: ShellAction::FilesDragged,
+                paths,
+                at,
+            });
+        }
+    }
+
+    #[cfg(feature = "flutter")]
+    pub(super) fn end_file_drag(&mut self, over_shell: bool) {
+        let Some(drag) = self.file_drag.take() else {
+            return;
+        };
+        let position = self.flutter_scene_pointer_position();
+        self.pending_files_actions
+            .extend(drag.end(over_shell, position));
     }
 
     #[cfg(feature = "flutter")]

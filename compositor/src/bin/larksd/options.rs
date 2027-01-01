@@ -10,8 +10,6 @@ use std::time::Duration;
 
 use larks_core::topology::{LogicalPoint, OutputTransform, SCALE_BASE};
 
-use super::output_topology::ScrollingLayoutAxis;
-
 const DEFAULT_DEVICE: &str = "/dev/dri/by-path/pci-0000:0a:00.0-card";
 const MAX_OUTPUT_CONFIG_BYTES: usize = 64 * 1024;
 const MAX_CONFIGURED_OUTPUTS: usize = 128;
@@ -48,6 +46,8 @@ pub(super) struct SystemBarOptions {
     pub(super) side: SystemBarSide,
     /// Logical pixels reserved across the configured side.
     pub(super) thickness: f64,
+    /// Reserved for a second bar on the opposite edge; zero without one.
+    pub(super) opposite_thickness: f64,
 }
 
 impl Default for SystemBarOptions {
@@ -56,6 +56,7 @@ impl Default for SystemBarOptions {
             outputs: Vec::new(),
             side: SystemBarSide::Top,
             thickness: DEFAULT_SYSTEM_BAR_THICKNESS,
+            opposite_thickness: 0.0,
         }
     }
 }
@@ -66,6 +67,7 @@ impl SystemBarOptions {
             outputs: Vec::new(),
             side: SystemBarSide::Hidden,
             thickness: 0.0,
+            opposite_thickness: 0.0,
         }
     }
 }
@@ -114,7 +116,6 @@ pub(super) struct Options {
     pub(super) refresh_millihz: BTreeMap<String, u32>,
     pub(super) scales_120: BTreeMap<String, u32>,
     pub(super) transforms: BTreeMap<String, OutputTransform>,
-    pub(super) scrolling_layout_axes: BTreeMap<String, ScrollingLayoutAxis>,
     pub(super) vrr_outputs: BTreeSet<String>,
     pub(super) disabled_outputs: BTreeSet<String>,
     pub(super) next_positions: BTreeMap<String, LogicalPoint>,
@@ -157,7 +158,6 @@ impl Options {
             refresh_millihz: BTreeMap::new(),
             scales_120: BTreeMap::new(),
             transforms: BTreeMap::new(),
-            scrolling_layout_axes: BTreeMap::new(),
             vrr_outputs: BTreeSet::new(),
             disabled_outputs: BTreeSet::new(),
             next_positions: BTreeMap::new(),
@@ -194,7 +194,6 @@ impl Options {
         let mut refresh_millihz = BTreeMap::new();
         let mut scales_120 = BTreeMap::new();
         let mut transforms = BTreeMap::new();
-        let mut scrolling_layout_axes = BTreeMap::new();
         let mut vrr_outputs = BTreeSet::new();
         let mut disabled_outputs = BTreeSet::new();
         let mut next_positions = BTreeMap::new();
@@ -384,7 +383,6 @@ impl Options {
             refresh_millihz = configured.refresh_millihz;
             scales_120 = configured.scales_120;
             transforms = configured.transforms;
-            scrolling_layout_axes = configured.scrolling_layout_axes;
             vrr_outputs = configured.vrr_outputs;
             disabled_outputs = configured.disabled_outputs;
             system_bar = configured.system_bar;
@@ -468,7 +466,6 @@ impl Options {
             refresh_millihz,
             scales_120,
             transforms,
-            scrolling_layout_axes,
             vrr_outputs,
             disabled_outputs,
             next_positions,
@@ -591,6 +588,7 @@ fn parse_system_bar_spec(value: &str) -> Result<SystemBarOptions, Box<dyn Error>
         outputs,
         side,
         thickness,
+        opposite_thickness: 0.0,
     })
 }
 
@@ -602,7 +600,6 @@ struct OutputConfig {
     refresh_millihz: BTreeMap<String, u32>,
     scales_120: BTreeMap<String, u32>,
     transforms: BTreeMap<String, OutputTransform>,
-    scrolling_layout_axes: BTreeMap<String, ScrollingLayoutAxis>,
     vrr_outputs: BTreeSet<String>,
     disabled_outputs: BTreeSet<String>,
     system_bar: Option<SystemBarOptions>,
@@ -779,26 +776,6 @@ fn format_output_transform(transform: OutputTransform) -> &'static str {
     }
 }
 
-fn parse_scrolling_layout_axis_entry(
-    value: &str,
-) -> Result<(String, ScrollingLayoutAxis), Box<dyn Error>> {
-    let mut fields = value.split(',').map(str::trim);
-    let name = fields
-        .next()
-        .filter(|name| !name.is_empty())
-        .ok_or("scrolling layout axis must use scrolling_axis=NAME,auto|horizontal|vertical")?;
-    let axis = fields
-        .next()
-        .and_then(ScrollingLayoutAxis::from_settings_name)
-        .ok_or("scrolling layout axis must use scrolling_axis=NAME,auto|horizontal|vertical")?;
-    if fields.next().is_some() {
-        return Err(
-            "scrolling layout axis must use scrolling_axis=NAME,auto|horizontal|vertical".into(),
-        );
-    }
-    Ok((name.to_owned(), axis))
-}
-
 fn parse_output_config(contents: &str) -> Result<OutputConfig, String> {
     let mut config = OutputConfig::default();
     for (index, raw_line) in contents.lines().enumerate() {
@@ -909,24 +886,10 @@ fn parse_output_config(contents: &str) -> Result<OutputConfig, String> {
             config.transforms.insert(name, transform);
             continue;
         }
-        if let Some((key, spec)) = line.split_once('=')
+        if let Some((key, _)) = line.split_once('=')
             && key.trim() == "scrolling_axis"
         {
-            let (name, axis) = parse_scrolling_layout_axis_entry(spec)
-                .map_err(|error| format!("line {}: {error}", index + 1))?;
-            if config.scrolling_layout_axes.contains_key(&name) {
-                return Err(format!(
-                    "line {}: duplicate scrolling layout axis for output {name}",
-                    index + 1
-                ));
-            }
-            if config.scrolling_layout_axes.len() == MAX_CONFIGURED_OUTPUTS {
-                return Err(format!(
-                    "line {}: output config exceeds the {MAX_CONFIGURED_OUTPUTS}-output scrolling layout axis limit",
-                    index + 1
-                ));
-            }
-            config.scrolling_layout_axes.insert(name, axis);
+            // Written for the scrolling window layout, which is gone.
             continue;
         }
         if let Some((key, output)) = line.split_once('=')
@@ -1004,7 +967,6 @@ pub(super) struct PersistedOutput {
     pub(super) refresh_millihz: u32,
     pub(super) scale_120: u32,
     pub(super) transform: OutputTransform,
-    pub(super) scrolling_layout_axis: ScrollingLayoutAxis,
     pub(super) adaptive_sync: bool,
 }
 
@@ -1308,13 +1270,6 @@ fn render_persisted_output_config(
                 format_output_transform(output.transform)
             ));
         }
-        if output.scrolling_layout_axis != ScrollingLayoutAxis::Auto {
-            lines.push(format!(
-                "scrolling_axis={},{}",
-                output.name,
-                output.scrolling_layout_axis.settings_name()
-            ));
-        }
         if output.adaptive_sync {
             lines.push(format!("vrr={}", output.name));
         }
@@ -1401,7 +1356,29 @@ mod tests {
     use larks_core::topology::OutputTransform;
 
     use super::{Options, PersistedOutput, parse_output_config, render_persisted_output_config};
-    use crate::output_topology::ScrollingLayoutAxis;
+
+    #[test]
+    fn the_old_scrolling_axis_lines_are_accepted_and_not_written_again() {
+        let original = "disabled=DP-2\nscrolling_axis=DP-1,vertical\n";
+        let config = parse_output_config(original).unwrap();
+        assert!(config.disabled_outputs.contains("DP-2"));
+
+        let output = PersistedOutput {
+            name: "DP-1".to_owned(),
+            enabled: true,
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            refresh_millihz: 60_000,
+            scale_120: 120,
+            transform: OutputTransform::Normal,
+            adaptive_sync: false,
+        };
+        let rendered = render_persisted_output_config(original, &[output], None).unwrap();
+        assert!(!rendered.contains("scrolling_axis"));
+        parse_output_config(&rendered).unwrap();
+    }
 
     #[test]
     fn software_rendering_is_an_explicit_compositor_option() {
@@ -1428,66 +1405,5 @@ mod tests {
 
         assert!(default.polkit_agent);
         assert!(!disabled.polkit_agent);
-    }
-
-    #[test]
-    fn output_config_parses_per_output_scrolling_axes() {
-        let config = parse_output_config(
-            "DP-1=0,0\nscrolling_axis=DP-1,horizontal\nscrolling_axis=DP-2,auto\n",
-        )
-        .unwrap();
-
-        assert_eq!(
-            config.scrolling_layout_axes.get("DP-1"),
-            Some(&ScrollingLayoutAxis::Horizontal),
-        );
-        assert_eq!(
-            config.scrolling_layout_axes.get("DP-2"),
-            Some(&ScrollingLayoutAxis::Auto),
-        );
-        assert!(parse_output_config("DP-1=0,0\nscrolling_axis=DP-1,diagonal\n").is_err());
-    }
-
-    #[test]
-    fn persisted_output_config_writes_only_explicit_scrolling_axes() {
-        let outputs = [
-            PersistedOutput {
-                name: "DP-1".to_owned(),
-                enabled: true,
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                refresh_millihz: 60_000,
-                scale_120: 120,
-                transform: OutputTransform::Normal,
-                scrolling_layout_axis: ScrollingLayoutAxis::Horizontal,
-                adaptive_sync: false,
-            },
-            PersistedOutput {
-                name: "DP-2".to_owned(),
-                enabled: true,
-                x: 1920,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                refresh_millihz: 60_000,
-                scale_120: 120,
-                transform: OutputTransform::Normal,
-                scrolling_layout_axis: ScrollingLayoutAxis::Auto,
-                adaptive_sync: false,
-            },
-        ];
-
-        let rendered = render_persisted_output_config(
-            "scrolling_axis=DP-1,vertical\nscrolling_axis=UNPLUGGED,vertical\n",
-            &outputs,
-            None,
-        )
-        .unwrap();
-
-        assert!(rendered.contains("scrolling_axis=DP-1,horizontal"));
-        assert!(!rendered.contains("scrolling_axis=DP-2"));
-        assert!(rendered.contains("scrolling_axis=UNPLUGGED,vertical"));
     }
 }

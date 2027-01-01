@@ -59,6 +59,8 @@ class MprisPlaybackState {
     this.appIcon = const <int>[],
     this.androidPackage = '',
     this.resumable = false,
+    this.shuffle,
+    this.loopStatus,
   });
 
   MprisPlaybackState.unavailable()
@@ -82,7 +84,9 @@ class MprisPlaybackState {
       actions = const <MprisCustomAction>[],
       appIcon = const <int>[],
       androidPackage = '',
-      resumable = false;
+      resumable = false,
+      shuffle = null,
+      loopStatus = null;
 
   final String serviceName;
   final String identity;
@@ -119,6 +123,12 @@ class MprisPlaybackState {
   /// player: it has a media browser).
   final bool resumable;
 
+  /// Whether songs come in a shuffled order; null when the player can't say.
+  final bool? shuffle;
+
+  /// MPRIS `LoopStatus`: `None`, `Track` or `Playlist`, or null.
+  final String? loopStatus;
+
   MprisPlaybackState copyWith({
     String? title,
     List<String>? artists,
@@ -139,6 +149,8 @@ class MprisPlaybackState {
     List<int>? appIcon,
     String? androidPackage,
     bool? resumable,
+    bool? shuffle,
+    String? loopStatus,
   }) => MprisPlaybackState(
     serviceName: serviceName,
     identity: identity,
@@ -161,6 +173,8 @@ class MprisPlaybackState {
     appIcon: appIcon ?? this.appIcon,
     androidPackage: androidPackage ?? this.androidPackage,
     resumable: resumable ?? this.resumable,
+    shuffle: shuffle ?? this.shuffle,
+    loopStatus: loopStatus ?? this.loopStatus,
   );
 
   bool get available =>

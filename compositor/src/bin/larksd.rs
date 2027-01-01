@@ -14,6 +14,9 @@ mod bus;
 #[cfg(feature = "flutter")]
 #[path = "larksd/button_actions.rs"]
 mod button_actions;
+#[cfg(feature = "flutter")]
+#[path = "larksd/button_layout.rs"]
+mod button_layout;
 #[path = "larksd/client_release.rs"]
 mod client_release;
 #[path = "larksd/clipboard.rs"]
@@ -140,8 +143,6 @@ mod output_topology;
 #[path = "larksd/plugin_actions.rs"]
 mod plugin_actions;
 #[cfg(feature = "flutter")]
-#[path = "larksd/plugin_bundle.rs"]
-mod plugin_bundle;
 #[path = "larksd/portal_ipc.rs"]
 mod portal_ipc;
 #[path = "larksd/presentation_clock.rs"]
@@ -195,10 +196,10 @@ mod ui_development;
 #[cfg(feature = "flutter")]
 #[path = "larksd/wakeup.rs"]
 mod wakeup;
+#[path = "larksd/virtual_output.rs"]
+mod virtual_output;
 #[path = "larksd/wayland_frontend.rs"]
 mod wayland_frontend;
-#[path = "larksd/welcome.rs"]
-mod welcome;
 #[cfg(feature = "flutter")]
 #[path = "larksd/wifi_power_save.rs"]
 mod wifi_power_save;
@@ -207,8 +208,6 @@ mod wifi_power_save;
 mod window_events;
 #[path = "larksd/window_grab.rs"]
 mod window_grab;
-#[path = "larksd/window_layout.rs"]
-mod window_layout;
 #[path = "larksd/window_placement_store.rs"]
 mod window_placement_store;
 #[cfg(feature = "flutter")]

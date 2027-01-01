@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION: u32 = 6;
 const LEGACY_FORMAT_VERSION: u32 = 1;
 const UNPROVENANCED_STATE_FORMAT_VERSION: u32 = 2;
+const PHONE_SIZES_FORMAT_VERSION: u32 = 3;
+const PHONE_SHAPES_FORMAT_VERSION: u32 = 4;
+const FLAT_SHAPES_FORMAT_VERSION: u32 = 5;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_PLACEMENTS: usize = 256;
 const MAX_APP_ID_BYTES: usize = 512;
@@ -209,6 +212,9 @@ impl WindowPlacementStore {
         if persisted.version != FORMAT_VERSION
             && persisted.version != LEGACY_FORMAT_VERSION
             && persisted.version != UNPROVENANCED_STATE_FORMAT_VERSION
+            && persisted.version != PHONE_SIZES_FORMAT_VERSION
+            && persisted.version != PHONE_SHAPES_FORMAT_VERSION
+            && persisted.version != FLAT_SHAPES_FORMAT_VERSION
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -228,7 +234,7 @@ impl WindowPlacementStore {
         // flags back to normal. Version 3 state is written only from
         // compositor-owned placement actions.
         let loaded_legacy_format = persisted.version != FORMAT_VERSION;
-        let state_has_no_provenance = persisted.version < FORMAT_VERSION;
+        let state_has_no_provenance = persisted.version < PHONE_SIZES_FORMAT_VERSION;
         let mut records = persisted
             .placements
             .into_iter()
@@ -238,7 +244,19 @@ impl WindowPlacementStore {
                 }
                 record
             })
-            .filter(|record| record.identity.valid() && record.geometry.valid())
+            // Version 3 also kept what windows measured on the phone, under a
+            // monitor's name for those that later moved there. Version 4 kept
+            // the upright shape apps used to open with on a monitor, and
+            // version 5 that of the phone on its side.
+            .filter(|record| {
+                persisted.version != PHONE_SIZES_FORMAT_VERSION
+                    && (persisted.version != PHONE_SHAPES_FORMAT_VERSION
+                        || record.geometry.width * 4 >= record.geometry.height * 3)
+                    && (persisted.version == FORMAT_VERSION
+                        || record.geometry.width <= record.geometry.height * 2)
+                    && record.identity.valid()
+                    && record.geometry.valid()
+            })
             .collect::<Vec<_>>();
         records.sort_by_key(|record| record.geometry.serial);
         if records.len() > MAX_PLACEMENTS {
@@ -429,4 +447,32 @@ fn valid_connector(connector: &str) -> bool {
 
 fn valid_size(size: Size<i32, Logical>) -> bool {
     (1..=MAX_WINDOW_DIMENSION).contains(&size.w) && (1..=MAX_WINDOW_DIMENSION).contains(&size.h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_kept_from_the_phone_are_forgotten_once() {
+        let path = std::env::temp_dir().join(format!("larks-places-{}.json", std::process::id()));
+        let load_shaped = |version: u32, width: i32| {
+            let file = format!(
+                r#"{{"version":{version},"placements":[{{"backend":"x11","appId":"game",
+                "output":"DP-1","x":0,"y":0,"width":{width},"height":608,"serial":1}}]}}"#
+            );
+            fs::write(&path, file).unwrap();
+            WindowPlacementStore::load(Some(path.clone())).unwrap()
+        };
+        let load = |version: u32| load_shaped(version, 608);
+        assert_eq!(load(PHONE_SIZES_FORMAT_VERSION).len(), 0);
+        assert_eq!(load(PHONE_SHAPES_FORMAT_VERSION).len(), 1);
+        assert_eq!(load_shaped(PHONE_SHAPES_FORMAT_VERSION, 400).len(), 0);
+        assert_eq!(load_shaped(FORMAT_VERSION, 400).len(), 1);
+        assert_eq!(load(FORMAT_VERSION).len(), 1);
+        assert_eq!(load_shaped(FLAT_SHAPES_FORMAT_VERSION, 400).len(), 1);
+        assert_eq!(load_shaped(FLAT_SHAPES_FORMAT_VERSION, 1298).len(), 0);
+        assert_eq!(load_shaped(FORMAT_VERSION, 1298).len(), 1);
+        fs::remove_file(path).unwrap();
+    }
 }

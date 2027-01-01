@@ -72,6 +72,44 @@ pub(in super::super) fn cancel_captured_touch_routes(
     cancel_client || released
 }
 
+/// Lets a finger that took hold of a window carry it as the pointer would,
+/// taking it from the shell or the app it went down on.
+#[cfg(feature = "flutter")]
+pub(crate) fn adopt_touch_drag(
+    state: &mut RuntimeState,
+    slot: i32,
+    position: Point<f64, Logical>,
+) -> bool {
+    cancel_captured_touch_routes(state, &[slot]);
+    if !state
+        .frontend_mut()
+        .touch_pointer
+        .adopt_drag(slot, position)
+    {
+        return false;
+    }
+    move_touch_pointer(state, position, InputTime::now());
+    true
+}
+
+/// The only finger down on the shell, and where it is.
+#[cfg(feature = "flutter")]
+pub(in super::super) fn single_shell_touch(
+    state: &RuntimeState,
+) -> Option<(i32, Point<f64, Logical>)> {
+    let frontend = state.frontend();
+    if frontend.flutter_touch_slots.len() != 1 {
+        return None;
+    }
+    let slot = *frontend.flutter_touch_slots.iter().next()?;
+    let (x, y) = state.flutter_input.touch_position(slot)?;
+    let scale = frontend.atlas_scale;
+    Some((
+        slot,
+        Point::from((x / scale, y / scale)) + frontend.atlas_origin,
+    ))
+}
+
 /// Whether [surface]'s client never asked for touch: it would not see a
 /// finger at all.
 #[cfg(feature = "flutter")]
@@ -335,26 +373,20 @@ pub(super) fn process_flutter_input_event(
                 )
             };
             if deck_touch && !secure_locked {
-                let directions = swipe_scroll_directions(state, None);
-                let update = state.input_deck.screen_gestures.down(
-                    slot,
-                    (position.x, position.y),
-                    directions,
-                );
+                let update = state
+                    .input_deck
+                    .screen_gestures
+                    .down(slot, (position.x, position.y));
                 let consume = update.consume;
                 let changed = super::super::input_deck::apply_screen_gesture_update(state, update);
                 if consume {
                     return changed;
                 }
             }
-            let swipe_directions = swipe_scroll_directions(state, Some(position));
             let gesture = if deck_touch {
                 TouchGestureUpdate::default()
             } else {
                 let frontend = state.frontend_mut();
-                frontend
-                    .touch_gestures
-                    .set_swipe_directions(swipe_directions);
                 let phone = frontend.point_on_phone(position);
                 let target = (!secure_locked && !phone && !software_keyboard_touch)
                     .then(|| frontend.touch_window_target_at(position))
@@ -499,11 +531,10 @@ pub(super) fn process_flutter_input_event(
             };
             let deck_contact = state.input_deck.screen_gestures.contains(slot);
             if deck_contact {
-                let update = state.input_deck.screen_gestures.motion(
-                    slot,
-                    (position.x, position.y),
-                    touch_event.time().micros(),
-                );
+                let update = state
+                    .input_deck
+                    .screen_gestures
+                    .motion(slot, (position.x, position.y));
                 let consume = update.consume;
                 let changed = super::super::input_deck::apply_screen_gesture_update(state, update);
                 if consume {
@@ -513,11 +544,7 @@ pub(super) fn process_flutter_input_event(
             let gesture = if deck_contact {
                 TouchGestureUpdate::default()
             } else {
-                state.frontend_mut().touch_gestures.motion_at(
-                    slot,
-                    position,
-                    touch_event.time().micros(),
-                )
+                state.frontend_mut().touch_gestures.motion(slot, position)
             };
             let gesture_consumed = gesture.consume;
             let flush_clients = apply_touch_gesture_update(state, gesture);
@@ -580,11 +607,7 @@ pub(super) fn process_flutter_input_event(
             state.frontend_mut().edge_swipe_candidates.remove(&slot);
             let deck_contact = state.input_deck.screen_gestures.contains(slot);
             if deck_contact {
-                let update =
-                    state
-                        .input_deck
-                        .screen_gestures
-                        .up(slot, false, touch_event.time().micros());
+                let update = state.input_deck.screen_gestures.up(slot);
                 let consume = update.consume;
                 let changed = super::super::input_deck::apply_screen_gesture_update(state, update);
                 if consume {
@@ -594,10 +617,7 @@ pub(super) fn process_flutter_input_event(
             let gesture = if deck_contact {
                 TouchGestureUpdate::default()
             } else {
-                state
-                    .frontend_mut()
-                    .touch_gestures
-                    .up_at(slot, touch_event.time().micros())
+                state.frontend_mut().touch_gestures.up(slot)
             };
             let gesture_consumed = gesture.consume;
             let flush_clients = apply_touch_gesture_update(state, gesture);
@@ -665,11 +685,7 @@ pub(super) fn process_flutter_input_event(
             state.frontend_mut().edge_swipe_candidates.remove(&slot);
             let deck_contact = state.input_deck.screen_gestures.contains(slot);
             if deck_contact {
-                let update =
-                    state
-                        .input_deck
-                        .screen_gestures
-                        .up(slot, true, touch_event.time().micros());
+                let update = state.input_deck.screen_gestures.up(slot);
                 let consume = update.consume;
                 let changed = super::super::input_deck::apply_screen_gesture_update(state, update);
                 if consume {
@@ -679,10 +695,7 @@ pub(super) fn process_flutter_input_event(
             let gesture = if deck_contact {
                 TouchGestureUpdate::default()
             } else {
-                state
-                    .frontend_mut()
-                    .touch_gestures
-                    .cancel_at(slot, touch_event.time().micros())
+                state.frontend_mut().touch_gestures.up(slot)
             };
             let gesture_consumed = gesture.consume;
             let flush_clients = apply_touch_gesture_update(state, gesture);
@@ -734,6 +747,9 @@ pub(super) fn deliver_routed_flutter_pointer_motion(
     let Some((x, y)) = position else {
         return;
     };
+    if let Some(frontend) = state.wayland.as_mut() {
+        frontend.name_dragged_files();
+    }
     match target {
         RoutedPointerTarget::Flutter => state.flutter_input.handle_pointer_motion_at(x, y),
         RoutedPointerTarget::Client(_) => {
@@ -959,55 +975,10 @@ pub(super) fn pointer_constraint_reactivation_suppressed(
     }
 }
 
-#[cfg(feature = "flutter")]
-fn route_super_scrolling_layout_wheel<E: PointerAxisEvent<LibinputInputBackend>>(
-    state: &mut RuntimeState,
-    event: &E,
-) -> bool {
-    if event.source() != AxisSource::Wheel
-        || !state.flutter_active
-        || state.secure_session_locked()
-        || !state.native_escape_shortcut.super_pressed()
-    {
-        return false;
-    }
-    let shell_owns_scene = state
-        .wayland
-        .as_ref()
-        .and_then(|frontend| frontend.input_layout.as_ref())
-        .is_some_and(InputLayoutSnapshot::exclusive_shell);
-    if shell_owns_scene {
-        return false;
-    }
-    let vertical_delta = logical_axis_scroll_delta(
-        AxisSource::Wheel,
-        event.amount(Axis::Vertical),
-        event.amount_v120(Axis::Vertical),
-        1.0,
-    );
-    if vertical_delta == 0.0
-        || !state
-            .wayland
-            .as_ref()
-            .is_some_and(WaylandFrontend::can_scroll_layout_horizontally)
-    {
-        return false;
-    }
-
-    state.native_escape_shortcut.note_pointer_axis();
-    update_mouse_wheel_layout_scroll(state, vertical_delta);
-    finish_horizontal_layout_scroll(state, false, None);
-    true
-}
-
 pub(super) fn route_pointer_axis<E: PointerAxisEvent<LibinputInputBackend>>(
     state: &mut RuntimeState,
     event: &E,
 ) {
-    #[cfg(feature = "flutter")]
-    if route_super_scrolling_layout_wheel(state, event) {
-        return;
-    }
     let source = event.source();
     let horizontal_amount = event.amount(Axis::Horizontal);
     let vertical_amount = event.amount(Axis::Vertical);
@@ -1155,26 +1126,13 @@ pub(in super::super) fn release_client_geometry_for_shell_grab(
 
     let target = {
         let frontend = state.frontend_mut();
-        // The layout owns a tiled window's geometry and places it again below.
-        // The geometry it had before it was tiled is kept for when it leaves
-        // the layout and is never its size meanwhile: told that size first, a
-        // client that draws every configure showed one frame at it.
-        let layout_managed = frontend.window_is_layout_managed(window);
         let root = frontend.window_root_surface(window);
         let (restore, shell_owned) = root.as_ref().map_or((None, false), |surface| {
             let surface_id = surface.id();
             let presentation = frontend.take_shell_presentation(&surface_id);
             let shell_owned = presentation.is_some();
-            if layout_managed {
-                return (Some(frontend.window_geometry_target(window)), shell_owned);
-            }
             let restore = presentation
                 .map(|presentation| presentation.normal_geometry())
-                .or_else(|| {
-                    frontend
-                        .window_record_for_surface(&surface_id)
-                        .and_then(|record| record.layout_restore_geometry)
-                })
                 .or_else(|| frontend.take_restore_geometry(&surface_id));
             (restore, shell_owned)
         });
@@ -1189,14 +1147,6 @@ pub(in super::super) fn release_client_geometry_for_shell_grab(
     };
     let Some(target) = target else {
         return;
-    };
-    // A tiled window's client is told only where the layout puts it.
-    let frontend = state.frontend_mut();
-    let target = if frontend.window_is_layout_managed(window) {
-        frontend.arrange_layout_windows();
-        frontend.window_geometry_target(window)
-    } else {
-        target
     };
     if let Some(window) = super::super::managed_window::ManagedWindow::new(window) {
         window.prepare_shell_geometry(target);
@@ -1284,60 +1234,6 @@ pub(super) fn begin_super_pointer_grab(
         return false;
     }
     release_client_geometry_for_shell_grab(state, &window);
-    let layout_managed = state.frontend().window_is_layout_managed(&window);
-    if layout_managed {
-        let (position, geometry) = {
-            let frontend = state.frontend();
-            (
-                frontend.pointer_location,
-                frontend.window_geometry_target(&window),
-            )
-        };
-        let start_data = GrabStartData {
-            focus: Some(route.focus_at(position)),
-            button,
-            location: position,
-        };
-        activate_client_route(state, route, serial);
-        state
-            .frontend_mut()
-            .set_compositor_pointer_grab_active(true);
-        super::super::queue_transient_window_placement(
-            state,
-            &window,
-            geometry,
-            WindowPlacementPhase::Begin,
-            match action {
-                SuperPointerAction::Move => WindowPlacementChange::Move,
-                SuperPointerAction::Resize => WindowPlacementChange::Resize,
-            },
-        );
-        let pointer = state
-            .frontend()
-            .seat
-            .get_pointer()
-            .expect("seat has no pointer");
-        match action {
-            SuperPointerAction::Move => pointer.set_grab(
-                state,
-                TileMoveGrab::new(start_data, window, geometry),
-                serial,
-                Focus::Clear,
-            ),
-            SuperPointerAction::Resize => {
-                // Both physical axes are interactive. The layout decides whether
-                // this is a shared boundary or a lone tile's trailing cross edge.
-                let edges = LayoutResizeEdges::from_pointer(position, geometry, None);
-                pointer.set_grab(
-                    state,
-                    TileResizeGrab::new(start_data, window, edges),
-                    serial,
-                    Focus::Clear,
-                );
-            }
-        }
-        return true;
-    }
     let (position, initial_location, geometry) = {
         let frontend = state.frontend();
         (

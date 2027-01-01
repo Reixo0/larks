@@ -18,14 +18,6 @@ pub(super) struct WorkspaceLocation {
 }
 
 impl WaylandFrontend {
-    pub(super) fn workspaces_enabled(&self) -> bool {
-        self.workspaces_enabled
-    }
-
-    pub(super) fn workspace_count(&self) -> u8 {
-        self.workspace_count
-    }
-
     pub(super) fn active_workspace(&self, output: OutputId) -> u8 {
         self.active_workspaces.get(&output).copied().unwrap_or(1)
     }

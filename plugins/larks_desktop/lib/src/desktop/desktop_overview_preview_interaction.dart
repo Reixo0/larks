@@ -5,6 +5,7 @@ import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/rendering.dart';
 
+import 'desktop_overview_chrome.dart';
 import 'window_effects/desktop_visibility_transition.dart';
 
 /// Publishes whether a window has finished moving into overview.
@@ -43,6 +44,8 @@ class DesktopOverviewPreviewInteraction extends StatefulWidget {
     required this.dragging,
     this.selected = false,
     required this.label,
+    required this.appId,
+    required this.radius,
     required this.onTap,
     required this.onClose,
     required this.onDragStart,
@@ -58,6 +61,8 @@ class DesktopOverviewPreviewInteraction extends StatefulWidget {
   final bool dragging;
   final bool selected;
   final String label;
+  final String appId;
+  final double radius;
   final VoidCallback onTap;
   final VoidCallback onClose;
   final VoidCallback onDragStart;
@@ -71,11 +76,18 @@ class DesktopOverviewPreviewInteraction extends StatefulWidget {
       _DesktopOverviewPreviewInteractionState();
 }
 
+/// Where the pointer is while it drags a window of the overview: the desk
+/// under it takes the window, however large the preview is.
+Offset? overviewDragPointer;
+
 class _DesktopOverviewPreviewInteractionState
     extends State<DesktopOverviewPreviewInteraction> {
   static const double _emphasizedScale = 1.018;
 
   bool _hovered = false;
+
+  /// The keyboard moved the selection; only then it is outlined.
+  bool _steered = false;
   Offset? _lastGlobalDragPosition;
 
   @override
@@ -83,6 +95,11 @@ class _DesktopOverviewPreviewInteractionState
     super.didUpdateWidget(oldWidget);
     if ((!widget.overview && !widget.desktopWidget) || widget.dragging) {
       _hovered = false;
+    }
+    if (!widget.overview) {
+      _steered = false;
+    } else if (oldWidget.overview && widget.selected != oldWidget.selected) {
+      _steered = true;
     }
     if (!widget.overview) {
       _lastGlobalDragPosition = null;
@@ -97,14 +114,14 @@ class _DesktopOverviewPreviewInteractionState
   }
 
   void _startDrag(DragStartDetails details) {
-    _lastGlobalDragPosition = details.globalPosition;
+    _lastGlobalDragPosition = overviewDragPointer = details.globalPosition;
     widget.onDragStart();
   }
 
   void _updateDrag(DragUpdateDetails details) {
     final previousPosition = _lastGlobalDragPosition;
     final globalPosition = details.globalPosition;
-    _lastGlobalDragPosition = globalPosition;
+    _lastGlobalDragPosition = overviewDragPointer = globalPosition;
     if (previousPosition != null) {
       widget.onDragUpdate(globalPosition - previousPosition);
     }
@@ -137,7 +154,8 @@ class _DesktopOverviewPreviewInteractionState
         !widget.dragging &&
         _hovered;
     final emphasized = widget.overview
-        ? overviewTransitionCompleted && (widget.selected || hovered)
+        ? overviewTransitionCompleted &&
+              ((widget.selected && _steered) || hovered)
         : hovered;
     final interactive =
         (widget.overviewActive && widget.overview) ||
@@ -167,6 +185,7 @@ class _DesktopOverviewPreviewInteractionState
               scale: emphasized ? _emphasizedScale : 1.0,
               child: Stack(
                 fit: StackFit.expand,
+                clipBehavior: Clip.none,
                 children: [
                   widget.child,
                   IgnorePointer(
@@ -177,16 +196,18 @@ class _DesktopOverviewPreviewInteractionState
                         decoration: BoxDecoration(
                           border: Border.all(
                             color: context.shellTheme.accent.withValues(
-                              alpha: widget.selected ? 1.0 : 0.0,
+                              alpha: widget.selected && _steered ? 1.0 : 0.0,
                             ),
-                            width: widget.selected ? 2.0 : 0.0,
+                            width: widget.selected && _steered ? 3.0 : 0.0,
                           ),
-                          borderRadius: BorderRadius.circular(
-                            context.shellTheme.windowRadius,
-                          ),
+                          borderRadius: BorderRadius.circular(widget.radius),
                         ),
                       ),
                     ),
+                  ),
+                  DesktopOverviewBadge(
+                    appId: widget.appId,
+                    shown: widget.overview,
                   ),
                 ],
               ),

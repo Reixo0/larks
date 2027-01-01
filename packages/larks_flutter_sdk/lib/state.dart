@@ -24,14 +24,6 @@ export 'src/state/clipboard_history_controller.dart'
         ClipboardHistoryController,
         ClipboardHistoryViewState,
         clipboardHistoryProvider;
-export 'src/state/cursor_theme.dart'
-    show
-        CursorThemeCatalogController,
-        availableShellCursorThemesProvider,
-        cursorThemeCatalogProvider,
-        cursorThemeRepositoryProvider,
-        resolveShellCursorTheme,
-        shellCursorThemeProvider;
 export 'src/state/desktop_notifications.dart'
     show
         DesktopNotificationsController,

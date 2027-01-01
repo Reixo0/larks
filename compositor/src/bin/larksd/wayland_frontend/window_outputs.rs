@@ -12,9 +12,16 @@ pub(super) fn refresh_window_outputs<'a>(
 ) {
     // Match Space's root-relative overlap convention, including CSD/popups.
     let mut bounds = window.bbox();
-    bounds.loc += location - window.geometry().loc;
+    let shown = window.geometry();
+    bounds.loc += location - shown.loc;
+    // A shadow reaching over the edge does not put the window on the screen
+    // there, whose scale the app would then draw at.
+    let shown = Rectangle::new(location, shown.size);
     for (output, geometry) in outputs {
-        if let Some(mut overlap) = geometry.intersection(bounds) {
+        if let Some(mut overlap) = geometry
+            .intersection(bounds)
+            .filter(|_| geometry.overlaps(shown))
+        {
             overlap.loc -= bounds.loc;
             window.output_enter(output, overlap);
         } else {
@@ -32,7 +39,7 @@ mod tests {
     };
     use std::cell::RefCell;
     #[derive(Default)]
-    struct Window(RefCell<Vec<(String, Option<Rectangle<i32, Logical>>)>>);
+    struct Window(RefCell<Vec<(String, Option<Rectangle<i32, Logical>>)>>, i32);
     impl IsAlive for Window {
         fn alive(&self) -> bool {
             true
@@ -41,6 +48,14 @@ mod tests {
     impl SpaceElement for Window {
         fn bbox(&self) -> Rectangle<i32, Logical> {
             Rectangle::new((10, 20).into(), (200, 100).into())
+        }
+        /// With a shadow of so many pixels all around.
+        fn geometry(&self) -> Rectangle<i32, Logical> {
+            let shadow = self.1;
+            Rectangle::new(
+                (10 + shadow, 20 + shadow).into(),
+                (200 - 2 * shadow, 100 - 2 * shadow).into(),
+            )
         }
         fn is_in_input_region(&self, _: &Point<f64, Logical>) -> bool {
             false
@@ -102,5 +117,10 @@ mod tests {
         refresh_window_outputs(&window, (900, 100).into(), monitors);
         assert_eq!(window.0.borrow()[0].1.unwrap().size.w, 100);
         assert_eq!(window.0.borrow()[1].1.unwrap().loc.x, 100);
+        // Only the shadow of a window at the edge is on the first.
+        let shadowed = Window(RefCell::default(), 26);
+        refresh_window_outputs(&shadowed, (1000, 100).into(), monitors);
+        assert!(shadowed.0.borrow()[0].1.is_none());
+        assert_eq!(shadowed.0.borrow()[1].1.unwrap().loc.x, 26);
     }
 }

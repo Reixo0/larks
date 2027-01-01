@@ -86,6 +86,10 @@ pub(super) fn synchronize_flutter_window_management(
             runtime.send_shell_action(action.action, action.monitor_id, action.workspace_id)?;
         }
     }
+    let files = std::mem::take(&mut events.frontend_mut().pending_files_actions);
+    for files in files {
+        runtime.send_files_action(files.action, &files.paths, files.at)?;
+    }
     // Also drain here when handing off or replacing the Flutter runtime.
     synchronize_flutter_window_commands(runtime, events)?;
     if events.window_events.pending.is_empty() {
@@ -312,8 +316,6 @@ pub(super) fn synchronize_settings(
                                         tap_to_click = next.tap_to_click_enabled,
                                         natural_scroll = next.natural_scroll_enabled,
                                         scroll_speed_factor = next.scroll_speed_factor,
-                                        scrolling_layout_swipe_speed_factor =
-                                            next.scrolling_layout_swipe_speed_factor,
                                         "applied persistent touchpad settings"
                                     );
                                     Ok(())
@@ -496,14 +498,8 @@ pub(super) fn synchronize_settings(
         send_input_device_settings(runtime, events, 0, None)?;
     }
     let frontend = events.frontend_mut();
-    let kind = frontend.settings.window_layout_kind();
-    if frontend.set_window_layout_kind(kind) {
-        events.scene_sync.mark_dirty();
-    }
-    let frontend = events.frontend_mut();
     let settings = frontend.settings.workspace_settings();
     if frontend.set_workspace_settings(settings) {
-        frontend.rebuild_window_layout();
         let workspace_states = frontend.workspace_state_snapshot();
         for (monitor_id, workspace_id) in workspace_states {
             events.queue_workspace_action(monitor_id, workspace_id);
@@ -909,7 +905,6 @@ fn control_input_snapshot(
         "tap_to_click_enabled": touchpad.tap_to_click_enabled,
         "natural_scroll_enabled": touchpad.natural_scroll_enabled,
         "scroll_speed_factor": touchpad.scroll_speed_factor,
-        "scrolling_layout_swipe_speed_factor": touchpad.scrolling_layout_swipe_speed_factor,
     }))
 }
 
@@ -1177,6 +1172,7 @@ pub(super) fn synchronize_system_bar_configuration(
         return;
     };
     events.frontend_mut().set_work_area(work_area.clone());
+    wayland_frontend::refit_desk_windows(events);
     if let Some(launcher) = flutter_launcher {
         launcher.set_work_area(work_area);
     }
@@ -1354,9 +1350,6 @@ pub(super) fn apply_resident_output_geometry(
     }
     events.output_control_dirty = true;
     *topology = staged_topology;
-    events
-        .frontend_mut()
-        .set_scrolling_layout_axes(&staged_configuration.scrolling_layout_axes);
     *configuration = staged_configuration;
     info!(
         outputs = scanouts.len(),

@@ -69,34 +69,11 @@ too. Apparently one kernel wasn't enough.
 Linux builds support **x86-64 and ARM64**.
 Configuration and developer interfaces may change before 1.0.
 
-First-party Linux binary packages are currently x86-64. For the distributions below,
-review the [repository setup script](install.sh), then add the signed repository:
+Packages for the RedMagic 11 Pro come from
+[nx809j-mainline](https://github.com/Reixo0/nx809j-mainline). On other machines,
+[build Larks from source](docs/BUILDING.md) and choose **Larks** from your
+display manager's session menu.
 
-```sh
-curl -fsSL https://install.denialwm.org | sh
-```
-
-Setup shows its plan and asks for confirmation before using `sudo`. Once it
-finishes, install Larks with the command for your distribution:
-
-| Distribution | Install |
-| --- | --- |
-| Arch Linux / CachyOS / Omarchy 4.0 | `sudo pacman -Syu larks` |
-| Debian 13 / Ubuntu 24.04 LTS | `sudo apt update && sudo apt install larks` |
-| Fedora 44 | `sudo dnf install larks` |
-
-Alpine Linux 3.24 has [signed APK downloads](docs/INSTALL.md#alpine-linux-324).
-NixOS has a [first-party source flake and module](packaging/nixos/README.md).
-ARM64 builds are supported [from source](docs/BUILDING.md); Void Linux has also
-been tested, with no first-party binary yet. openSUSE Tumbleweed has a
-[native local RPM adapter](packaging/opensuse/README.md); publication is not
-connected yet.
-
-After installing, choose **Larks** from your display manager's session menu.
-Plugin development and installation are provided separately by
-`larks-plugin-manager`; see the [step-by-step plugin guide](docs/PLUGIN_DEVELOPMENT.md).
-
-[Installation, updates, and removal](docs/INSTALL.md) ·
 [Session setup and renderer options](docs/SESSION_STARTUP.md)
 
 ## Edit the shell

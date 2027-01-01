@@ -1416,7 +1416,6 @@ impl CompositorHandler for RuntimeState {
                 // immediately before the first configure. Normal toplevels
                 // retain only Larks's location intent and receive a zero-size
                 // configure so the client can reveal its own dimensions.
-                frontend.reconcile_window_layout(&window);
                 let restored = frontend.restore_xdg_window_placement(&window);
                 #[cfg(feature = "flutter")]
                 if let Some((restored, target)) = restored {
@@ -1452,6 +1451,14 @@ impl CompositorHandler for RuntimeState {
                 #[cfg(feature = "flutter")]
                 let auxiliary_toplevel_target =
                     frontend.reconcile_initial_auxiliary_toplevel_placement(&window);
+                #[cfg(feature = "flutter")]
+                let client_sized_target = if first_buffer {
+                    frontend
+                        .settle_new_desk_window(&window, auxiliary_toplevel_target.is_some())
+                        .or(client_sized_target)
+                } else {
+                    client_sized_target
+                };
                 #[cfg(feature = "flutter")]
                 {
                     let current_target_geometry = frontend.window_geometry_target(&window);
@@ -1542,6 +1549,8 @@ impl CompositorHandler for RuntimeState {
         );
         handle_xdg_commit(&mut frontend.popups, &frontend.space, surface);
         let layer_geometry_changed = frontend.commit_layer_surface(surface);
+        #[cfg(feature = "flutter")]
+        super::layer_shell::focus_new_prompt(self, surface);
         #[cfg(not(feature = "flutter"))]
         let _ = layer_geometry_changed;
         #[cfg(feature = "flutter")]
@@ -1900,18 +1909,29 @@ impl WlrDataControlHandler for RuntimeState {
 impl DndGrabHandler for RuntimeState {
     fn dropped(
         &mut self,
-        _target: Option<smithay::input::dnd::DndTarget<'_, Self>>,
+        target: Option<smithay::input::dnd::DndTarget<'_, Self>>,
         _validated: bool,
         _seat: Seat<Self>,
         _location: Point<f64, Logical>,
     ) {
         #[cfg(feature = "flutter")]
-        self.frontend_mut().finish_drag();
+        {
+            let over_shell = target.is_none() && !self.secure_session_locked();
+            let frontend = self.frontend_mut();
+            frontend.end_file_drag(over_shell);
+            frontend.finish_drag();
+        }
+        #[cfg(not(feature = "flutter"))]
+        let _ = target;
     }
 
     fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
         #[cfg(feature = "flutter")]
-        self.frontend_mut().finish_drag();
+        {
+            let frontend = self.frontend_mut();
+            frontend.end_file_drag(false);
+            frontend.finish_drag();
+        }
     }
 }
 
@@ -1942,10 +1962,16 @@ impl WaylandDndGrabHandler for RuntimeState {
                     return;
                 };
                 let display_handle = self.frontend().display_handle.clone();
+                #[cfg(feature = "flutter")]
+                let files = super::file_drag::FileDrag::begin(&source);
                 let grab = DnDGrab::new_pointer(&display_handle, start_data, source, seat);
                 pointer.set_grab(self, grab, serial, Focus::Keep);
                 #[cfg(feature = "flutter")]
-                self.frontend_mut().start_client_drag(icon);
+                {
+                    let frontend = self.frontend_mut();
+                    frontend.start_client_drag(icon);
+                    frontend.file_drag = files;
+                }
                 #[cfg(not(feature = "flutter"))]
                 let _ = icon;
             }
@@ -1987,7 +2013,6 @@ impl XdgShellHandler for RuntimeState {
             let location = initial_toplevel_location(output_geometry, offset);
             frontend.space.map_element(window.clone(), location, true);
             frontend.update_window_output_membership(&window);
-            frontend.remember_layout_insertion_anchor(&window);
             for candidate in frontend.space.elements() {
                 let changed = candidate.set_activated(candidate == &window);
                 if changed && let Some(toplevel) = candidate.toplevel() {
@@ -2081,6 +2106,24 @@ impl XdgShellHandler for RuntimeState {
         let Some(window) = window else {
             return;
         };
+        // An app's own title bar moves its window on a monitor as the shell's
+        // does, off a maximized or snapped place too.
+        #[cfg(feature = "flutter")]
+        if self.frontend().window_on_desk(&window) {
+            let held = Seat::<RuntimeState>::from_resource(&seat).and_then(|seat| {
+                self.frontend_mut()
+                    .take_client_pointer_press(surface.wl_surface(), serial)
+                    .or_else(|| checked_pointer_grab(&seat, surface.wl_surface(), serial))
+                    .or_else(|| adopt_client_touch(self, &seat, surface.wl_surface(), serial))
+            });
+            match held {
+                Some(held) => {
+                    super::window_management::move_desk_window(self, &window, Some(held.button));
+                }
+                None => debug!("an app asked to move its window with nothing held"),
+            }
+            return;
+        }
         if !managed_client_grab_allowed(self, &window) {
             warn!("ignored managed-window move while its geometry is constrained");
             return;
@@ -2156,7 +2199,8 @@ impl XdgShellHandler for RuntimeState {
         let start_data = self
             .frontend_mut()
             .take_client_pointer_press(surface.wl_surface(), serial)
-            .or_else(|| checked_pointer_grab(&seat, surface.wl_surface(), serial));
+            .or_else(|| checked_pointer_grab(&seat, surface.wl_surface(), serial))
+            .or_else(|| adopt_client_touch(self, &seat, surface.wl_surface(), serial));
         #[cfg(not(feature = "flutter"))]
         let start_data = checked_pointer_grab(&seat, surface.wl_surface(), serial);
         let Some(start_data) = start_data else {
@@ -2380,9 +2424,6 @@ impl XdgShellHandler for RuntimeState {
         {
             let frontend = self.frontend_mut();
             frontend.remove_foreign_toplevel(surface.wl_surface());
-            if let Some(window) = window.as_ref() {
-                frontend.remove_window_from_layout(window, true);
-            }
             frontend.remove_surface_state(surface.wl_surface(), false);
             if let Some(window) = window {
                 frontend.space.unmap_elem(&window);
@@ -2475,34 +2516,93 @@ impl XdgForeignHandler for RuntimeState {
     }
 }
 
-const fn shell_decoration_mode() -> XdgDecorationMode {
-    // Flutter owns the visible frame, title bar, shadows, and window actions.
-    // Advertising client-side decorations would render a second frame inside
-    // that shell-owned frame, so Larks deliberately keeps one policy for
-    // defaults as well as explicit client requests.
-    XdgDecorationMode::ServerSide
+/// Who draws an app's title bar on a monitor. The phone shows none, and the
+/// frame around the window is always the shell's.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub(super) enum TitleBarOwner {
+    /// The app never asked. In Wayland that means it draws its own, as GTK
+    /// apps and Firefox do.
+    AppUnasked,
+    /// The app asked to draw it itself, as Electron apps can.
+    App,
+    Shell,
 }
 
-fn configure_shell_decoration(toplevel: &ToplevelSurface) {
-    toplevel.with_pending_state(|state| {
-        state.decoration_mode = Some(shell_decoration_mode());
+#[derive(Default)]
+struct TitleBar(std::sync::atomic::AtomicU8);
+
+pub(super) fn title_bar_owner(surface: &WlSurface) -> TitleBarOwner {
+    let kept = with_states(surface, |states| {
+        states
+            .data_map
+            .get::<TitleBar>()
+            .map(|bar| bar.0.load(std::sync::atomic::Ordering::Relaxed))
     });
-    if toplevel.is_initial_configure_sent() {
-        toplevel.send_pending_configure();
+    match kept {
+        Some(kept) if kept == TitleBarOwner::Shell as u8 => TitleBarOwner::Shell,
+        Some(kept) if kept == TitleBarOwner::App as u8 => TitleBarOwner::App,
+        _ => TitleBarOwner::AppUnasked,
+    }
+}
+
+/// What the app is told for that. On the phone an app is asked to leave its
+/// own bar out, so that nothing takes room there.
+pub(super) const fn decoration_mode(
+    owner: TitleBarOwner,
+    on_desk: bool,
+) -> Option<XdgDecorationMode> {
+    match (owner, on_desk) {
+        (TitleBarOwner::AppUnasked, _) => None,
+        (TitleBarOwner::App, true) => Some(XdgDecorationMode::ClientSide),
+        (TitleBarOwner::App, false) | (TitleBarOwner::Shell, _) => {
+            Some(XdgDecorationMode::ServerSide)
+        }
+    }
+}
+
+impl RuntimeState {
+    fn set_title_bar_owner(&mut self, toplevel: &ToplevelSurface, owner: TitleBarOwner) {
+        with_states(toplevel.wl_surface(), |states| {
+            states
+                .data_map
+                .insert_if_missing_threadsafe(TitleBar::default);
+            if let Some(bar) = states.data_map.get::<TitleBar>() {
+                bar.0
+                    .store(owner as u8, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        let on_desk = self.wayland.as_ref().is_some_and(|frontend| {
+            frontend
+                .window_for_root_surface(toplevel.wl_surface())
+                .is_some_and(|window| frontend.window_on_desk(&window))
+        });
+        toplevel.with_pending_state(|state| {
+            state.decoration_mode = decoration_mode(owner, on_desk);
+        });
+        if toplevel.is_initial_configure_sent() {
+            toplevel.send_pending_configure();
+        }
+        self.scene_sync.mark_dirty();
     }
 }
 
 impl XdgDecorationHandler for RuntimeState {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        configure_shell_decoration(&toplevel);
+        self.set_title_bar_owner(&toplevel, TitleBarOwner::Shell);
     }
 
-    fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: XdgDecorationMode) {
-        configure_shell_decoration(&toplevel);
+    fn request_mode(&mut self, toplevel: ToplevelSurface, mode: XdgDecorationMode) {
+        let owner = if mode == XdgDecorationMode::ClientSide {
+            TitleBarOwner::App
+        } else {
+            TitleBarOwner::Shell
+        };
+        self.set_title_bar_owner(&toplevel, owner);
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        configure_shell_decoration(&toplevel);
+        self.set_title_bar_owner(&toplevel, TitleBarOwner::Shell);
     }
 }
 

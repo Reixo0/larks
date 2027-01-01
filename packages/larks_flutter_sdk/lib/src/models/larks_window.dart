@@ -226,6 +226,7 @@ class LarksWindow {
     this.suppressAnimations = false,
     this.restoredAcrossFlutterRestart = false,
     this.serverSideDecorated = true,
+    this.titleBar = false,
     this.opacity = 1.0,
     this.statusColorArgb,
     this.contentX = 0.0,
@@ -274,6 +275,9 @@ class LarksWindow {
   final bool suppressAnimations;
   final bool restoredAcrossFlutterRestart;
   final bool serverSideDecorated;
+
+  /// The app leaves its title bar to the shell, which draws one on a desk.
+  final bool titleBar;
   final double opacity;
   final int? statusColorArgb;
   final double contentX;
@@ -313,8 +317,7 @@ class LarksWindow {
   /// Whether a window holds this layer surface; see [heldBy].
   bool get isHeld => heldBy != null;
 
-  bool get isLocalFlutter =>
-      contentKind == LarksWindowContentKind.localFlutter;
+  bool get isLocalFlutter => contentKind == LarksWindowContentKind.localFlutter;
 
   bool get isLayerShell => switch (contentKind) {
     LarksWindowContentKind.layerShellBackground ||
@@ -326,8 +329,7 @@ class LarksWindow {
     LarksWindowContentKind.popupSurface => false,
   };
 
-  bool get isPopupSurface =>
-      contentKind == LarksWindowContentKind.popupSurface;
+  bool get isPopupSurface => contentKind == LarksWindowContentKind.popupSurface;
 
   bool get isHome => appId == 'denia-home' || title == 'denia-home';
 
@@ -511,6 +513,7 @@ class LarksWindow {
         other.suppressAnimations == suppressAnimations &&
         other.restoredAcrossFlutterRestart == restoredAcrossFlutterRestart &&
         other.serverSideDecorated == serverSideDecorated &&
+        other.titleBar == titleBar &&
         other.contentKind == contentKind &&
         other.heldBy?.windowId == heldBy?.windowId &&
         other.pet?.below == pet?.below;
@@ -556,6 +559,7 @@ class LarksWindow {
         other.suppressAnimations == suppressAnimations &&
         other.restoredAcrossFlutterRestart == restoredAcrossFlutterRestart &&
         other.serverSideDecorated == serverSideDecorated &&
+        other.titleBar == titleBar &&
         other.opacity == opacity &&
         other.statusColorArgb == statusColorArgb &&
         other.contentX == contentX &&
@@ -614,6 +618,7 @@ class LarksWindow {
     suppressAnimations,
     restoredAcrossFlutterRestart,
     serverSideDecorated,
+    titleBar,
     opacity,
     statusColorArgb,
     contentX,

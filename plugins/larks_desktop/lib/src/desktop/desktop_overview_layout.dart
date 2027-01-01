@@ -28,10 +28,20 @@ class DesktopOverviewItem {
 /// a candidate, windows keep their approximate top-to-bottom, left-to-right
 /// order so opening overview does not visually shuffle the desktop.
 abstract final class DesktopOverviewLayout {
-  static const double gap = 18.0;
-  static const double outerPadding = 30.0;
-  static const double minimumCellWidth = 504.0;
-  static const double minimumCellHeight = 324.0;
+  static const double gap = 32.0;
+
+  /// Room for the app's icon on the lower edge of each window.
+  static const double rowGap = 64.0;
+  static const double sidePadding = 48.0;
+
+  /// Room for the buttons above the windows.
+  static const double topPadding = 120.0;
+  static const double bottomPadding = 48.0;
+
+  /// Windows never take more of the height than this.
+  static const double largestShare = 0.51;
+  static const double minimumCellWidth = 240.0;
+  static const double minimumCellHeight = 160.0;
   static const double minimumPreviewWidth = 160.0;
   static const double minimumPreviewHeight = 90.0;
 
@@ -51,11 +61,13 @@ abstract final class DesktopOverviewLayout {
       return const <int, Rect>{};
     }
 
-    final padding = math.min(
-      outerPadding,
-      math.min(bounds.width, bounds.height) * 0.08,
+    final available = Rect.fromLTRB(
+      bounds.left + math.min(sidePadding, bounds.width * 0.08),
+      bounds.top + math.min(topPadding, bounds.height * 0.12),
+      bounds.right - math.min(sidePadding, bounds.width * 0.08),
+      bounds.bottom - math.min(bottomPadding, bounds.height * 0.08),
     );
-    final available = bounds.deflate(padding);
+    final largest = bounds.height * largestShare;
     if (available.width <= 0.0 || available.height <= 0.0) {
       return const <int, Rect>{};
     }
@@ -66,7 +78,7 @@ abstract final class DesktopOverviewLayout {
     _OverviewCandidate? best;
     for (var rowCount = 1; rowCount <= ordered.length; rowCount += 1) {
       final rows = _partitionRows(ordered, rowCount);
-      final candidate = _layoutRows(rows, available);
+      final candidate = _layoutRows(rows, available, largest);
       if (candidate != null && (best == null || candidate.score > best.score)) {
         best = candidate;
       }
@@ -146,8 +158,9 @@ abstract final class DesktopOverviewLayout {
   static _OverviewCandidate? _layoutRows(
     List<List<DesktopOverviewItem>> rows,
     Rect available,
+    double largest,
   ) {
-    final verticalGaps = gap * math.max(0, rows.length - 1);
+    final verticalGaps = rowGap * math.max(0, rows.length - 1);
     final heightForWindows = available.height - verticalGaps;
     if (heightForWindows <= 0.0) {
       return null;
@@ -182,7 +195,7 @@ abstract final class DesktopOverviewLayout {
     for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
       final naturalHeight = naturalHeights[rowIndex];
       for (final item in rows[rowIndex]) {
-        final sourceHeight = _sourcePreviewHeight(item);
+        final sourceHeight = _sourcePreviewHeight(item, largest);
         if (!sourceHeight.isFinite) {
           continue;
         }
@@ -226,7 +239,7 @@ abstract final class DesktopOverviewLayout {
           item.aspectRatio * height,
           height,
         );
-        final sourceHeight = _sourcePreviewHeight(item);
+        final sourceHeight = _sourcePreviewHeight(item, largest);
         final previewHeight = sourceHeight.isFinite
             ? math.min(cell.height, sourceHeight)
             : cell.height;
@@ -242,7 +255,7 @@ abstract final class DesktopOverviewLayout {
       }
       minimumHeight = math.min(minimumHeight, height);
       maximumHeight = math.max(maximumHeight, height);
-      top += height + gap;
+      top += height + rowGap;
     }
 
     final balance = maximumHeight <= 0.0
@@ -259,11 +272,14 @@ abstract final class DesktopOverviewLayout {
     return _OverviewCandidate(frames: frames, score: score);
   }
 
-  static double _sourcePreviewHeight(DesktopOverviewItem item) {
+  static double _sourcePreviewHeight(DesktopOverviewItem item, double largest) {
     if (item.frame.width <= 0.0 || item.frame.height <= 0.0) {
       return double.infinity;
     }
-    return math.min(item.frame.height, item.frame.width / item.aspectRatio);
+    return math.min(
+      largest,
+      math.min(item.frame.height, item.frame.width / item.aspectRatio),
+    );
   }
 }
 

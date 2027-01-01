@@ -6,8 +6,10 @@ import 'package:larks_flutter_sdk/materials.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import 'glass.dart';
+import 'phone.dart';
 
 /// The conversation's reply field, on the same floating toolbar material as
 /// application search fields, with secret dots.
@@ -154,7 +156,7 @@ class _SecretFieldState extends State<SecretField> {
       rendererIgnoresPointer: true,
       maxLines: 1,
       style: TextStyle(
-        fontSize: 15,
+        fontSize: onPhone ? dp(16) : 15,
         height: 1.2,
         color: widget.echo ? colors.foreground : Colors.transparent,
       ),
@@ -166,10 +168,10 @@ class _SecretFieldState extends State<SecretField> {
       onSubmitted: (_) => widget.onSubmitted(),
     );
     final row = SizedBox(
-      height: 48,
+      height: onPhone ? dp(44) : 48,
       child: Row(
         children: [
-          const SizedBox(width: 16),
+          SizedBox(width: onPhone ? 0 : 16),
           Expanded(
             child: Stack(
               alignment: AlignmentDirectional.centerStart,
@@ -189,7 +191,7 @@ class _SecretFieldState extends State<SecretField> {
                     child: IgnorePointer(
                       child: _SecretDots(
                         length: length,
-                        color: colors.foreground,
+                        color: onPhone ? palette.foreground : colors.foreground,
                         caret: palette.accent,
                         showCaret: focused && _caretVisible && !widget.busy,
                         busy: widget.busy,
@@ -197,7 +199,7 @@ class _SecretFieldState extends State<SecretField> {
                       ),
                     ),
                   ),
-                if (empty && !focused)
+                if (empty && (!focused || onPhone))
                   IgnorePointer(
                     child: Padding(
                       padding: EdgeInsets.zero,
@@ -206,8 +208,8 @@ class _SecretFieldState extends State<SecretField> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
-                          color: colors.secondary,
+                          fontSize: onPhone ? dp(16) : 14.5,
+                          color: onPhone ? palette.secondary : colors.secondary,
                         ),
                       ),
                     ),
@@ -256,27 +258,49 @@ class _SecretFieldState extends State<SecretField> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) {
-            if (widget.enabled) widget.focusNode.requestFocus();
+            if (!widget.enabled) return;
+            widget.focusNode.requestFocus();
+            // A keyboard that was put away comes back, focused or not.
+            unawaited(
+              SystemChannels.textInput.invokeMethod<void>('TextInput.show'),
+            );
           },
-          child: LarksMaterial(
-            role: LarksMaterialRole.toolbar,
-            floating: true,
-            inset: LarksApplicationFrame.defaultInset,
-            child: Builder(
-              // A rejected reply outlines the field until typing resumes.
-              builder: (context) => CustomPaint(
-                foregroundPainter: widget.error && empty
-                    ? OutlinePainter(
-                        borderRadius: LarksSurfaceGeometry.borderRadiusOf(
-                          context,
-                        ),
-                        color: palette.danger,
-                      )
-                    : null,
-                child: row,
-              ),
-            ),
-          ),
+          // On a phone a line under the text, as in Phone Settings' dialogs.
+          child: onPhone
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: dp(focused ? 2 : 1),
+                        color: widget.error && empty
+                            ? palette.danger
+                            : focused
+                            ? palette.accent
+                            : palette.tertiary,
+                      ),
+                    ),
+                  ),
+                  child: row,
+                )
+              : LarksMaterial(
+                  role: LarksMaterialRole.toolbar,
+                  floating: true,
+                  inset: LarksApplicationFrame.defaultInset,
+                  child: Builder(
+                    // A rejected reply outlines the field until typing resumes.
+                    builder: (context) => CustomPaint(
+                      foregroundPainter: widget.error && empty
+                          ? OutlinePainter(
+                              borderRadius: LarksSurfaceGeometry.borderRadiusOf(
+                                context,
+                              ),
+                              color: palette.danger,
+                            )
+                          : null,
+                      child: row,
+                    ),
+                  ),
+                ),
         ),
       ),
     );

@@ -11,6 +11,7 @@ pub(super) struct ManagedWindowPresentation {
     pub(super) fullscreen: bool,
     pub(super) maximized: bool,
     pub(super) server_side_decorated: bool,
+    pub(super) title_bar: bool,
 }
 
 /// The xdg parent, else the window a larks-overlay-v1 sheet shows over.
@@ -67,11 +68,6 @@ impl WaylandFrontend {
         for candidate in &raise_order {
             self.space
                 .raise_element(candidate, activate && candidate == window);
-        }
-        if activate {
-            // Dialogs float outside managed layouts, but activating one still
-            // selects the parent's tile or scrolling column.
-            self.activate_layout_window(&family_root);
         }
         #[cfg(feature = "flutter")]
         let pinned_windows = {
@@ -239,14 +235,13 @@ impl WaylandFrontend {
             shell_presentation.is_some_and(ShellWindowPresentation::is_fullscreen);
         let shell_maximized =
             shell_presentation.is_some_and(ShellWindowPresentation::has_maximized_underlay);
-        let layout_maximized = root
-            .as_ref()
-            .is_some_and(|root| self.window_layout.is_maximized(&root.id()));
         let fullscreen = client.fullscreen || shell_fullscreen;
         ManagedWindowPresentation {
             fullscreen,
-            maximized: !fullscreen && (client.maximized || shell_maximized || layout_maximized),
+            maximized: !fullscreen && (client.maximized || shell_maximized),
             server_side_decorated: facts.is_some_and(|facts| facts.server_side_decorated),
+            title_bar: facts.is_some_and(|facts| facts.server_side_decorated && facts.title_bar)
+                && !self.window_on_phone(window),
         }
     }
 
@@ -358,7 +353,6 @@ impl WaylandFrontend {
     /// state, so layout membership, placement and stacking remain one policy.
     pub(super) fn reconcile_xdg_parent_change(&mut self, window: &Window) {
         let previous_target = self.window_geometry_target(window);
-        self.reconcile_window_layout(window);
         self.reconcile_xdg_transient_window_placement(window);
         self.raise_window(window, false);
         if self.window_geometry_target(window) != previous_target {
@@ -464,24 +458,6 @@ impl WaylandFrontend {
         geometry_changed.then_some(target)
     }
 
-    /// Reconciles a transient subtree after its root moves or resizes.
-    /// Parent-before-child order keeps nested dialogs centered on the updated
-    /// geometry of their immediate parent.
-    pub(super) fn reconcile_xdg_transient_descendant_placements(
-        &mut self,
-        parent: &Window,
-    ) -> bool {
-        let descendants = self.transient_stack_from(parent);
-        descendants
-            .into_iter()
-            .filter(|candidate| candidate != parent && candidate.toplevel().is_some())
-            .fold(false, |changed, candidate| {
-                self.reconcile_xdg_transient_window_placement(&candidate)
-                    .is_some()
-                    || changed
-            })
-    }
-
     pub(super) fn fallback_output_geometry(&self) -> Option<Rectangle<i32, Logical>> {
         let pointer = Point::<i32, Logical>::from((
             self.pointer_location.x.floor() as i32,
@@ -552,8 +528,7 @@ impl WaylandFrontend {
                     || self
                         .window_record_for_surface(&root.id())
                         .and_then(|record| record.shell_presentation)
-                        .is_some_and(ShellWindowPresentation::has_maximized_underlay)
-                    || self.window_layout.is_maximized(&root.id()),
+                        .is_some_and(ShellWindowPresentation::has_maximized_underlay),
                 fullscreen: state.fullscreen
                     || self
                         .window_record_for_surface(&root.id())
@@ -583,15 +558,11 @@ impl WaylandFrontend {
             return normal_geometry;
         };
         let object_id = root.id();
-        let server_frame = shell_draws_server_frame(window);
+        let server_frame = self.shell_frame_in_place(window);
         let mut maximized_target = normal_geometry;
         if state.maximized {
             let frame = self.maximize_work_area(Some(&output), output_geometry);
-            maximized_target = maximized_shell_content_geometry(
-                frame,
-                server_frame,
-                self.window_layout_manages_geometry(),
-            );
+            maximized_target = maximized_shell_content_geometry(frame, server_frame);
         }
         if state.fullscreen {
             self.ensure_window_record_for_surface(&object_id)
@@ -608,7 +579,7 @@ impl WaylandFrontend {
                     ShellFullscreenUnderlay::Normal
                 },
             });
-            shell_content_geometry(output_geometry, server_frame)
+            shell_content_geometry(output_geometry, server_frame.without_title_bar())
         } else {
             self.ensure_window_record_for_surface(&object_id)
                 .expect("managed window has no stable id")
@@ -623,9 +594,6 @@ impl WaylandFrontend {
     ) -> Option<(RestoredWindowPlacement, Rectangle<i32, Logical>)> {
         #[cfg(feature = "flutter")]
         if self.window_on_phone(window) {
-            return None;
-        }
-        if self.window_is_layout_managed(window) {
             return None;
         }
         let toplevel = window.toplevel()?;
@@ -654,15 +622,6 @@ impl WaylandFrontend {
             )
         });
         let identity = identity?;
-        if super::super::welcome::centers_on_open(
-            identity.app_id(),
-            self.window_layout_manages_geometry(),
-            has_parent,
-        ) {
-            // Welcome always starts centered in stacking mode, even if its
-            // previous window was moved or maximized. Wait for client size.
-            return None;
-        }
         let fallback_output = self.fallback_output_geometry()?;
         let mut restored = self.restored_placement_for_identity(&identity, fallback_output)?;
         let client_state = WindowPlacementState {
@@ -707,6 +666,7 @@ impl WaylandFrontend {
                 output_id,
             });
             record.restored_position = true;
+            record.restored_size = Some(restored.geometry.size);
             info!(
                 backend = ?identity.backend(),
                 app_id = identity.app_id(),
@@ -838,21 +798,10 @@ impl WaylandFrontend {
         let has_same_app_sibling = self
             .window_identity(window)
             .is_some_and(|identity| self.window_has_same_identity_sibling(window, &identity));
-        let center_welcome = self.window_identity(window).is_some_and(|identity| {
-            super::super::welcome::centers_on_open(
-                identity.app_id(),
-                self.window_layout_manages_geometry(),
-                self.window_has_transient_parent(window),
-            )
-        });
-        #[cfg(feature = "flutter")]
-        let center_welcome = center_welcome && !self.window_on_phone(window);
-        let should_place = center_welcome
-            || should_place_auxiliary_toplevel_at_pointer(
-                self.window_has_transient_parent(window),
-                has_same_app_sibling,
-                self.window_is_layout_managed(window),
-            );
+        let should_place = should_place_auxiliary_toplevel_at_pointer(
+            self.window_has_transient_parent(window),
+            has_same_app_sibling,
+        );
         self.window_record_for_surface_mut(&object_id)?
             .pending_auxiliary_toplevel_placement = None;
         if !should_place {
@@ -865,14 +814,10 @@ impl WaylandFrontend {
             .find(|output| output.id == pending.output_id)
             .map(|output| output.logical_geometry)
             .or_else(|| self.fallback_output_geometry())?;
-        let target = if center_welcome {
-            centered_transient_geometry(committed.size, output_geometry, output_geometry)
-        } else {
-            clamp_window_geometry(
-                Rectangle::new(pending.pointer_location, committed.size),
-                output_geometry,
-            )
-        };
+        let target = clamp_window_geometry(
+            Rectangle::new(pending.pointer_location, committed.size),
+            output_geometry,
+        );
         self.space.relocate_element(window, target.loc);
         self.update_window_output_membership(window);
         info!(
@@ -880,7 +825,6 @@ impl WaylandFrontend {
             y = target.loc.y,
             width = target.size.w,
             height = target.size.h,
-            center_welcome,
             "placed initial floating Wayland toplevel"
         );
         Some(target)
@@ -892,6 +836,11 @@ impl WaylandFrontend {
         geometry: Rectangle<i32, Logical>,
     ) {
         if self.window_has_transient_parent(window) {
+            return;
+        }
+        // The phone decides the size of its windows itself.
+        #[cfg(feature = "flutter")]
+        if self.window_on_phone(window) {
             return;
         }
         let Some(identity) = self.window_identity(window) else {
@@ -924,9 +873,6 @@ impl WaylandFrontend {
             .window_root_surface(window)
             .and_then(|root| {
                 let record = self.window_record_for_surface(&root.id())?;
-                if let Some(geometry) = record.layout_restore_geometry {
-                    return Some(geometry);
-                }
                 #[cfg(feature = "flutter")]
                 if let Some(geometry) = record
                     .shell_presentation
@@ -1013,7 +959,23 @@ impl WaylandFrontend {
             // maximum useful bounds at the same time; this lets clients make
             // that decision before attaching their first buffer without any
             // compositor-specific protocol or shell-geometry guesswork.
-            toplevel.with_pending_state(|pending| pending.bounds = toplevel_bounds);
+            let on_desk = self.window_on_desk(window);
+            let owner = super::handlers::title_bar_owner(toplevel.wl_surface());
+            toplevel.with_pending_state(|pending| {
+                pending.bounds = toplevel_bounds;
+                pending.decoration_mode = super::handlers::decoration_mode(owner, on_desk);
+                // An app that draws its own bar leaves out the buttons for
+                // what is not on offer: on the phone, everything but closing.
+                pending.capabilities.replace(
+                    [
+                        (xdg_toplevel::WmCapabilities::Fullscreen, true),
+                        (xdg_toplevel::WmCapabilities::Maximize, on_desk),
+                        (xdg_toplevel::WmCapabilities::Minimize, on_desk),
+                    ]
+                    .into_iter()
+                    .filter_map(|(capability, offered)| offered.then_some(capability)),
+                );
+            });
         }
         #[cfg(feature = "flutter")]
         if let Some(root_surface) = self.window_root_surface(window) {
@@ -1201,48 +1163,6 @@ impl WaylandFrontend {
         }
     }
 
-    #[cfg(feature = "flutter")]
-    pub(crate) fn update_window_layout_preview(
-        &mut self,
-        window: &Window,
-        size: Size<i32, Logical>,
-    ) {
-        let Some(root_surface) = self.window_root_surface(window) else {
-            return;
-        };
-        let Some(record) = self.ensure_window_record_for_surface(&root_surface.id()) else {
-            return;
-        };
-        if record.layout_preview_size.replace(size) == Some(size) {
-            return;
-        }
-
-        let mut target = self.window_geometry_target(window);
-        target.size = size;
-        if let Some(managed) = ManagedWindow::new(window) {
-            managed.prepare_layout_preview(target, false);
-        }
-    }
-
-    #[cfg(feature = "flutter")]
-    pub(crate) fn finish_window_layout_preview(&mut self, window: &Window) {
-        let Some(root_surface) = self.window_root_surface(window) else {
-            return;
-        };
-        if self
-            .window_record_for_surface_mut(&root_surface.id())
-            .and_then(|record| record.layout_preview_size.take())
-            .is_none()
-        {
-            return;
-        }
-
-        let target = self.window_geometry_target(window);
-        if let Some(managed) = ManagedWindow::new(window) {
-            managed.prepare_layout_preview(target, true);
-        }
-    }
-
     pub(crate) fn window_accepts_interactive_resize_updates(&self, window: &Window) -> bool {
         ManagedWindow::new(window)
             .is_some_and(|managed| managed.accepts_interactive_resize_updates())
@@ -1302,10 +1222,7 @@ impl WaylandFrontend {
         // geometry coordinate system.  `committed.loc` remains surface-local
         // and must affect rendering only (Space subtracts it internally).
         self.space.relocate_element(window, target.loc);
-        let preview_size = self
-            .window_record_for_surface(&surface_id)
-            .and_then(|record| record.layout_preview_size);
-        if committed_size_requires_reassertion(target.size, preview_size, committed.size)
+        if committed_size_requires_reassertion(target.size, committed.size)
             && !ManagedWindow::new(window)
                 .is_some_and(|managed| managed.geometry_configure_in_flight())
         {
@@ -1352,24 +1269,16 @@ impl WaylandFrontend {
     ) -> Option<WindowPlacement> {
         let root_surface = self.window_root_surface(window)?;
         let window_id = self.surface_id(&root_surface)?;
-        let layout_space = self.managed_layout_space(window);
-        let monitor_id = layout_space
-            .map(|space| space.output)
-            .or_else(|| {
-                self.output_for_geometry(monitor_geometry)
-                    .map(|entry| entry.id)
-            })
+        let monitor_id = self
+            .output_for_geometry(monitor_geometry)
+            .map(|entry| entry.id)
             .and_then(|output| i64::try_from(output.0).ok())?;
         Some(WindowPlacement {
             window_id,
             monitor_id,
-            workspace_id: layout_space.map_or_else(
-                || {
-                    self.workspace_location(window_id)
-                        .map_or(1, |location| i64::from(location.workspace))
-                },
-                |space| i64::from(space.workspace),
-            ),
+            workspace_id: self
+                .workspace_location(window_id)
+                .map_or(1, |location| i64::from(location.workspace)),
             phase,
             change,
             geometry: WindowGeometry {
@@ -1652,7 +1561,6 @@ impl WaylandFrontend {
             .any(|window| self.window_root_surface(window).as_ref() == Some(surface));
 
         self.buffered_surfaces.remove(&object_id);
-        let layout_changed = self.window_layout.remove(&object_id);
         for record in self.window_registry.values_mut() {
             if record.placed_transient_parent.as_ref() == Some(&object_id) {
                 record.placed_transient_parent = None;
@@ -1750,12 +1658,6 @@ impl WaylandFrontend {
                     .as_ref()
                     .is_none_or(|candidate| candidate == surface)
             );
-        }
-        if layout_changed {
-            // Role-destruction normally removes the window first, but a client
-            // disconnect can destroy wl_surface directly. Reflow here as the
-            // final safety net so surviving tiles still receive their resize.
-            self.arrange_layout_windows();
         }
     }
 }

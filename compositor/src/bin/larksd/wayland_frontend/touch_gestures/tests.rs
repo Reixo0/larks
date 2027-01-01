@@ -73,10 +73,9 @@ fn move_four_contacts(
     (0..4)
         .flat_map(|slot| {
             gestures
-                .motion_at(
+                .motion(
                     slot,
                     Point::from((200.0 + f64::from(slot) * 50.0 + delta.0, 400.0 + delta.1)),
-                    10_000 + slot as u64 * 1_000,
                 )
                 .actions
         })
@@ -126,14 +125,14 @@ fn workspace_swipes_share_touchpad_bindings_on_windows_background_and_across_til
             );
             assert!(move_four_contacts(&mut gestures, (delta.0 * 3.0, delta.1 * 3.0)).is_empty());
             assert_eq!(
-                gestures.up_at(0, 30_000).actions,
+                gestures.up(0).actions,
                 [TouchWindowAction::Swipe {
                     event: TouchpadGestureEvent::End(gesture),
                     origin,
                 }]
             );
             for slot in 1..4 {
-                let end = gestures.up_at(slot, 31_000 + slot as u64);
+                let end = gestures.up(slot);
                 assert!(end.consume);
                 assert!(end.actions.is_empty());
             }
@@ -182,7 +181,7 @@ fn horizontal_window_navigation_ends_on_release_or_cancellation() {
             let mut shortcuts = ShortcutEngine::default();
             assert_eq!(shortcuts.observe_gesture(gesture), disposition);
             let end = if cancelled {
-                gestures.cancel(0)
+                gestures.up(0)
             } else {
                 gestures.up(0)
             };
@@ -201,93 +200,6 @@ fn horizontal_window_navigation_ends_on_release_or_cancellation() {
             assert!(gestures.cancel_all().is_empty());
         }
     }
-}
-
-#[test]
-fn scrolling_layout_touch_streams_motion_before_release_and_then_settles() {
-    let mut gestures = TouchGestureState::default();
-    gestures.set_swipe_directions(HorizontalScrollDirections {
-        left: true,
-        right: true,
-    });
-    begin_desktop_swipe(&mut gestures);
-    let mut events = Vec::new();
-    for slot in 0..3 {
-        events.extend(
-            gestures
-                .motion_at(
-                    slot,
-                    Point::from((170.0 + f64::from(slot) * 100.0, 400.0)),
-                    10_000 + slot as u64 * 10_000,
-                )
-                .actions,
-        );
-    }
-    let origin = Point::from((300.0, 400.0));
-    assert_eq!(
-        events,
-        [
-            TouchWindowAction::Swipe {
-                event: TouchpadGestureEvent::HorizontalScrollBegin { delta_x: -10.0 },
-                origin
-            },
-            TouchWindowAction::Swipe {
-                event: TouchpadGestureEvent::HorizontalScrollUpdate { delta_x: -10.0 },
-                origin
-            },
-            TouchWindowAction::Swipe {
-                event: TouchpadGestureEvent::HorizontalScrollUpdate { delta_x: -10.0 },
-                origin
-            },
-        ]
-    );
-    assert_eq!(
-        gestures.up_at(0, 300_000).actions,
-        [TouchWindowAction::Swipe {
-            event: TouchpadGestureEvent::HorizontalScrollEnd {
-                cancelled: false,
-                projected_delta_x: -30.0
-            },
-            origin,
-        }]
-    );
-    assert!(gestures.cancel_all().is_empty());
-}
-
-#[test]
-fn scrolling_layout_touch_honors_enabled_directions_and_cancels_on_device_reset() {
-    let mut gestures = TouchGestureState::default();
-    gestures.set_swipe_directions(HorizontalScrollDirections {
-        left: false,
-        right: true,
-    });
-    begin_desktop_swipe(&mut gestures);
-    assert!(move_three_contacts(&mut gestures, (-30.0, 0.0)).is_empty());
-    let events = move_three_contacts(&mut gestures, (-120.0, 0.0));
-    assert!(matches!(
-        events.as_slice(),
-        [TouchWindowAction::Swipe {
-            event: TouchpadGestureEvent::Trigger(ShortcutGesture::ThreeFingerSwipeLeft),
-            ..
-        }]
-    ));
-    gestures.cancel_all();
-
-    begin_desktop_swipe(&mut gestures);
-    assert!(!move_three_contacts(&mut gestures, (30.0, 0.0)).is_empty());
-    assert!(matches!(
-        gestures.cancel_all().as_slice(),
-        [TouchWindowAction::Swipe {
-            event: TouchpadGestureEvent::HorizontalScrollEnd {
-                cancelled: true,
-                ..
-            },
-            ..
-        }]
-    ));
-    assert!(gestures.contacts.is_empty());
-    assert!(gestures.gesture.is_none());
-    assert!(gestures.swipe.is_none());
 }
 
 #[test]
@@ -498,7 +410,7 @@ fn desktop_swipe_fires_once_and_releases_every_captured_contact() {
     let extra = gestures.down_on_desktop(3, Point::from((500.0, 250.0)));
     assert!(extra.consume);
     assert_eq!(extra.captured_slots, [3]);
-    assert!(gestures.cancel(1).consume);
+    assert!(gestures.up(1).consume);
     assert!(
         gestures
             .motion(2, Point::from((400.0, 0.0)))
@@ -599,29 +511,6 @@ fn four_finger_window_crush_keeps_its_window_target() {
         assert!(gestures.up(slot).consume);
     }
     assert!(gestures.gesture.is_none());
-}
-
-#[test]
-fn tiled_pinch_maps_each_requested_edge_to_its_layout_boundary_delta() {
-    let current = Size::from((300, 400));
-    let target = Size::from((340, 460));
-
-    assert_eq!(
-        layout_pinch_delta(LayoutPinchEdge::Left, current, target),
-        (-40.0, 0.0)
-    );
-    assert_eq!(
-        layout_pinch_delta(LayoutPinchEdge::Right, current, target),
-        (40.0, 0.0)
-    );
-    assert_eq!(
-        layout_pinch_delta(LayoutPinchEdge::Top, current, target),
-        (0.0, -60.0)
-    );
-    assert_eq!(
-        layout_pinch_delta(LayoutPinchEdge::Bottom, current, target),
-        (0.0, 60.0)
-    );
 }
 
 #[test]

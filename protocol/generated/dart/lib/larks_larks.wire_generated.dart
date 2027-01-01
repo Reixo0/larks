@@ -169,7 +169,11 @@ enum WindowRequestKind {
   MoveWindowToWorkspace(8),
   MinimizeWindow(9),
   NavigateBack(10),
-  MoveWindowToOutput(11);
+  MoveWindowToOutput(11),
+  BeginWindowMove(12),
+  ToggleMaximizeWindow(13),
+  ArrangeWindow(14),
+  BeginWindowResize(15);
 
   final int value;
   const WindowRequestKind(this.value);
@@ -188,6 +192,10 @@ enum WindowRequestKind {
       case 9: return WindowRequestKind.MinimizeWindow;
       case 10: return WindowRequestKind.NavigateBack;
       case 11: return WindowRequestKind.MoveWindowToOutput;
+      case 12: return WindowRequestKind.BeginWindowMove;
+      case 13: return WindowRequestKind.ToggleMaximizeWindow;
+      case 14: return WindowRequestKind.ArrangeWindow;
+      case 15: return WindowRequestKind.BeginWindowResize;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -196,7 +204,7 @@ enum WindowRequestKind {
       value == null ? null : WindowRequestKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 11;
+  static const int maxValue = 15;
   static const fb.Reader<WindowRequestKind> reader = _WindowRequestKindReader();
 }
 
@@ -287,7 +295,11 @@ enum WindowActionKind {
   Restore(2),
   ToggleMaximize(3),
   ToggleFullscreen(4),
-  Fullscreen(5);
+  Fullscreen(5),
+  SnapPreviewLeft(6),
+  SnapPreviewRight(7),
+  SnapPreviewMaximize(8),
+  SnapPreviewEnd(9);
 
   final int value;
   const WindowActionKind(this.value);
@@ -300,6 +312,10 @@ enum WindowActionKind {
       case 3: return WindowActionKind.ToggleMaximize;
       case 4: return WindowActionKind.ToggleFullscreen;
       case 5: return WindowActionKind.Fullscreen;
+      case 6: return WindowActionKind.SnapPreviewLeft;
+      case 7: return WindowActionKind.SnapPreviewRight;
+      case 8: return WindowActionKind.SnapPreviewMaximize;
+      case 9: return WindowActionKind.SnapPreviewEnd;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -308,7 +324,7 @@ enum WindowActionKind {
       value == null ? null : WindowActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 5;
+  static const int maxValue = 9;
   static const fb.Reader<WindowActionKind> reader = _WindowActionKindReader();
 }
 
@@ -348,7 +364,10 @@ enum ShellActionKind {
   OpenCamera(21),
   GameMenu(22),
   GameGuide(23),
-  RunAction(24);
+  RunAction(24),
+  FilesDragged(25),
+  FilesDropped(26),
+  FilesDragEnded(27);
 
   final int value;
   const ShellActionKind(this.value);
@@ -380,6 +399,9 @@ enum ShellActionKind {
       case 22: return ShellActionKind.GameMenu;
       case 23: return ShellActionKind.GameGuide;
       case 24: return ShellActionKind.RunAction;
+      case 25: return ShellActionKind.FilesDragged;
+      case 26: return ShellActionKind.FilesDropped;
+      case 27: return ShellActionKind.FilesDragEnded;
       default: throw StateError('Invalid value $value for bit flag enum');
     }
   }
@@ -388,7 +410,7 @@ enum ShellActionKind {
       value == null ? null : ShellActionKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 24;
+  static const int maxValue = 27;
   static const fb.Reader<ShellActionKind> reader = _ShellActionKindReader();
 }
 
@@ -567,10 +589,6 @@ enum ShortcutActionKind {
   FocusRight(24),
   FocusUp(25),
   FocusDown(26),
-  SwapLeft(27),
-  SwapRight(28),
-  SwapUp(29),
-  SwapDown(30),
   PreviousWorkspace(31),
   NextWorkspace(32),
   MoveToPreviousWorkspace(33),
@@ -633,10 +651,6 @@ enum ShortcutActionKind {
       case 24: return ShortcutActionKind.FocusRight;
       case 25: return ShortcutActionKind.FocusUp;
       case 26: return ShortcutActionKind.FocusDown;
-      case 27: return ShortcutActionKind.SwapLeft;
-      case 28: return ShortcutActionKind.SwapRight;
-      case 29: return ShortcutActionKind.SwapUp;
-      case 30: return ShortcutActionKind.SwapDown;
       case 31: return ShortcutActionKind.PreviousWorkspace;
       case 32: return ShortcutActionKind.NextWorkspace;
       case 33: return ShortcutActionKind.MoveToPreviousWorkspace;
@@ -2202,10 +2216,11 @@ class Window {
   ClientTexture? get clientTexture => ClientTexture.reader.vTableGetNullable(_bc, _bcOffset, 106);
   bool get keyboardInset => const fb.BoolReader().vTableGet(_bc, _bcOffset, 108, false);
   int get hiddenBars => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 110, 0);
+  bool get titleBar => const fb.BoolReader().vTableGet(_bc, _bcOffset, 112, false);
 
   @override
   String toString() {
-    return 'Window{objectId: ${objectId}, objectKind: ${objectKind}, surfaceId: ${surfaceId}, windowId: ${windowId}, textureId: ${textureId}, title: ${title}, appId: ${appId}, width: ${width}, height: ${height}, surfaceX: ${surfaceX}, surfaceY: ${surfaceY}, surfaceWidth: ${surfaceWidth}, surfaceHeight: ${surfaceHeight}, textureSourceX: ${textureSourceX}, textureSourceY: ${textureSourceY}, textureSourceWidth: ${textureSourceWidth}, textureSourceHeight: ${textureSourceHeight}, geometryX: ${geometryX}, geometryY: ${geometryY}, geometryWidth: ${geometryWidth}, geometryHeight: ${geometryHeight}, monitorId: ${monitorId}, transform: ${transform}, scale120: ${scale120}, statusColorArgb: ${statusColorArgb}, hasStatusColor: ${hasStatusColor}, contentX: ${contentX}, contentY: ${contentY}, contentWidth: ${contentWidth}, contentHeight: ${contentHeight}, surfaces: ${surfaces}, pinned: ${pinned}, suppressAnimations: ${suppressAnimations}, serverSideDecorated: ${serverSideDecorated}, opacity: ${opacity}, contentKind: ${contentKind}, opacityClass: ${opacityClass}, workspaceId: ${workspaceId}, minimized: ${minimized}, fullscreen: ${fullscreen}, maximized: ${maximized}, transientParentId: ${transientParentId}, heldByWindowId: ${heldByWindowId}, heldHold: ${heldHold}, heldShare: ${heldShare}, petAnchorX: ${petAnchorX}, petAnchorY: ${petAnchorY}, petBelow: ${petBelow}, pet: ${pet}, petHolds: ${petHolds}, petDragged: ${petDragged}, clientTexture: ${clientTexture}, keyboardInset: ${keyboardInset}, hiddenBars: ${hiddenBars}}';
+    return 'Window{objectId: ${objectId}, objectKind: ${objectKind}, surfaceId: ${surfaceId}, windowId: ${windowId}, textureId: ${textureId}, title: ${title}, appId: ${appId}, width: ${width}, height: ${height}, surfaceX: ${surfaceX}, surfaceY: ${surfaceY}, surfaceWidth: ${surfaceWidth}, surfaceHeight: ${surfaceHeight}, textureSourceX: ${textureSourceX}, textureSourceY: ${textureSourceY}, textureSourceWidth: ${textureSourceWidth}, textureSourceHeight: ${textureSourceHeight}, geometryX: ${geometryX}, geometryY: ${geometryY}, geometryWidth: ${geometryWidth}, geometryHeight: ${geometryHeight}, monitorId: ${monitorId}, transform: ${transform}, scale120: ${scale120}, statusColorArgb: ${statusColorArgb}, hasStatusColor: ${hasStatusColor}, contentX: ${contentX}, contentY: ${contentY}, contentWidth: ${contentWidth}, contentHeight: ${contentHeight}, surfaces: ${surfaces}, pinned: ${pinned}, suppressAnimations: ${suppressAnimations}, serverSideDecorated: ${serverSideDecorated}, opacity: ${opacity}, contentKind: ${contentKind}, opacityClass: ${opacityClass}, workspaceId: ${workspaceId}, minimized: ${minimized}, fullscreen: ${fullscreen}, maximized: ${maximized}, transientParentId: ${transientParentId}, heldByWindowId: ${heldByWindowId}, heldHold: ${heldHold}, heldShare: ${heldShare}, petAnchorX: ${petAnchorX}, petAnchorY: ${petAnchorY}, petBelow: ${petBelow}, pet: ${pet}, petHolds: ${petHolds}, petDragged: ${petDragged}, clientTexture: ${clientTexture}, keyboardInset: ${keyboardInset}, hiddenBars: ${hiddenBars}, titleBar: ${titleBar}}';
   }
 }
 
@@ -2223,7 +2238,7 @@ class WindowBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(54);
+    fbBuilder.startTable(55);
   }
 
   int addObjectId(int? objectId) {
@@ -2442,6 +2457,10 @@ class WindowBuilder {
     fbBuilder.addUint32(53, hiddenBars);
     return fbBuilder.offset;
   }
+  int addTitleBar(bool? titleBar) {
+    fbBuilder.addBool(54, titleBar);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -2503,6 +2522,7 @@ class WindowObjectBuilder extends fb.ObjectBuilder {
   final ClientTextureObjectBuilder? _clientTexture;
   final bool? _keyboardInset;
   final int? _hiddenBars;
+  final bool? _titleBar;
 
   WindowObjectBuilder({
     int? objectId,
@@ -2559,6 +2579,7 @@ class WindowObjectBuilder extends fb.ObjectBuilder {
     ClientTextureObjectBuilder? clientTexture,
     bool? keyboardInset,
     int? hiddenBars,
+    bool? titleBar,
   })
       : _objectId = objectId,
         _objectKind = objectKind,
@@ -2613,7 +2634,8 @@ class WindowObjectBuilder extends fb.ObjectBuilder {
         _petDragged = petDragged,
         _clientTexture = clientTexture,
         _keyboardInset = keyboardInset,
-        _hiddenBars = hiddenBars;
+        _hiddenBars = hiddenBars,
+        _titleBar = titleBar;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -2625,7 +2647,7 @@ class WindowObjectBuilder extends fb.ObjectBuilder {
     final int? surfacesOffset = _surfaces == null ? null
         : fbBuilder.writeList(_surfaces!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
     final int? clientTextureOffset = _clientTexture?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(54);
+    fbBuilder.startTable(55);
     fbBuilder.addUint64(0, _objectId);
     fbBuilder.addUint8(1, _objectKind?.value);
     fbBuilder.addUint64(2, _surfaceId);
@@ -2680,6 +2702,7 @@ class WindowObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(51, clientTextureOffset);
     fbBuilder.addBool(52, _keyboardInset);
     fbBuilder.addUint32(53, _hiddenBars);
+    fbBuilder.addBool(54, _titleBar);
     return fbBuilder.endTable();
   }
 
@@ -2970,10 +2993,11 @@ class DisplayLayout {
   double get systemBarThickness => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 22, 0.0);
   double get maximizePadding => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 24, 0.0);
   List<int>? get systemBarMonitorIds => const fb.ListReader<int>(fb.Int64Reader()).vTableGetNullable(_bc, _bcOffset, 26);
+  double get oppositeBarThickness => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 28, 0.0);
 
   @override
   String toString() {
-    return 'DisplayLayout{epoch: ${epoch}, globalOrigin: ${globalOrigin}, logicalSize: ${logicalSize}, pixelSize: ${pixelSize}, engineScale: ${engineScale}, tickerMonitorId: ${tickerMonitorId}, systemBarMonitorId: ${systemBarMonitorId}, systemBarSide: ${systemBarSide}, outputs: ${outputs}, systemBarThickness: ${systemBarThickness}, maximizePadding: ${maximizePadding}, systemBarMonitorIds: ${systemBarMonitorIds}}';
+    return 'DisplayLayout{epoch: ${epoch}, globalOrigin: ${globalOrigin}, logicalSize: ${logicalSize}, pixelSize: ${pixelSize}, engineScale: ${engineScale}, tickerMonitorId: ${tickerMonitorId}, systemBarMonitorId: ${systemBarMonitorId}, systemBarSide: ${systemBarSide}, outputs: ${outputs}, systemBarThickness: ${systemBarThickness}, maximizePadding: ${maximizePadding}, systemBarMonitorIds: ${systemBarMonitorIds}, oppositeBarThickness: ${oppositeBarThickness}}';
   }
 }
 
@@ -2991,7 +3015,7 @@ class DisplayLayoutBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(12);
+    fbBuilder.startTable(13);
   }
 
   int addEpoch(int? epoch) {
@@ -3042,6 +3066,10 @@ class DisplayLayoutBuilder {
     fbBuilder.addOffset(11, offset);
     return fbBuilder.offset;
   }
+  int addOppositeBarThickness(double? oppositeBarThickness) {
+    fbBuilder.addFloat64(12, oppositeBarThickness);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -3061,6 +3089,7 @@ class DisplayLayoutObjectBuilder extends fb.ObjectBuilder {
   final double? _systemBarThickness;
   final double? _maximizePadding;
   final List<int>? _systemBarMonitorIds;
+  final double? _oppositeBarThickness;
 
   DisplayLayoutObjectBuilder({
     int? epoch,
@@ -3075,6 +3104,7 @@ class DisplayLayoutObjectBuilder extends fb.ObjectBuilder {
     double? systemBarThickness,
     double? maximizePadding,
     List<int>? systemBarMonitorIds,
+    double? oppositeBarThickness,
   })
       : _epoch = epoch,
         _globalOrigin = globalOrigin,
@@ -3087,7 +3117,8 @@ class DisplayLayoutObjectBuilder extends fb.ObjectBuilder {
         _outputs = outputs,
         _systemBarThickness = systemBarThickness,
         _maximizePadding = maximizePadding,
-        _systemBarMonitorIds = systemBarMonitorIds;
+        _systemBarMonitorIds = systemBarMonitorIds,
+        _oppositeBarThickness = oppositeBarThickness;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -3096,7 +3127,7 @@ class DisplayLayoutObjectBuilder extends fb.ObjectBuilder {
         : fbBuilder.writeList(_outputs!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
     final int? systemBarMonitorIdsOffset = _systemBarMonitorIds == null ? null
         : fbBuilder.writeListInt64(_systemBarMonitorIds!);
-    fbBuilder.startTable(12);
+    fbBuilder.startTable(13);
     fbBuilder.addUint64(0, _epoch);
     if (_globalOrigin != null) {
       fbBuilder.addStruct(1, _globalOrigin!.finish(fbBuilder));
@@ -3115,6 +3146,7 @@ class DisplayLayoutObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addFloat64(9, _systemBarThickness);
     fbBuilder.addFloat64(10, _maximizePadding);
     fbBuilder.addOffset(11, systemBarMonitorIdsOffset);
+    fbBuilder.addFloat64(12, _oppositeBarThickness);
     return fbBuilder.endTable();
   }
 
@@ -3151,10 +3183,11 @@ class WindowRequest {
   double get systemBarThickness => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 24, -1.0);
   double get maximizePadding => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 26, -1.0);
   bool get windowDeltas => const fb.BoolReader().vTableGet(_bc, _bcOffset, 28, false);
+  double get oppositeBarThickness => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 30, 0.0);
 
   @override
   String toString() {
-    return 'WindowRequest{kind: ${kind}, windowId: ${windowId}, geometry: ${geometry}, appId: ${appId}, title: ${title}, systemBarSide: ${systemBarSide}, systemBarMonitorIds: ${systemBarMonitorIds}, flags: ${flags}, monitorId: ${monitorId}, workspaceId: ${workspaceId}, systemBarThickness: ${systemBarThickness}, maximizePadding: ${maximizePadding}, windowDeltas: ${windowDeltas}}';
+    return 'WindowRequest{kind: ${kind}, windowId: ${windowId}, geometry: ${geometry}, appId: ${appId}, title: ${title}, systemBarSide: ${systemBarSide}, systemBarMonitorIds: ${systemBarMonitorIds}, flags: ${flags}, monitorId: ${monitorId}, workspaceId: ${workspaceId}, systemBarThickness: ${systemBarThickness}, maximizePadding: ${maximizePadding}, windowDeltas: ${windowDeltas}, oppositeBarThickness: ${oppositeBarThickness}}';
   }
 }
 
@@ -3172,7 +3205,7 @@ class WindowRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(13);
+    fbBuilder.startTable(14);
   }
 
   int addKind(WindowRequestKind? kind) {
@@ -3227,6 +3260,10 @@ class WindowRequestBuilder {
     fbBuilder.addBool(12, windowDeltas);
     return fbBuilder.offset;
   }
+  int addOppositeBarThickness(double? oppositeBarThickness) {
+    fbBuilder.addFloat64(13, oppositeBarThickness);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -3247,6 +3284,7 @@ class WindowRequestObjectBuilder extends fb.ObjectBuilder {
   final double? _systemBarThickness;
   final double? _maximizePadding;
   final bool? _windowDeltas;
+  final double? _oppositeBarThickness;
 
   WindowRequestObjectBuilder({
     WindowRequestKind? kind,
@@ -3262,6 +3300,7 @@ class WindowRequestObjectBuilder extends fb.ObjectBuilder {
     double? systemBarThickness,
     double? maximizePadding,
     bool? windowDeltas,
+    double? oppositeBarThickness,
   })
       : _kind = kind,
         _windowId = windowId,
@@ -3275,7 +3314,8 @@ class WindowRequestObjectBuilder extends fb.ObjectBuilder {
         _workspaceId = workspaceId,
         _systemBarThickness = systemBarThickness,
         _maximizePadding = maximizePadding,
-        _windowDeltas = windowDeltas;
+        _windowDeltas = windowDeltas,
+        _oppositeBarThickness = oppositeBarThickness;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -3286,7 +3326,7 @@ class WindowRequestObjectBuilder extends fb.ObjectBuilder {
         : fbBuilder.writeString(_title!);
     final int? systemBarMonitorIdsOffset = _systemBarMonitorIds == null ? null
         : fbBuilder.writeListInt64(_systemBarMonitorIds!);
-    fbBuilder.startTable(13);
+    fbBuilder.startTable(14);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addUint64(1, _windowId);
     if (_geometry != null) {
@@ -3302,6 +3342,7 @@ class WindowRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addFloat64(10, _systemBarThickness);
     fbBuilder.addFloat64(11, _maximizePadding);
     fbBuilder.addBool(12, _windowDeltas);
+    fbBuilder.addFloat64(13, _oppositeBarThickness);
     return fbBuilder.endTable();
   }
 
@@ -3533,10 +3574,13 @@ class ShellAction {
   int get quarterTurns => const fb.Int8Reader().vTableGet(_bc, _bcOffset, 14, 0);
   int get backLuma => const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 16, 0);
   int get runAction => const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 18, 0);
+  List<String>? get paths => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 20);
+  double get x => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 22, 0.0);
+  double get y => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 24, 0.0);
 
   @override
   String toString() {
-    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, quarterTurns: ${quarterTurns}, backLuma: ${backLuma}, runAction: ${runAction}}';
+    return 'ShellAction{action: ${action}, monitorId: ${monitorId}, hasMonitorId: ${hasMonitorId}, textureId: ${textureId}, workspaceId: ${workspaceId}, quarterTurns: ${quarterTurns}, backLuma: ${backLuma}, runAction: ${runAction}, paths: ${paths}, x: ${x}, y: ${y}}';
   }
 }
 
@@ -3554,7 +3598,7 @@ class ShellActionBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(8);
+    fbBuilder.startTable(11);
   }
 
   int addAction(ShellActionKind? action) {
@@ -3589,6 +3633,18 @@ class ShellActionBuilder {
     fbBuilder.addUint8(7, runAction);
     return fbBuilder.offset;
   }
+  int addPathsOffset(int? offset) {
+    fbBuilder.addOffset(8, offset);
+    return fbBuilder.offset;
+  }
+  int addX(double? x) {
+    fbBuilder.addFloat64(9, x);
+    return fbBuilder.offset;
+  }
+  int addY(double? y) {
+    fbBuilder.addFloat64(10, y);
+    return fbBuilder.offset;
+  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -3604,6 +3660,9 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
   final int? _quarterTurns;
   final int? _backLuma;
   final int? _runAction;
+  final List<String>? _paths;
+  final double? _x;
+  final double? _y;
 
   ShellActionObjectBuilder({
     ShellActionKind? action,
@@ -3614,6 +3673,9 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     int? quarterTurns,
     int? backLuma,
     int? runAction,
+    List<String>? paths,
+    double? x,
+    double? y,
   })
       : _action = action,
         _monitorId = monitorId,
@@ -3622,12 +3684,17 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
         _workspaceId = workspaceId,
         _quarterTurns = quarterTurns,
         _backLuma = backLuma,
-        _runAction = runAction;
+        _runAction = runAction,
+        _paths = paths,
+        _x = x,
+        _y = y;
 
   /// Finish building, and store into the [fbBuilder].
   @override
   int finish(fb.Builder fbBuilder) {
-    fbBuilder.startTable(8);
+    final int? pathsOffset = _paths == null ? null
+        : fbBuilder.writeList(_paths!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(11);
     fbBuilder.addUint8(0, _action?.value);
     fbBuilder.addInt64(1, _monitorId);
     fbBuilder.addBool(2, _hasMonitorId);
@@ -3636,6 +3703,9 @@ class ShellActionObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addInt8(5, _quarterTurns);
     fbBuilder.addUint8(6, _backLuma);
     fbBuilder.addUint8(7, _runAction);
+    fbBuilder.addOffset(8, pathsOffset);
+    fbBuilder.addFloat64(9, _x);
+    fbBuilder.addFloat64(10, _y);
     return fbBuilder.endTable();
   }
 
@@ -5541,11 +5611,10 @@ class TouchpadConfiguration {
   bool get tapToClickEnabled => const fb.BoolReader().vTableGet(_bc, _bcOffset, 4, true);
   bool get naturalScrollEnabled => const fb.BoolReader().vTableGet(_bc, _bcOffset, 6, false);
   double get scrollSpeedFactor => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 8, 1.0);
-  double get scrollingLayoutSwipeSpeedFactor => const fb.Float64Reader().vTableGet(_bc, _bcOffset, 10, 1.0);
 
   @override
   String toString() {
-    return 'TouchpadConfiguration{tapToClickEnabled: ${tapToClickEnabled}, naturalScrollEnabled: ${naturalScrollEnabled}, scrollSpeedFactor: ${scrollSpeedFactor}, scrollingLayoutSwipeSpeedFactor: ${scrollingLayoutSwipeSpeedFactor}}';
+    return 'TouchpadConfiguration{tapToClickEnabled: ${tapToClickEnabled}, naturalScrollEnabled: ${naturalScrollEnabled}, scrollSpeedFactor: ${scrollSpeedFactor}}';
   }
 }
 
@@ -5578,10 +5647,6 @@ class TouchpadConfigurationBuilder {
     fbBuilder.addFloat64(2, scrollSpeedFactor);
     return fbBuilder.offset;
   }
-  int addScrollingLayoutSwipeSpeedFactor(double? scrollingLayoutSwipeSpeedFactor) {
-    fbBuilder.addFloat64(3, scrollingLayoutSwipeSpeedFactor);
-    return fbBuilder.offset;
-  }
 
   int finish() {
     return fbBuilder.endTable();
@@ -5592,18 +5657,15 @@ class TouchpadConfigurationObjectBuilder extends fb.ObjectBuilder {
   final bool? _tapToClickEnabled;
   final bool? _naturalScrollEnabled;
   final double? _scrollSpeedFactor;
-  final double? _scrollingLayoutSwipeSpeedFactor;
 
   TouchpadConfigurationObjectBuilder({
     bool? tapToClickEnabled,
     bool? naturalScrollEnabled,
     double? scrollSpeedFactor,
-    double? scrollingLayoutSwipeSpeedFactor,
   })
       : _tapToClickEnabled = tapToClickEnabled,
         _naturalScrollEnabled = naturalScrollEnabled,
-        _scrollSpeedFactor = scrollSpeedFactor,
-        _scrollingLayoutSwipeSpeedFactor = scrollingLayoutSwipeSpeedFactor;
+        _scrollSpeedFactor = scrollSpeedFactor;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -5612,7 +5674,6 @@ class TouchpadConfigurationObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(0, _tapToClickEnabled);
     fbBuilder.addBool(1, _naturalScrollEnabled);
     fbBuilder.addFloat64(2, _scrollSpeedFactor);
-    fbBuilder.addFloat64(3, _scrollingLayoutSwipeSpeedFactor);
     return fbBuilder.endTable();
   }
 

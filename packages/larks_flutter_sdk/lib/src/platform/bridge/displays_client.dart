@@ -129,6 +129,7 @@ final class BridgeDisplaysClient {
     required List<int> monitorIds,
     required double systemBarThickness,
     required double maximizePadding,
+    double oppositeBarThickness = 0,
   }) {
     final requestId = _context.platform.nextRequestId();
     final bytes = _context.codec.encodeSystemBarConfiguration(
@@ -137,6 +138,7 @@ final class BridgeDisplaysClient {
       monitorIds: monitorIds,
       systemBarThickness: systemBarThickness,
       maximizePadding: maximizePadding,
+      oppositeBarThickness: oppositeBarThickness,
     );
     if (bytes == null) {
       return Future<DisplayLayout?>.value(null);

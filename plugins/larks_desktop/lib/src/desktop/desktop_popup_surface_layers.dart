@@ -23,7 +23,6 @@ class DesktopPopupSurfaceLayers extends StatelessWidget {
     required this.offscreenMinimized,
     required this.overviewActive,
     required this.overview,
-    required this.switching,
     required this.motionDuration,
   });
 
@@ -34,7 +33,6 @@ class DesktopPopupSurfaceLayers extends StatelessWidget {
   final bool offscreenMinimized;
   final bool overviewActive;
   final bool overview;
-  final bool switching;
   final Duration motionDuration;
 
   @override
@@ -88,7 +86,7 @@ class DesktopPopupSurfaceLayers extends StatelessWidget {
                 livePlacementFrame: placement.frame,
               )
             : this.frame;
-        final transformed = overview || switching || offscreenMinimized;
+        final transformed = overview || offscreenMinimized;
         final outputClip = desktopOutputClip(
           activelyDragging: placement.dragging,
           outputRect: outputPixelGrid?.logicalRect,
@@ -150,11 +148,9 @@ class DesktopPopupSurfaceLayers extends StatelessWidget {
                             : null,
                         placementObjectId: placement.objectId,
                         overview: overview,
-                        switching: switching,
                         offscreenMinimized: offscreenMinimized,
                         dragging: placement.dragging,
                         resizing: placement.resizing,
-                        layoutPreviewing: placement.layoutPreviewing,
                         pixelAlignmentInset: 0.0,
                         pixelGridScale: devicePixelRatio,
                         pixelGridOrigin: pixelGridOrigin,

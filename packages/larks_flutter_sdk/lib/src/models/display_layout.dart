@@ -52,6 +52,7 @@ class DisplayLayout {
     required this.systemBarSide,
     required this.outputs,
     this.systemBarThickness = 0.0,
+    this.oppositeBarThickness = 0.0,
     this.maximizePadding = 0.0,
   });
 
@@ -95,6 +96,9 @@ class DisplayLayout {
   final int systemBarMonitorId;
   final SystemBarSide systemBarSide;
   final double systemBarThickness;
+
+  /// What a second bar takes on the edge opposite the system bar.
+  final double oppositeBarThickness;
 
   /// Logical pixels of breathing room between a maximized window and every
   /// output edge the system bar does not occupy. Zero keeps maximized
@@ -231,11 +235,24 @@ class DisplayLayout {
             math.min(outputRect.width, outputRect.height) / 4.0,
           )
         : 0.0;
+    // The second bar replaces the padding on its edge.
+    double far(SystemBarSide side, double extent) =>
+        oppositeBarThickness > 0.0 && barSide == side
+        ? math.min(oppositeBarThickness, extent / 4.0)
+        : padding;
     return Rect.fromLTRB(
-      barSide == SystemBarSide.left ? bar.right : outputRect.left + padding,
-      barSide == SystemBarSide.top ? bar.bottom : outputRect.top + padding,
-      barSide == SystemBarSide.right ? bar.left : outputRect.right - padding,
-      barSide == SystemBarSide.bottom ? bar.top : outputRect.bottom - padding,
+      barSide == SystemBarSide.left
+          ? bar.right
+          : outputRect.left + far(SystemBarSide.right, outputRect.width),
+      barSide == SystemBarSide.top
+          ? bar.bottom
+          : outputRect.top + far(SystemBarSide.bottom, outputRect.height),
+      barSide == SystemBarSide.right
+          ? bar.left
+          : outputRect.right - far(SystemBarSide.left, outputRect.width),
+      barSide == SystemBarSide.bottom
+          ? bar.top
+          : outputRect.bottom - far(SystemBarSide.top, outputRect.height),
     );
   }
 
@@ -271,6 +288,7 @@ class DisplayLayout {
     systemBarMonitorIds: systemBarMonitorIds,
     systemBarSide: systemBarSide,
     systemBarThickness: systemBarThickness,
+    oppositeBarThickness: oppositeBarThickness,
     maximizePadding: maximizePadding,
     outputs: [
       for (final output in outputs)
@@ -293,6 +311,7 @@ class DisplayLayout {
     required List<int> monitorIds,
     double? thickness,
     double? windowPadding,
+    double? oppositeThickness,
   }) {
     final selected = List<int>.unmodifiable(monitorIds);
     final primary = selected.contains(tickerMonitorId)
@@ -311,6 +330,7 @@ class DisplayLayout {
       systemBarMonitorIds: selected,
       systemBarSide: side,
       systemBarThickness: thickness ?? systemBarThickness,
+      oppositeBarThickness: oppositeThickness ?? oppositeBarThickness,
       maximizePadding: windowPadding ?? maximizePadding,
       outputs: outputs,
     );

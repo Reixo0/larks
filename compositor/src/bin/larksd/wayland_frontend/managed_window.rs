@@ -22,6 +22,70 @@ use tracing::warn;
 
 use super::{KeyboardFocusTarget, WindowIdentity};
 
+/// How long an X11 app may take to draw one size of a resize before it is told
+/// the next one anyway.
+#[cfg(feature = "xwayland")]
+const X11_RESIZE_PATIENCE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The sizes an X11 window is told while a pointer resizes it: one at a time,
+/// the next once the app has drawn the last. Told every size on the way, a
+/// slow app draws them all long after the pointer passed, and its contents
+/// seem to move the wrong way.
+#[cfg(feature = "xwayland")]
+#[derive(Debug, Default)]
+struct X11ResizePace {
+    active: bool,
+    told: Option<(Size<i32, Logical>, std::time::Instant)>,
+    next: Option<Rectangle<i32, Logical>>,
+}
+
+#[cfg(feature = "xwayland")]
+impl X11ResizePace {
+    /// The rectangle to tell the app now, if it is ready for another.
+    fn offer(
+        &mut self,
+        target: Rectangle<i32, Logical>,
+        drawn: Size<i32, Logical>,
+        now: std::time::Instant,
+    ) -> Option<Rectangle<i32, Logical>> {
+        self.next = Some(target);
+        self.advance(drawn, now)
+    }
+
+    fn advance(
+        &mut self,
+        drawn: Size<i32, Logical>,
+        now: std::time::Instant,
+    ) -> Option<Rectangle<i32, Logical>> {
+        let waiting = self.told.is_some_and(|(size, since)| {
+            size != drawn && now.duration_since(since) < X11_RESIZE_PATIENCE
+        });
+        if waiting {
+            return None;
+        }
+        let next = self.next.take()?;
+        self.told = Some((next.size, now));
+        Some(next)
+    }
+}
+
+#[cfg(feature = "xwayland")]
+fn with_x11_resize_pace<T>(surface: &X11Surface, run: impl FnOnce(&mut X11ResizePace) -> T) -> T {
+    let pace = surface
+        .user_data()
+        .get_or_insert_threadsafe(std::sync::Mutex::<X11ResizePace>::default);
+    run(&mut pace.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+}
+
+/// Tells an app one size of a resize; one that can say when it has drawn it
+/// shows nothing half done until then.
+#[cfg(feature = "xwayland")]
+fn send_x11_resize(surface: &X11Surface, target: Rectangle<i32, Logical>) {
+    if let Err(error) = surface.configure_with_sync(target, Some(X11_RESIZE_PATIENCE)) {
+        warn!(%error, window = surface.window_id(), "could not configure resized window");
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ResizeConfigureIntent {
     NotNeeded,
@@ -159,6 +223,8 @@ pub(super) struct ClientWindowState {
 pub(super) struct ManagedWindowFacts {
     pub(super) client_state: ClientWindowState,
     pub(super) server_side_decorated: bool,
+    /// The app leaves its title bar to the shell.
+    pub(super) title_bar: bool,
     pub(super) auxiliary: bool,
     pub(super) override_redirect: bool,
     pub(super) minimum_size: Size<i32, Logical>,
@@ -235,6 +301,8 @@ impl<'a> ManagedWindow<'a> {
                         resizing: toplevel_has_state(toplevel, xdg_toplevel::State::Resizing),
                     },
                     server_side_decorated: true,
+                    title_bar: super::handlers::title_bar_owner(toplevel.wl_surface())
+                        == super::handlers::TitleBarOwner::Shell,
                     auxiliary: false,
                     override_redirect: false,
                     minimum_size,
@@ -270,6 +338,13 @@ impl<'a> ManagedWindow<'a> {
                     // Only protocol-level popups and override-redirect surfaces
                     // are excluded from the managed toplevel frame.
                     server_side_decorated: !surface.is_override_redirect() && !protocol_popup,
+                    title_bar: !surface.is_decorated()
+                        && matches!(
+                            surface.window_type(),
+                            None | Some(
+                                WmWindowType::Normal | WmWindowType::Dialog | WmWindowType::Utility
+                            )
+                        ),
                     auxiliary,
                     override_redirect: surface.is_override_redirect(),
                     minimum_size: surface.min_size().unwrap_or_else(|| Size::from((0, 0))),
@@ -514,6 +589,19 @@ impl<'a> ManagedWindow<'a> {
         }
     }
 
+    /// Tells a Wayland app that the shell maximized it, with the next
+    /// configure: one that draws its own bar shows the button to go back.
+    pub(super) fn tell_maximized(&self, maximized: bool) {
+        if let ManagedWindowProtocol::Xdg(toplevel) = self.protocol
+            && maximized
+            && toplevel.wl_surface().is_alive()
+        {
+            toplevel.with_pending_state(|pending| {
+                pending.states.set(xdg_toplevel::State::Maximized);
+            });
+        }
+    }
+
     /// Performs the protocol handshake for a shell-owned geometry target.
     /// The target itself is applied once by `set_window_geometry_target`.
     pub(super) fn prepare_shell_geometry(&self, target: Rectangle<i32, Logical>) {
@@ -525,58 +613,6 @@ impl<'a> ManagedWindow<'a> {
                     pending.size = Some(size);
                 });
                 send_paced_resize_configure(toplevel, false);
-            }
-            #[cfg(feature = "xwayland")]
-            ManagedWindowProtocol::X11(_) => {}
-        }
-    }
-
-    /// Performs the protocol handshake for a compositor-owned tile target.
-    pub(super) fn prepare_tiled_geometry(
-        &self,
-        target: Rectangle<i32, Logical>,
-        force_resize: bool,
-        maximized: bool,
-    ) {
-        match self.protocol {
-            ManagedWindowProtocol::Xdg(toplevel) => {
-                let size = orient_size_for_surface(toplevel.wl_surface(), target.size);
-                let client_maximized = toplevel_has_state(toplevel, xdg_toplevel::State::Maximized);
-                let state_changed = toplevel.with_pending_state(|pending| {
-                    pending.states.unset(xdg_toplevel::State::Resizing);
-                    let changed = if maximized {
-                        pending.states.set(xdg_toplevel::State::Maximized)
-                    } else {
-                        pending.states.unset(xdg_toplevel::State::Maximized)
-                    };
-                    pending.size = Some(size);
-                    changed
-                });
-                if toplevel.is_initial_configure_sent()
-                    && (state_changed || client_maximized != maximized || force_resize)
-                {
-                    send_paced_resize_configure(toplevel, false);
-                }
-            }
-            #[cfg(feature = "xwayland")]
-            ManagedWindowProtocol::X11(surface) => {
-                if surface.is_maximized() != maximized {
-                    if let Err(error) = surface.set_maximized(maximized) {
-                        warn!(%error, window = surface.window_id(), maximized, "could not update maximize state for tiled window");
-                    }
-                }
-            }
-        }
-    }
-
-    pub(super) fn prepare_restore_size(&self, size: Size<i32, Logical>, force: bool) {
-        match self.protocol {
-            ManagedWindowProtocol::Xdg(toplevel) => {
-                let size = orient_size_for_surface(toplevel.wl_surface(), size);
-                toplevel.with_pending_state(|pending| pending.size = Some(size));
-                if toplevel.is_initial_configure_sent() {
-                    send_paced_resize_configure(toplevel, force);
-                }
             }
             #[cfg(feature = "xwayland")]
             ManagedWindowProtocol::X11(_) => {}
@@ -597,36 +633,17 @@ impl<'a> ManagedWindow<'a> {
             });
             send_paced_resize_configure(toplevel, false);
         }
-    }
-
-    /// Requests a speculative client size for a layout drop preview.
-    ///
-    /// The frontend deliberately keeps its authoritative geometry contract
-    /// unchanged. XDG clients receive normal interactive-resize state while
-    /// X11 clients need the complete temporary ConfigureWindow rectangle.
-    #[cfg(feature = "flutter")]
-    pub(super) fn prepare_layout_preview(&self, target: Rectangle<i32, Logical>, finished: bool) {
-        match self.protocol {
-            ManagedWindowProtocol::Xdg(toplevel) if toplevel.wl_surface().is_alive() => {
-                toplevel.with_pending_state(|pending| {
-                    if finished {
-                        pending.states.unset(xdg_toplevel::State::Resizing);
-                    } else {
-                        pending.states.set(xdg_toplevel::State::Resizing);
-                    }
-                    pending.size = Some(target.size);
-                });
-                send_paced_resize_configure(toplevel, false);
-            }
-            #[cfg(feature = "xwayland")]
-            ManagedWindowProtocol::X11(surface)
-                if !surface.is_override_redirect() && surface.last_configure() != target =>
-            {
-                if let Err(error) = surface.configure(target) {
-                    warn!(%error, window = surface.window_id(), "could not configure layout preview geometry");
+        // The rectangle itself follows in `prepare_geometry_target`; the last
+        // one goes out at once, whatever the app still draws.
+        #[cfg(feature = "xwayland")]
+        if let ManagedWindowProtocol::X11(surface) = self.protocol {
+            with_x11_resize_pace(surface, |pace| {
+                if finished {
+                    *pace = X11ResizePace::default();
+                } else {
+                    pace.active = true;
                 }
-            }
-            _ => {}
+            });
         }
     }
 
@@ -657,7 +674,9 @@ impl<'a> ManagedWindow<'a> {
                 ResizeConfigureSnapshot::read(toplevel).in_flight()
             }
             #[cfg(feature = "xwayland")]
-            ManagedWindowProtocol::X11(_) => false,
+            ManagedWindowProtocol::X11(surface) => {
+                with_x11_resize_pace(surface, |pace| pace.active)
+            }
         }
     }
 
@@ -667,7 +686,16 @@ impl<'a> ManagedWindow<'a> {
                 send_paced_resize_configure(toplevel, false);
             }
             #[cfg(feature = "xwayland")]
-            ManagedWindowProtocol::X11(_) => {}
+            ManagedWindowProtocol::X11(surface) => {
+                let next = with_x11_resize_pace(surface, |pace| {
+                    pace.active
+                        .then(|| pace.advance(surface.geometry().size, std::time::Instant::now()))
+                        .flatten()
+                });
+                if let Some(next) = next {
+                    send_x11_resize(surface, next);
+                }
+            }
         }
     }
 
@@ -677,6 +705,18 @@ impl<'a> ManagedWindow<'a> {
     pub(super) fn prepare_geometry_target(&self, target: Rectangle<i32, Logical>, force: bool) {
         #[cfg(feature = "xwayland")]
         {
+            if let ManagedWindowProtocol::X11(surface) = self.protocol
+                && !surface.is_override_redirect()
+                && with_x11_resize_pace(surface, |pace| pace.active)
+            {
+                let next = with_x11_resize_pace(surface, |pace| {
+                    pace.offer(target, surface.geometry().size, std::time::Instant::now())
+                });
+                if let Some(next) = next {
+                    send_x11_resize(surface, next);
+                }
+                return;
+            }
             if let ManagedWindowProtocol::X11(surface) = self.protocol
                 && !surface.is_override_redirect()
                 && (force || surface.last_configure() != target)
@@ -794,6 +834,27 @@ pub(super) fn toplevel_has_state(
 mod tests {
     use super::*;
 
+    #[cfg(feature = "xwayland")]
+    #[test]
+    fn an_x11_app_is_told_the_next_size_once_it_drew_the_last() {
+        use std::time::{Duration, Instant};
+        let size = |w| Size::<i32, Logical>::from((w, 500));
+        let rect = |w| Rectangle::<i32, Logical>::new((0, 0).into(), size(w));
+        let start = Instant::now();
+        let mut pace = X11ResizePace::default();
+        assert_eq!(pace.offer(rect(910), size(900), start), Some(rect(910)));
+        assert_eq!(pace.offer(rect(920), size(900), start), None);
+        assert_eq!(pace.offer(rect(930), size(900), start), None);
+        // Drawn: only the newest size goes out.
+        assert_eq!(pace.advance(size(910), start), Some(rect(930)));
+        assert_eq!(pace.advance(size(930), start), None);
+        // An app that never takes the size does not hold up the drag.
+        assert_eq!(pace.offer(rect(940), size(930), start), Some(rect(940)));
+        assert_eq!(pace.offer(rect(950), size(930), start), None);
+        let late = start + X11_RESIZE_PATIENCE + Duration::from_millis(1);
+        assert_eq!(pace.advance(size(930), late), Some(rect(950)));
+    }
+
     fn sized(width: i32) -> ToplevelState {
         ToplevelState {
             size: Some(Size::from((width, 600))),
@@ -813,7 +874,13 @@ mod tests {
         let sent = dragged(900);
         for width in [910, 920, 930] {
             assert_eq!(
-                resize_configure_intent(Some(&dragged(width)), &sent, Some(&committed), false, true),
+                resize_configure_intent(
+                    Some(&dragged(width)),
+                    &sent,
+                    Some(&committed),
+                    false,
+                    true
+                ),
                 ResizeConfigureIntent::Throttled
             );
         }

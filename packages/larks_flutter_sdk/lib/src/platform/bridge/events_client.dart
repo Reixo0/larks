@@ -131,6 +131,10 @@ final class BridgeEventsClient {
           wire.ShellActionKind.GameMenu => LarksShellAction.gameMenu,
           wire.ShellActionKind.GameGuide => LarksShellAction.gameGuide,
           wire.ShellActionKind.RunAction => LarksShellAction.runAction,
+          wire.ShellActionKind.FilesDragged => LarksShellAction.filesDragged,
+          wire.ShellActionKind.FilesDropped => LarksShellAction.filesDropped,
+          wire.ShellActionKind.FilesDragEnded =>
+            LarksShellAction.filesDragEnded,
         };
         if (!_shellActions.isClosed) {
           _shellActions.add(
@@ -149,6 +153,8 @@ final class BridgeEventsClient {
               quarterTurns: payload.quarterTurns,
               backLuma: payload.backLuma,
               run: payload.runAction,
+              paths: payload.paths ?? const [],
+              at: Offset(payload.x, payload.y),
             ),
           );
         }

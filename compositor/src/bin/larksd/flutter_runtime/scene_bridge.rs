@@ -60,10 +60,19 @@ impl FlutterRuntime {
         restored_window_ids: &BTreeSet<u64>,
     ) -> Result<SyncedWaylandScene, Box<dyn Error>> {
         self.changed_texture_scratch.clear();
+        let (outputs, engine_scale) = (&self.render_outputs, self.device_pixel_ratio);
         self.handler.update_native_window_plans(
             &mut windows,
             &frames,
-            self.device_pixel_ratio,
+            |window| {
+                let place = [
+                    window.geometry_x,
+                    window.geometry_y,
+                    window.geometry_width,
+                    window.geometry_height,
+                ];
+                renderer::scale_at(outputs, place).unwrap_or(engine_scale)
+            },
             &mut self.changed_texture_scratch,
         );
         self.rebuild_texture_output_membership(&windows);

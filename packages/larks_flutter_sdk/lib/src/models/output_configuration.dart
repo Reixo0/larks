@@ -37,20 +37,6 @@ enum LarksOutputTransform {
   }
 }
 
-enum LarksScrollingLayoutAxis {
-  auto,
-  horizontal,
-  vertical;
-
-  static LarksScrollingLayoutAxis fromWire(Object? value) {
-    return values.firstWhere(
-      (axis) => axis.name == value,
-      orElse: () =>
-          throw FormatException('Unknown scrolling layout axis: $value'),
-    );
-  }
-}
-
 class LarksOutputMode {
   const LarksOutputMode({
     required this.width,
@@ -101,7 +87,6 @@ class LarksOutputCapabilities {
     required this.mode,
     required this.scale,
     required this.transform,
-    required this.scrollingLayoutAxis,
     required this.adaptiveSync,
     required this.persistent,
   });
@@ -114,7 +99,6 @@ class LarksOutputCapabilities {
       mode: _bool(json, 'mode'),
       scale: _bool(json, 'scale'),
       transform: _bool(json, 'transform'),
-      scrollingLayoutAxis: _bool(json, 'scrolling_layout_axis'),
       adaptiveSync: _bool(json, 'adaptive_sync'),
       persistent: _bool(json, 'persistent'),
     );
@@ -126,7 +110,6 @@ class LarksOutputCapabilities {
   final bool mode;
   final bool scale;
   final bool transform;
-  final bool scrollingLayoutAxis;
   final bool adaptiveSync;
   final bool persistent;
 }
@@ -145,7 +128,6 @@ class LarksOutput {
     required this.logicalHeight,
     required this.scale,
     required this.transform,
-    required this.scrollingLayoutAxis,
     required this.adaptiveSyncSupported,
     required this.adaptiveSync,
     required this.currentMode,
@@ -170,9 +152,6 @@ class LarksOutput {
       logicalHeight: _positiveInt(json, 'logical_height'),
       scale: _positiveDouble(json, 'scale'),
       transform: LarksOutputTransform.fromWire(json['transform']),
-      scrollingLayoutAxis: LarksScrollingLayoutAxis.fromWire(
-        json['scrolling_layout_axis'],
-      ),
       adaptiveSyncSupported: _bool(json, 'adaptive_sync_supported'),
       adaptiveSync: _bool(json, 'adaptive_sync'),
       currentMode: currentMode == null
@@ -194,7 +173,6 @@ class LarksOutput {
   final int logicalHeight;
   final double scale;
   final LarksOutputTransform transform;
-  final LarksScrollingLayoutAxis scrollingLayoutAxis;
   final bool adaptiveSyncSupported;
   final bool adaptiveSync;
   final LarksOutputMode? currentMode;
@@ -225,7 +203,6 @@ class LarksOutput {
     int? y,
     double? scale,
     LarksOutputTransform? transform,
-    LarksScrollingLayoutAxis? scrollingLayoutAxis,
     bool? adaptiveSync,
     LarksOutputMode? currentMode,
   }) {
@@ -251,7 +228,6 @@ class LarksOutput {
       logicalHeight: (height / nextScale).round().clamp(1, 0x7fffffff),
       scale: nextScale,
       transform: nextTransform,
-      scrollingLayoutAxis: scrollingLayoutAxis ?? this.scrollingLayoutAxis,
       adaptiveSyncSupported: adaptiveSyncSupported,
       adaptiveSync: adaptiveSync ?? this.adaptiveSync,
       currentMode: nextMode,
@@ -268,7 +244,6 @@ class LarksOutput {
     'mode': effectiveMode.toApplyJson(),
     'scale': scale,
     'transform': transform.wireName,
-    'scrolling_layout_axis': scrollingLayoutAxis.name,
     'adaptive_sync': adaptiveSync,
   };
 }

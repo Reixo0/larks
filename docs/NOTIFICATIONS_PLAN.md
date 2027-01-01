@@ -194,8 +194,7 @@ Status: code done 2026-10-24, deployed on aston 2026-10-24, not validated yet.
 ## Validation
 
 - Rust: larksd store tests, `larksdroid-wayland/src/notifications/tests.rs`.
-- Dart: reducer and group tests through the `dart_shell` test wrapper;
-  `tool/benchmark_notification_reducer.dart`.
+- Dart: reducer and group tests through the `dart_shell` test wrapper.
 - Android: `tests/notification-probe` takes the extras `title`, `group`,
   `summary`, `progress`, `alertonce`, `nointent` and `sender` (MessagingStyle)
   on `post`; repost an `id` for updates.

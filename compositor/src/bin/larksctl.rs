@@ -21,6 +21,7 @@ const PROTOCOL_VERSION: u32 = 1;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(25);
 const MODE_SWITCH_TIMEOUT: Duration = Duration::from_secs(30);
+const VIRTUAL_DISPLAY_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(75);
 const LARKS_GIT_REMOTE: &str = "https://github.com/Reixo0/larks.git";
 const UI_SOURCE_MARKER: &str = ".larks-ui-source.json";
@@ -81,6 +82,15 @@ fn executable_on_path(name: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod installed_path_tests {
     use super::*;
+
+    #[test]
+    fn virtual_display_modes_parse() {
+        assert_eq!(parse_mode("1920x1080@120").unwrap(), (1920, 1080, 120));
+        assert_eq!(parse_mode("1280x720").unwrap(), (1280, 720, 60));
+        for wrong in ["", "1920", "1920x", "1920x1080@", "ax1@60"] {
+            assert!(parse_mode(wrong).is_err(), "{wrong:?}");
+        }
+    }
 
     #[test]
     fn derives_resources_from_the_executable_prefix() {
@@ -147,9 +157,12 @@ enum Command {
     ColorCorrection(Option<bool>),
     /// Switch an output, or `None` for the state.
     Hdr(Option<(String, HdrSwitch)>),
+    /// Show, switch on at a size and rate, or switch off the virtual display.
+    Virtual(Option<Option<(u32, u32, u32)>>),
     ColorLut(Option<Option<PathBuf>>),
     AppLuts,
     ColorTune,
+    LockPreview,
     AppLut {
         app_id: String,
         path: Option<PathBuf>,
@@ -157,7 +170,6 @@ enum Command {
     UiStatus,
     UiSetup(Option<PathBuf>),
     UiWorkspace(PathBuf),
-    UiActivate(PathBuf),
     UiLive(bool),
     UiAction {
         method: &'static str,
@@ -243,6 +255,7 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
         ["color", "lut", "clear"] => Ok(Command::ColorLut(Some(None))),
         ["color", "apps"] => Ok(Command::AppLuts),
         ["color", "tune"] => Ok(Command::ColorTune),
+        ["lock-preview"] => Ok(Command::LockPreview),
         ["color", "app", app_id, "lut", "load", _] => Ok(Command::AppLut {
             app_id: (*app_id).to_owned(),
             path: Some(lut_path(&arguments[5])?),
@@ -288,10 +301,12 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
                 HdrSwitch::On { white, primaries },
             ))))
         }
+        ["virtual"] | ["virtual", "status"] => Ok(Command::Virtual(None)),
+        ["virtual", "off"] => Ok(Command::Virtual(Some(None))),
+        ["virtual", "on", mode] => Ok(Command::Virtual(Some(Some(parse_mode(mode)?)))),
         ["ui"] | ["ui", "status"] => Ok(Command::UiStatus),
         ["ui", "setup"] => Ok(Command::UiSetup(None)),
         ["ui", "setup", _] => Ok(Command::UiSetup(Some(PathBuf::from(&arguments[2])))),
-        ["ui", "activate", _] => Ok(Command::UiActivate(PathBuf::from(&arguments[2]))),
         ["ui", "workspace", _] => Ok(Command::UiWorkspace(PathBuf::from(&arguments[2]))),
         ["ui", "live", value] | ["ui", "dev", value] => Ok(Command::UiLive(parse_switch(value)?)),
         ["ui", "auto-reload", value] => Ok(Command::UiAutoReload(parse_switch(value)?)),
@@ -320,6 +335,52 @@ fn parse_command(arguments: Vec<OsString>) -> Result<Command, CliError> {
             "unknown command {}",
             words.join(" ")
         ))),
+    }
+}
+
+/// `1920x1080@60`, or `1920x1080` for 60 Hz.
+fn parse_mode(value: &str) -> Result<(u32, u32, u32), CliError> {
+    let (size, refresh) = value.split_once('@').unwrap_or((value, "60"));
+    size.split_once('x')
+        .and_then(|(width, height)| {
+            Some((
+                width.parse().ok()?,
+                height.parse().ok()?,
+                refresh.parse().ok()?,
+            ))
+        })
+        .ok_or_else(|| CliError::usage(format!("expected WIDTHxHEIGHT@HZ, got {value:?}")))
+}
+
+/// Waits until the outputs in use are the ones asked for, so that a command
+/// run after this one finds the display there.
+fn await_virtual_display(client: &mut ControlClient) -> Result<Value, CliError> {
+    let deadline = Instant::now() + VIRTUAL_DISPLAY_TIMEOUT;
+    loop {
+        let state = client.request("virtual_display.get", Value::Null)?.result;
+        if state["ready"] == Value::Bool(true) {
+            return Ok(state);
+        }
+        if Instant::now() >= deadline {
+            return Err(CliError::usage(
+                "the virtual display did not change in time; see larksd's log".to_owned(),
+            ));
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+}
+
+fn print_virtual_display(state: &Value) {
+    if state["enabled"] == Value::Bool(true) {
+        println!(
+            "Virtual display {}: {}x{} at {} Hz",
+            state["output"].as_str().unwrap_or_default(),
+            state["width"],
+            state["height"],
+            state["refresh_hz"]
+        );
+    } else {
+        println!("Virtual display: off");
     }
 }
 
@@ -383,6 +444,12 @@ fn execute(client: &mut ControlClient, options: &Options) -> Result<(), CliError
                 print_json(&response.result)?;
             }
         }
+        Command::LockPreview => {
+            let response = client.request("lock.preview", Value::Null)?;
+            if options.json {
+                print_json(&response.result)?;
+            }
+        }
         Command::AppLuts => {
             let response = client.request("color.app.lut.get", Value::Null)?;
             if options.json {
@@ -421,6 +488,30 @@ fn execute(client: &mut ControlClient, options: &Options) -> Result<(), CliError
                 print_json(&response.result)?;
             } else {
                 print_desktop_lut(&response.result);
+            }
+        }
+        Command::Virtual(change) => {
+            let mut state = match change {
+                None => client.request("virtual_display.get", Value::Null)?,
+                Some(None) => client.request("virtual_display.set", json!({"enabled": false}))?,
+                Some(Some((width, height, refresh_hz))) => client.request(
+                    "virtual_display.set",
+                    json!({
+                        "enabled": true,
+                        "width": width,
+                        "height": height,
+                        "refresh_hz": refresh_hz,
+                    }),
+                )?,
+            }
+            .result;
+            if change.is_some() && options.wait {
+                state = await_virtual_display(client)?;
+            }
+            if options.json {
+                print_json(&state)?;
+            } else {
+                print_virtual_display(&state);
             }
         }
         Command::Hdr(change) => {
@@ -462,17 +553,6 @@ fn execute(client: &mut ControlClient, options: &Options) -> Result<(), CliError
         }
         Command::UiSetup(destination) => {
             setup_ui_workspace(client, options, destination.as_deref())?;
-        }
-        Command::UiActivate(path) => {
-            let bundle = fs::canonicalize(path).map_err(CliError::io)?;
-            let response = client.request("ui.activate", json!({"path": bundle}))?;
-            let result = finish_ui_action(
-                client,
-                response,
-                options.wait.then_some("custom_optimized"),
-                options.json,
-            )?;
-            emit_ui_result(&result, options.json, true)?;
         }
         Command::UiWorkspace(path) => {
             let workspace = validate_workspace(path)?;
@@ -1752,6 +1832,10 @@ Commands:
   color app APP_ID lut load FILE Grade one app's windows with a .cube LUT
   color app APP_ID lut clear     Remove an app's LUT
   color tune                     Open the color tuning editor
+  lock-preview                   Show or close the monitor's lock screen, without locking
+  virtual                        Show the virtual display's state
+  virtual on WIDTHxHEIGHT@HZ     Add a display without hardware, for streaming
+  virtual off                    Remove it
   ui status                      Show detailed Flutter runtime state
   ui setup [PATH]                Create, prepare and start an editable Larks UI
   ui workspace PATH              Select a Flutter source workspace
@@ -1761,7 +1845,6 @@ Commands:
   ui profile                     Activate the prepared AOT profile UI
   ui build                       Alias for 'ui profile'
   ui restore                     Restore the packaged optimized UI
-  ui activate BUNDLE             Activate a sealed release plugin composition
   ui revert                      Restore the last working custom UI
   ui auto-reload on|off          Configure native source watching
   ui vm-service                  Print the authenticated loopback VM-service URI

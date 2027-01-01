@@ -113,17 +113,10 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.14"
-  larks_clock:
-    dependency: "direct main"
-    description:
-      path: "../plugins/larks_clock"
-      relative: true
-    source: path
-    version: "0.0.0"
   larks_clock_ui:
     dependency: transitive
     description:
-      path: "../plugins/larks_clock/ui"
+      path: "../packages/larks_clock_ui"
       relative: true
     source: path
     version: "0.0.0"

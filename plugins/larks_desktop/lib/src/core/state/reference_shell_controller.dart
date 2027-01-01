@@ -22,6 +22,7 @@ import 'over_lock_window.dart';
 import '../output/phone_desk.dart';
 import '../output/phone_desk_input.dart';
 import 'reference_shell_metrics.dart';
+import 'reference_shell_presentation.dart';
 import 'reference_shell_profile.dart';
 import '../../phone/shade/shade_back.dart';
 import '../../phone/state/unlock_then.dart';
@@ -112,12 +113,23 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     ];
   }
 
+  /// Whether the mobile shell is what the user sees: it was started as a
+  /// phone and is not showing the desktop instead.
+  bool get _showsPhone =>
+      _automaticSoftwareKeyboard &&
+      ref.read(referenceShellPresentationProvider) ==
+          ReferenceShellProfile.mobile;
+
   /// On the phone, an app the user left, by going home or for another app,
   /// is minimized: Larks suspends it, stops its frames and keeps showing its
   /// last one. Recents alone leaves the app in front, as does the lock
   /// screen; focusing it again restores it.
+  ///
+  /// The desktop shows several windows at once, so it never applies there:
+  /// not on a desk beside the phone, whose windows are not in this state's
+  /// own, nor when the whole session shows the desktop.
   void _minimizeLeftApp(int? previous, ReferenceShellState next) {
-    if (!_automaticSoftwareKeyboard ||
+    if (!_showsPhone ||
         previous == null ||
         previous == next.foregroundObjectId) {
       return;
@@ -457,6 +469,8 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     memory.retainOnly(next.openAppWindowsByObjectId.keys);
     final from = previous.foregroundObjectId;
     final to = next.foregroundObjectId;
+    // A prompt's keyboard is neither app's: it stays, and none remembers it.
+    if (next.systemOverlay != null) return;
     if (from != null) {
       if (previous.edgePanelVisible && !_shellEditorHoldsKeyboard) {
         memory.remember(from);
@@ -513,13 +527,16 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       return;
     }
     // Text fields on a desk take the desk's keyboard, never the phone's.
-    if (state.desk.foregroundObjectId != null &&
+    // A prompt on the phone is typed into on the phone all the same.
+    final prompted = state.systemOverlay != null;
+    if (!prompted &&
+        state.desk.foregroundObjectId != null &&
         ref.read(phoneDeskProvider) != null) {
       return;
     }
     // In recents the keyboard stays on its app's card whatever its editor
     // does; leaving recents settles it.
-    if (state.overviewVisible) {
+    if (state.overviewVisible && !prompted) {
       _automaticSoftwareKeyboardCloseTimer?.cancel();
       _automaticSoftwareKeyboardCloseTimer = null;
       return;
@@ -679,12 +696,28 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
         !identical(previous.windows, platform.windows) ||
         !identical(previous.layerSurfaces, platform.layerSurfaces);
     state = state.copyWith(platform: platform, desk: desk);
+    _notePartInUse(native);
     if (previous.locked != platform.locked) _resetSecurePresentation();
     if (windowsChanged) _reconcileWindowSnapshot();
     if (previous.activationRevision != platform.activationRevision) {
       final window = platform.foregroundWindow;
       if (window != null) _handleNativeWindowActivated(window.windowId);
     }
+  }
+
+  int _seenActivation = 0;
+
+  /// An app the user goes to makes its screen the one in use: the shell sees
+  /// no press inside an app itself.
+  void _notePartInUse(ShellState native) {
+    if (native.activationRevision == _seenActivation) return;
+    _seenActivation = native.activationRevision;
+    final window = native.foregroundWindow;
+    final split = ref.read(phoneDeskProvider);
+    if (window == null || split == null) return;
+    ref
+        .read(activeShellPartProvider.notifier)
+        .note(split.onDesk(window) ? ShellPart.desk : ShellPart.phone);
   }
 
   /// What opened each app, for where closing it leads.
@@ -695,7 +728,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
   /// the apps keep what they show.
   bool _returnToOrigin(int? closed) {
     if (closed == null ||
-        !_automaticSoftwareKeyboard ||
+        !_showsPhone ||
         state.launchRequest != null ||
         state.overviewVisible ||
         state.lockLayerVisible ||
@@ -731,7 +764,8 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
       // in front keeps the keyboard it came back with.
       final keepKeyboard =
           state.edgePanelVisible &&
-          state.foregroundObjectId == launchWindow.objectId;
+          (state.foregroundObjectId == launchWindow.objectId ||
+              state.systemOverlay != null);
       state = state.copyWith(
         overviewVisible: false,
         quickSettingsDragActive: false,
@@ -1199,6 +1233,7 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
     }
     // The app whose card carried the keyboard into recents gets it back.
     final keepKeyboard =
+        (state.edgePanelVisible && state.systemOverlay != null) ||
         (state.edgePanelVisible &&
             _keyboardCardId == window.objectId &&
             (_lastTextInput?.inputPanelVisible ?? false)) ||
@@ -1698,7 +1733,10 @@ class ReferenceShellController extends Notifier<ReferenceShellState>
   }
 
   void openEdgePanel() {
-    if (!state.locked && ref.read(inputDeckProvider).activeOutput != null) {
+    // The deck leaves for a prompt, which may ask for its keyboard first.
+    if (!state.locked &&
+        state.systemOverlay == null &&
+        ref.read(inputDeckProvider).activeOutput != null) {
       return;
     }
     if (state.edgePanelVisible &&

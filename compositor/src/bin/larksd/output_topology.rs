@@ -1,35 +1,6 @@
 //! Connector discovery, output-control validation, and topology projection.
 
 use super::*;
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum ScrollingLayoutAxis {
-    #[default]
-    Auto,
-    Horizontal,
-    Vertical,
-}
-
-impl ScrollingLayoutAxis {
-    pub(super) const fn settings_name(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Horizontal => "horizontal",
-            Self::Vertical => "vertical",
-        }
-    }
-
-    pub(super) fn from_settings_name(name: &str) -> Option<Self> {
-        match name {
-            "auto" => Some(Self::Auto),
-            "horizontal" => Some(Self::Horizontal),
-            "vertical" => Some(Self::Vertical),
-            _ => None,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct OutputModePreference {
@@ -45,7 +16,6 @@ pub(super) struct RuntimeOutputConfiguration {
     pub(super) modes: BTreeMap<String, OutputModePreference>,
     pub(super) scales_120: BTreeMap<String, u32>,
     pub(super) transforms: BTreeMap<String, OutputTransform>,
-    pub(super) scrolling_layout_axes: BTreeMap<String, ScrollingLayoutAxis>,
     /// Transient device rotation from steinerd. `transforms` remains
     /// the persistent panel-mount baseline.
     pub(super) sensor_rotation: OutputTransform,
@@ -96,7 +66,6 @@ impl RuntimeOutputConfiguration {
             modes,
             scales_120: options.scales_120.clone(),
             transforms: options.transforms.clone(),
-            scrolling_layout_axes: options.scrolling_layout_axes.clone(),
             sensor_rotation: OutputTransform::Normal,
             vrr_outputs: options.vrr_outputs.clone(),
             disabled_outputs: options.disabled_outputs.clone(),
@@ -162,7 +131,6 @@ impl RuntimeOutputConfiguration {
         copy(&mut self.modes, from, to);
         copy(&mut self.scales_120, from, to);
         copy(&mut self.transforms, from, to);
-        copy(&mut self.scrolling_layout_axes, from, to);
         copy_set(&mut self.vrr_outputs, from, to);
         copy_set(&mut self.disabled_outputs, from, to);
     }
@@ -190,13 +158,6 @@ impl RuntimeOutputConfiguration {
         } else {
             effective
         }
-    }
-
-    pub(super) fn scrolling_layout_axis(&self, name: &str) -> ScrollingLayoutAxis {
-        self.scrolling_layout_axes
-            .get(name)
-            .copied()
-            .unwrap_or_default()
     }
 }
 
@@ -307,7 +268,7 @@ pub(super) fn configured_outputs(
     });
     named.truncate(max_outputs);
 
-    let outputs = named
+    let mut outputs = named
         .into_iter()
         .map(|(name, connector)| {
             let vrr_enabled = configuration.vrr_outputs.contains(&name);
@@ -376,6 +337,11 @@ pub(super) fn configured_outputs(
             })
         })
         .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+    // Never alone: it takes its pixel formats and the session its phone from
+    // a real display.
+    if !outputs.is_empty() && outputs.len() < max_outputs {
+        outputs.extend(virtual_output::connected(configuration));
+    }
     Ok(ConfiguredOutputs { outputs, selection })
 }
 
@@ -388,6 +354,7 @@ pub(super) fn output_control_state(
     persistence_available: bool,
     pending_confirmation: Option<output_control::OutputControlConfirmation>,
 ) -> Result<output_control::OutputControlState, Box<dyn Error>> {
+    virtual_output::note_running(scanouts);
     let snapshot = topology.snapshot();
     let mut outputs = Vec::new();
     let mut placement = HorizontalOutputPlacement::default();
@@ -477,7 +444,6 @@ pub(super) fn output_control_state(
             physical_height_mm,
             scale: f64::from(scale_120) / f64::from(SCALE_BASE),
             transform: output_transform_name(transform),
-            scrolling_layout_axis: configuration.scrolling_layout_axis(&name),
             adaptive_sync_supported,
             adaptive_sync,
             current_mode,
@@ -845,13 +811,6 @@ pub(super) fn configuration_from_output_request(
             name.clone(),
             current.baseline_transform(&name, effective_transform),
         );
-        if let Some(axis) = output.scrolling_layout_axis {
-            if axis == ScrollingLayoutAxis::Auto {
-                staged.scrolling_layout_axes.remove(&name);
-            } else {
-                staged.scrolling_layout_axes.insert(name.clone(), axis);
-            }
-        }
         if output.enabled {
             power.insert(
                 OutputId(u64::from(u32::from(connector.info.handle()))),
@@ -883,7 +842,7 @@ pub(super) fn configuration_from_output_request(
 }
 
 pub(super) fn stage_output_vrr(
-    surface: &DrmSurface,
+    surface: &virtual_output::DisplaySurface,
     output: &ConnectedOutput,
 ) -> Result<(), Box<dyn Error>> {
     if output.vrr_enabled {
@@ -1048,8 +1007,57 @@ fn output_specs(
         specs.push(spec);
     }
 
+    separate_live_outputs(&mut specs)?;
     normalize_live_output_positions(&mut specs)?;
     Ok(specs)
+}
+
+/// Moves outputs apart that would share pixels.
+///
+/// A saved position belongs to the size its neighbour had then. A phone turned
+/// sideways is wider than the place its monitor was saved beside, and so is an
+/// output whose scale or mode changed. Built-in panels stay; what overlaps
+/// them moves right, or down when it was placed mostly below. As with
+/// [`normalize_live_output_positions`], the saved positions stay as they are,
+/// so turning the phone back restores the layout.
+fn separate_live_outputs(outputs: &mut [OutputSpec]) -> Result<(), Box<dyn Error>> {
+    let mut order = (0..outputs.len()).collect::<Vec<_>>();
+    order.sort_by_key(|&index| {
+        let output = &outputs[index];
+        (
+            !output_policy::is_internal_panel(&output.name),
+            output.position.x,
+            output.position.y,
+        )
+    });
+    for placed in 1..order.len() {
+        let moving = order[placed];
+        // Every move goes right or down past one placed output, so this ends.
+        while let Some(&fixed) = order[..placed]
+            .iter()
+            .find(|&&fixed| outputs_overlap(&outputs[fixed], &outputs[moving]))
+        {
+            let from = outputs[moving].position;
+            let beside = outputs[fixed].position;
+            let rect = outputs[fixed].logical_rect();
+            let below =
+                i64::from(from.y) - i64::from(beside.y) > i64::from(from.x) - i64::from(beside.x);
+            let past = |start: i32, length: f64| {
+                i32::try_from(i64::from(start) + length.ceil() as i64)
+                    .map_err(|_| "output layout overflow")
+            };
+            outputs[moving].position = if below {
+                LogicalPoint::new(from.x, past(beside.y, rect.height)?)
+            } else {
+                LogicalPoint::new(past(beside.x, rect.width)?, from.y)
+            };
+        }
+    }
+    Ok(())
+}
+
+fn outputs_overlap(first: &OutputSpec, second: &OutputSpec) -> bool {
+    larks_core::topology::logical_rects_overlap(first.logical_rect(), second.logical_rect())
 }
 
 /// Rebase only the connected, in-memory layout to a non-negative origin.
@@ -1142,7 +1150,6 @@ mod tests {
             modes: BTreeMap::new(),
             scales_120: BTreeMap::new(),
             transforms: BTreeMap::new(),
-            scrolling_layout_axes: BTreeMap::new(),
             sensor_rotation: OutputTransform::Rotate270,
             vrr_outputs: BTreeSet::new(),
             disabled_outputs: BTreeSet::new(),
@@ -1175,6 +1182,81 @@ mod tests {
         // Unlocking resumes device rotation atop the saved manual baseline.
         configuration.sensor_rotation = OutputTransform::Normal;
         assert_eq!(configuration.effective_transform("DSI-1"), baseline);
+    }
+
+    #[test]
+    fn a_monitor_makes_room_for_a_phone_turned_sideways() {
+        let phone = |transform| OutputSpec {
+            transform,
+            ..output(
+                "DSI-1",
+                LogicalPoint::new(0, 0),
+                PixelSize::new(1_216, 2_688),
+                240,
+            )
+        };
+        let monitor = |x, y| {
+            output(
+                "DP-1",
+                LogicalPoint::new(x, y),
+                PixelSize::new(1_920, 1_080),
+                120,
+            )
+        };
+        let separated = |outputs: [OutputSpec; 2]| {
+            let mut live = outputs.to_vec();
+            separate_live_outputs(&mut live).unwrap();
+            assert!(!outputs_overlap(&live[0], &live[1]));
+            live.into_iter()
+                .find(|output| output.name == "DP-1")
+                .unwrap()
+                .position
+        };
+        // Upright, the saved place beside the phone is free.
+        let upright = OutputTransform::Normal;
+        let sideways = OutputTransform::Rotate90;
+        assert_eq!(
+            separated([monitor(608, 0), phone(upright)]),
+            LogicalPoint::new(608, 0)
+        );
+        assert_eq!(
+            separated([monitor(608, 0), phone(sideways)]),
+            LogicalPoint::new(1_344, 0)
+        );
+        // Saved below a sideways phone, which then stands upright.
+        assert_eq!(
+            separated([phone(upright), monitor(0, 608)]),
+            LogicalPoint::new(0, 1_344)
+        );
+    }
+
+    #[test]
+    fn a_moved_monitor_does_not_land_on_the_next_one() {
+        let monitor = |name: &str, x| {
+            output(
+                name,
+                LogicalPoint::new(x, 0),
+                PixelSize::new(1_920, 1_080),
+                120,
+            )
+        };
+        let mut live = vec![
+            monitor("DP-2", 2_528),
+            monitor("DP-1", 608),
+            OutputSpec {
+                transform: OutputTransform::Rotate270,
+                ..output(
+                    "DSI-1",
+                    LogicalPoint::new(0, 0),
+                    PixelSize::new(1_216, 2_688),
+                    240,
+                )
+            },
+        ];
+        separate_live_outputs(&mut live).unwrap();
+        assert_eq!(live[1].position, LogicalPoint::new(1_344, 0));
+        assert_eq!(live[0].position, LogicalPoint::new(3_264, 0));
+        assert_eq!(live[2].position, LogicalPoint::new(0, 0));
     }
 
     #[test]

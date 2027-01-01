@@ -60,7 +60,7 @@ pub(super) struct ConnectedOutput {
 
 pub(super) struct Scanout {
     pub(super) output: ConnectedOutput,
-    pub(super) surface: DrmSurface,
+    pub(super) surface: virtual_output::DisplaySurface,
     pub(super) plane_properties: AtlasPlaneProperties,
     pub(super) source_rect: PixelRect,
     pub(super) original_mode: Mode,
@@ -1153,8 +1153,9 @@ impl OutputSwapchains {
                 color = None;
                 hdr = None;
             }
-            if let Err(error) =
-                apply_connector_hdr(&allocator.drm_fd, scanout.output.connector, hdr)
+            if !scanout.surface.is_virtual()
+                && let Err(error) =
+                    apply_connector_hdr(&allocator.drm_fd, scanout.output.connector, hdr)
             {
                 warn!(output = %scanout.output.name, %error, "the display did not take the HDR signal; showing SDR");
                 if hdr.take().is_some() {
@@ -1389,14 +1390,6 @@ pub(super) struct FlutterLaunchConfiguration<'a> {
 
 #[cfg(feature = "flutter")]
 impl FlutterLauncher {
-    pub(super) fn plugin_rebuild_needed(&self) -> bool {
-        self.ui_development.plugin_rebuild_needed()
-    }
-
-    pub(super) fn ui_development_deadline(&self, now: Instant) -> Option<Instant> {
-        self.ui_development.plugin_health_deadline(now)
-    }
-
     pub(super) fn new(
         configuration: FlutterLaunchConfiguration<'_>,
         events: Sender<flutter_runtime::RuntimeEvent>,
@@ -1617,11 +1610,7 @@ impl FlutterLauncher {
                 larks_flutter_engine::DartRuntimeMode::Aot
             }
             ui_development::UiRuntimeMode::CustomOptimized => {
-                if self.ui_development.uses_release_plugins() {
-                    larks_flutter_engine::DartRuntimeMode::Aot
-                } else {
-                    larks_flutter_engine::DartRuntimeMode::AotProfile
-                }
+                larks_flutter_engine::DartRuntimeMode::AotProfile
             }
             ui_development::UiRuntimeMode::LiveDevelopment => {
                 larks_flutter_engine::DartRuntimeMode::Jit
@@ -1644,21 +1633,9 @@ impl FlutterLauncher {
         // The old runtime is shut down before this method is reached; release
         // its library before loading the other runtime mode.
         self.factory = None;
-        self.factory = Some(
-            if requested == ui_development::UiRuntimeMode::CustomOptimized
-                && self.ui_development.uses_release_plugins()
-            {
-                flutter_runtime::FlutterRuntimeFactory::with_engine(
-                    &bundle,
-                    self.ui_development
-                        .bundle_for(ui_development::UiRuntimeMode::OfficialOptimized)
-                        .expect("packaged recovery bundle"),
-                    runtime,
-                )?
-            } else {
-                flutter_runtime::FlutterRuntimeFactory::new(&bundle, runtime)?
-            },
-        );
+        self.factory = Some(flutter_runtime::FlutterRuntimeFactory::new(
+            &bundle, runtime,
+        )?);
         if let Some(fingerprint) = jit_engine_fingerprint {
             self.resident_jit_engine_fingerprint = Some(fingerprint);
         }
@@ -1670,20 +1647,16 @@ impl FlutterLauncher {
         &mut self,
         runtime: &mut flutter_runtime::FlutterRuntime,
     ) -> Result<bool, Box<dyn Error>> {
-        let health = self
-            .ui_development
-            .poll_plugin_health(runtime.has_produced_frame());
         let vm_service_uri = runtime.take_vm_service_uri();
         let vm_service_changed = vm_service_uri.is_some();
         let commands = runtime.drain_ui_development_commands().collect::<Vec<_>>();
         if let Some(uri) = vm_service_uri {
             self.ui_development.set_vm_service_uri(uri);
         }
-        if commands.is_empty() && !vm_service_changed && health.is_none() {
+        if commands.is_empty() && !vm_service_changed {
             return Ok(false);
         }
-        let mut reload_requested =
-            matches!(health, Some(ui_development::UiDevelopmentEffect::Reload(_)));
+        let mut reload_requested = false;
         for command in commands {
             if let ui_development::UiDevelopmentEffect::Reload(requested_mode) =
                 self.ui_development.handle_command(command)

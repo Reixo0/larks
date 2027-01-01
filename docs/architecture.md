@@ -211,15 +211,10 @@ runtime state, and published like a Settings application change. Invalid edits
 remain on disk while the last known-good configuration stays active; deleting
 the file restores and recreates the defaults.
 
-Settings runs as a separate Flutter Wayland process (`larks-settings`). It
-owns only its application widget tree and talks to `larksd` through control
-protocol v1 for settings, outputs, keyboard, touchpad, shortcuts, audio,
-brightness, and UI-development state. It therefore has its own UI/raster
-threads and cannot add build, layout, paint, or raster work to the compositor's
-desktop frame. The embedded shell receives committed document notifications
-and remains responsible for rendering desktop policy, but it does not host the
-Settings window. Settings launch actions always target the standalone Linux
-application; there is no embedded Settings registration or environment fallback.
+Settings is the `larks-phone-settings` application of the larks-apps
+repository. It is an ordinary Wayland client in its own process, and the shell
+opens its pages by name. The embedded shell receives committed document
+notifications and renders desktop policy, but it does not host Settings.
 
 Appearance intent lives beside the other shell-owned appearance settings. The
 same committed value selects Larks's semantic light/dark palette and is
@@ -247,15 +242,6 @@ seeds are normalized into contrast-safe roles separately for each brightness.
 Content-bearing translucent panels enforce a palette-specific backing floor,
 so the user-controlled glass opacity cannot make semantic foregrounds
 illegible over an extreme wallpaper.
-
-Scrolling-layout swaps preserve each window's strip size by default when both
-windows occupy single-window columns in the same workspace and output. This
-applies to keyboard swaps and drag swaps (including previews): widths follow
-the windows on horizontal strips, and heights follow them on vertical strips.
-Split columns and swaps across workspaces or outputs retain their slot sizes.
-Disable **Keep window sizes when swapping** in Layout settings, or set
-`layout.scrollingLayoutPreserveSwapSizes` to `false` in `settings.json`, to
-retain slot sizes for every swap. Dwindle swaps are unaffected.
 
 Keyboard settings live in the native-owned `keyboard` section:
 

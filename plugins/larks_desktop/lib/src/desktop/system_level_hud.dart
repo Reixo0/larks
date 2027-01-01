@@ -6,21 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/models.dart';
-import 'package:larks_flutter_sdk/settings.dart';
 
 import '../core/state/system_level_hud.dart';
 
 import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
-import 'package:larks_flutter_sdk/tokens.dart';
-import 'package:larks_flutter_sdk/effects.dart';
 
 import '../core/output/phone_desk.dart';
+import '../phone/theme/phone_scheme.dart';
 
 class SystemLevelHudLayer extends ConsumerWidget {
   const SystemLevelHudLayer({super.key});
-
-  static const double _height = 74;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,22 +25,18 @@ class SystemLevelHudLayer extends ConsumerWidget {
     if (hud == null || output == null || !showsTransientOverlay(context, ref)) {
       return const SizedBox.shrink();
     }
-
-    final placement = ref.watch(
-      shellSettingsProvider.select((settings) => settings.overlays.systemHud),
-    );
-    final rect = placement.resolve(output.logicalRect, fixedHeight: _height);
-    if (rect.isEmpty) {
-      return const SizedBox.shrink();
-    }
     final isBrightness = hud.kind == SystemLevelHudKind.brightness;
     final l10n = context.l10n;
-
-    return Positioned.fromRect(
-      rect: rect,
+    final area = output.logicalRect;
+    final width = math.min(360.0, area.width - 60);
+    return Positioned(
+      left: area.right - 30 - width,
+      top: area.top + 40,
+      width: width,
+      height: 56,
       child: IgnorePointer(
-        child: _SystemLevelHudCard(
-          level: hud.level,
+        child: _LevelPill(
+          level: hud.muted ? 0 : hud.level,
           limitReached: hud.limitReached,
           revision: hud.revision,
           visible: hud.visible,
@@ -54,14 +46,9 @@ class SystemLevelHudLayer extends ConsumerWidget {
           icon: isBrightness
               ? Icons.brightness_6_rounded
               : _volumeIcon(hud.level, hud.muted),
-          title: isBrightness ? l10n.brightnessTitle : l10n.volumeTitle,
-          detail: isBrightness ? output.name : null,
           semanticLabel: isBrightness
               ? l10n.outputBrightnessSemantics(output.name)
               : l10n.outputVolumeSemantics,
-          inactiveColor: isBrightness
-              ? context.shellColors.brightnessTrack
-              : context.shellColors.volumeTrack,
         ),
       ),
     );
@@ -93,18 +80,16 @@ class SystemLevelHudLayer extends ConsumerWidget {
   }
 }
 
-class _SystemLevelHudCard extends StatelessWidget {
-  const _SystemLevelHudCard({
+/// Android's level bar in a pill at the monitor's top right corner.
+class _LevelPill extends StatelessWidget {
+  const _LevelPill({
     required this.level,
     required this.limitReached,
     required this.revision,
     required this.visible,
     required this.onDismissed,
     required this.icon,
-    required this.title,
     required this.semanticLabel,
-    required this.inactiveColor,
-    this.detail,
   });
 
   final double level;
@@ -113,102 +98,81 @@ class _SystemLevelHudCard extends StatelessWidget {
   final bool visible;
   final VoidCallback onDismissed;
   final IconData icon;
-  final String title;
-  final String? detail;
   final String semanticLabel;
-  final Color inactiveColor;
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration = reduceMotion ? Duration.zero : Motion.systemLevelHud;
-    final percent = (level * 100).round();
+    final still = MediaQuery.disableAnimationsOf(context);
     final theme = ShellTheme.of(context);
-
-    return ClipRect(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: visible ? 1 : 0),
-        duration: duration,
-        curve: visible
-            ? Motion.md3EmphasizedDecelerate
-            : Motion.md3EmphasizedAccelerate,
-        onEnd: visible ? null : onDismissed,
-        builder: (context, progress, child) => FractionalTranslation(
-          translation: Offset(0, 1 - progress),
+    final scheme = phoneSchemeOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: visible ? 1 : 0),
+      duration: still ? Duration.zero : Motion.systemLevelHud,
+      curve: visible
+          ? Motion.md3EmphasizedDecelerate
+          : Motion.md3EmphasizedAccelerate,
+      onEnd: visible ? null : onDismissed,
+      builder: (context, progress, child) => Opacity(
+        opacity: progress,
+        child: Transform.translate(
+          offset: Offset(0, -16 * (1 - progress)),
           child: child,
         ),
-        child: Semantics(
-          container: true,
-          role: .status,
-          hidden: !visible,
-          label: semanticLabel,
-          value: context.l10n.percentValue(percent),
-          child: RepaintBoundary(
-            child: ShellBackdropBlur(
-              separateChild: true,
-              blur: theme.effectivePanelOpacity < 1.0,
-              borderRadius: BorderRadius.circular(theme.panelRadius),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: theme.panelGradient(
-                    context.shellColors.panelBackground,
-                    context.shellColors.panelBackgroundBottom,
-                  ),
-                  borderRadius: BorderRadius.circular(theme.panelRadius),
-                  border: Border.all(color: context.shellColors.hairline),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
+      ),
+      child: Semantics(
+        container: true,
+        role: .status,
+        hidden: !visible,
+        label: semanticLabel,
+        value: context.l10n.percentValue((level * 100).round()),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.panelColor(context.shellColors.surfaceContainer),
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: level.clamp(0.0, 1.0)),
+              duration: still ? Duration.zero : Motion.systemLevelHudValue,
+              curve: Motion.md3EmphasizedDecelerate,
+              child: _LimitPulse(
+                revision: revision,
+                active: limitReached,
+                child: Icon(icon, size: 20),
+              ),
+              builder: (context, value, symbol) => LayoutBuilder(
+                builder: (context, constraints) {
+                  // The icon stands at the right end until the handle comes
+                  // near, then on the filled part before it.
+                  final rest = (constraints.maxWidth - 4) * (1 - value);
+                  final filled = rest < 38;
+                  return Stack(
+                    fit: StackFit.expand,
                     children: [
-                      _LimitPulse(
-                        revision: revision,
-                        active: limitReached,
-                        child: Icon(icon, size: 22, color: theme.accent),
+                      CustomPaint(
+                        painter: _LevelBarPainter(
+                          value: value,
+                          active: scheme.primary,
+                          track: scheme.secondaryContainer,
+                        ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Text(title, style: ShellText.cardTitle),
-                                const SizedBox(width: 8),
-                                if (detail case final detail?)
-                                  Expanded(
-                                    child: Text(
-                                      detail,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: ShellText.base.copyWith(
-                                        color: context.shellColors.textTertiary,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  const Spacer(),
-                                Text(
-                                  context.l10n.percentCompact(percent),
-                                  style: ShellText.base.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 9),
-                            _LevelProgress(
-                              level: level,
-                              inactiveColor: inactiveColor,
-                            ),
-                          ],
+                      Positioned(
+                        right: filled ? rest + 16 : 6,
+                        top: 0,
+                        bottom: 0,
+                        child: IconTheme(
+                          data: IconThemeData(
+                            color: filled
+                                ? scheme.onPrimary
+                                : scheme.onSecondaryContainer,
+                          ),
+                          child: symbol!,
                         ),
                       ),
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -248,40 +212,49 @@ class _LimitPulse extends StatelessWidget {
   }
 }
 
-class _LevelProgress extends StatelessWidget {
-  const _LevelProgress({required this.level, required this.inactiveColor});
+/// The filled part, the upright handle and the rest, with gaps between.
+class _LevelBarPainter extends CustomPainter {
+  const _LevelBarPainter({
+    required this.value,
+    required this.active,
+    required this.track,
+  });
 
-  final double level;
-  final Color inactiveColor;
+  final double value;
+  final Color active;
+  final Color track;
 
   @override
-  Widget build(BuildContext context) {
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : Motion.systemLevelHudValue;
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: level),
-      duration: duration,
-      // Re-targeting this implicit tween starts from its current rendered
-      // value, so rapid hardware-key presses form one continuous glide.
-      curve: Motion.md3EmphasizedDecelerate,
-      builder: (context, value, _) => ClipRRect(
-        borderRadius: context.shellTheme.borderRadius(4),
-        child: SizedBox(
-          height: 7,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: inactiveColor),
-              FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: value.clamp(0.0, 1.0).toDouble(),
-                child: ColoredBox(color: ShellTheme.of(context).accent),
-              ),
-            ],
-          ),
+  void paint(Canvas canvas, Size size) {
+    const handle = 4.0, gap = 6.0;
+    const outer = Radius.circular(10), inner = Radius.circular(2);
+    final x = (size.width - handle) * value;
+    void part(double from, double to, Color color, {required bool first}) {
+      if (to - from < 1) return;
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          from,
+          0,
+          to,
+          size.height,
+          topLeft: first ? outer : inner,
+          bottomLeft: first ? outer : inner,
+          topRight: first ? inner : outer,
+          bottomRight: first ? inner : outer,
         ),
-      ),
+        Paint()..color = color,
+      );
+    }
+
+    part(0, x - gap, active, first: true);
+    part(x + handle + gap, size.width, track, first: false);
+    canvas.drawRRect(
+      RRect.fromLTRBR(x, 0, x + handle, size.height, inner),
+      Paint()..color = active,
     );
   }
+
+  @override
+  bool shouldRepaint(_LevelBarPainter old) =>
+      old.value != value || old.active != active || old.track != track;
 }

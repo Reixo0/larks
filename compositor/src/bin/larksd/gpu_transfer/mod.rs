@@ -5,8 +5,6 @@
 //! returning a native destination fence. KMS retirement remains the caller's job.
 //! A failed completion is terminal: the caller must quarantine the pool slot too.
 
-#[allow(dead_code)]
-pub mod benchmark;
 mod gl_timer;
 mod worker_shutdown;
 pub(super) use worker_shutdown::finish_process_workers;

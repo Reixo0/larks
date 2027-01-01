@@ -77,7 +77,7 @@ import '../notifications/notification_media.dart'
 import '../gestures/back_gesture_layer.dart' show MobileBackGestureLayer;
 import '../gestures/home_handle.dart' show AndroidHomeHandle;
 import '../theme/phone_scheme.dart'
-    show PhoneSurfaceEffects, phoneSchemeOf, phoneShadePanel, phoneShadeScrim;
+    show PhoneSurfaceEffects, phoneSchemeOf, phoneShadePanel;
 import '../shade/pixel_media_card.dart' show PixelMediaCard, mediaCardProvider;
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import '../shade/notification_shade_list.dart' show LockShadeHandover;
@@ -95,12 +95,16 @@ import '../state/unlock_then.dart';
 
 import 'package:larks_flutter_sdk/rendering.dart';
 
+import 'desk_lock_preview.dart' show deskLockPreviewProvider;
 import 'keyguard_pin_view.dart';
 import 'sim_pin_lock.dart';
 import '../../core/output/phone_desk.dart';
 import '../../core/state/reference_shell_controller.dart';
+import '../scene/display_cutout_layer.dart'
+    show phoneQuarterTurns, turnedPanelRect;
 
 part 'alternate_bouncer.dart';
+part 'desk_lock_pane.dart';
 part 'keyguard_clock.dart';
 part 'lock_authentication_panels.dart';
 part 'lock_charging_animation.dart';
@@ -142,6 +146,7 @@ class LockScreenLayer extends ConsumerStatefulWidget {
     required this.unlockProgress,
     this.animateDesktopEntrance = true,
     this.ambientOnly = false,
+    this.preview = false,
   });
 
   /// Transition progress is intentionally a listenable rather than a scalar.
@@ -154,6 +159,9 @@ class LockScreenLayer extends ConsumerStatefulWidget {
   /// phone goes dark, then it fades in whole, already dark, and has no
   /// authentication, gestures or keyboard.
   final bool ambientOnly;
+
+  /// Only a look at the monitor's lock screen, over an unlocked session.
+  final bool preview;
 
   @override
   ConsumerState<LockScreenLayer> createState() => _LockScreenLayerState();
@@ -361,13 +369,23 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
               .toList(growable: false);
           final desktop =
               shellProfile == ReferenceShellProfile.desktop ||
-              canvas.width >= 900 ||
+              // A phone on its side is as wide as a small monitor.
+              atDefaultDisplaySize(canvas.shortestSide) >= 700 ||
               outputs.length > 1;
+          // The SIM's PIN keeps the page it has.
+          final desk = desktop && !ref.watch(simPinPendingProvider);
+          // A monitor beside the phone has its own part of the scene both
+          // screens share.
+          final placed =
+              desk &&
+              !ambientOnly &&
+              outputs.length == 1 &&
+              outputs.single.rect != canvas;
           late final Widget scene;
           final lockScreenSettings = ref.watch(
             shellSettingsProvider.select((s) => s.lockScreen),
           );
-          if (outputs.length <= 1) {
+          if (outputs.length <= 1 && !placed) {
             scene = ValueListenableBuilder<FrostedBackdrop?>(
               valueListenable: _glass,
               builder: (context, backdrop, scene) => WindowBackdropCache(
@@ -401,16 +419,24 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
                         spread: _ambientHaloSpread,
                       ),
                     ),
-                  _LockScreenPane(
-                    unlockProgress: widget.unlockProgress,
-                    authenticationEnabled: !ambientOnly,
-                    ambientOnly: ambientOnly,
-                    desktop: desktop,
-                    ambient: desktop ? kAlwaysDismissedAnimation : _ambient,
-                    clockDoze: desktop ? kAlwaysDismissedAnimation : _clockDoze,
-                    ambientCharging: _ambientShown || ambientOnly,
-                    pulse: _pulse && !desktop,
-                  ),
+                  if (desk && !ambientOnly)
+                    _DeskLockPane(
+                      unlockProgress: widget.unlockProgress,
+                      preview: widget.preview,
+                    )
+                  else
+                    _LockScreenPane(
+                      unlockProgress: widget.unlockProgress,
+                      authenticationEnabled: !ambientOnly,
+                      ambientOnly: ambientOnly,
+                      desktop: desktop,
+                      ambient: desktop ? kAlwaysDismissedAnimation : _ambient,
+                      clockDoze: desktop
+                          ? kAlwaysDismissedAnimation
+                          : _clockDoze,
+                      ambientCharging: _ambientShown || ambientOnly,
+                      pulse: _pulse && !desktop,
+                    ),
                   if (!desktop)
                     _LockEdgeLight(
                       ambient: _ambientShown || ambientOnly,
@@ -448,14 +474,26 @@ class _LockScreenLayerState extends ConsumerState<LockScreenLayer>
                           fit: StackFit.expand,
                           children: [
                             _LockBackdrop(output: entry.output),
-                            _LockScreenPane(
-                              key: ValueKey<int>(entry.output.monitorId),
-                              unlockProgress: widget.unlockProgress,
-                              authenticationEnabled:
-                                  entry.output.monitorId ==
-                                  authenticationMonitorId,
-                              desktop: true,
-                            ),
+                            if (desk)
+                              _DeskLockPane(
+                                key: ValueKey<int>(entry.output.monitorId),
+                                unlockProgress: widget.unlockProgress,
+                                authenticationEnabled:
+                                    placed ||
+                                    entry.output.monitorId ==
+                                        authenticationMonitorId,
+                                output: entry.output,
+                                preview: widget.preview,
+                              )
+                            else
+                              _LockScreenPane(
+                                key: ValueKey<int>(entry.output.monitorId),
+                                unlockProgress: widget.unlockProgress,
+                                authenticationEnabled:
+                                    entry.output.monitorId ==
+                                    authenticationMonitorId,
+                                desktop: true,
+                              ),
                           ],
                         ),
                       ),

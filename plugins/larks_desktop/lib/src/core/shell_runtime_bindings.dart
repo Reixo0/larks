@@ -4,6 +4,7 @@ import 'package:larks_desktop/src/core/state/cooling.dart';
 import 'package:larks_desktop/src/core/state/day_schedules.dart';
 
 import '../launcher/icon_shape.dart';
+import 'output/phone_desk.dart';
 import '../phone/lock/music_ticker.dart';
 
 import 'package:larks_desktop/src/core/state/notification_groups.dart';
@@ -67,7 +68,7 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
     if (oldWidget.workArea != widget.workArea ||
         oldWidget.mobilePresentation != widget.mobilePresentation ||
         oldWidget.deskBeside != widget.deskBeside) {
-      _scheduleLayoutSync(ref.read(shellSettingsProvider).layout);
+      _scheduleLayoutSync();
     }
     if (oldWidget.mobilePresentation != widget.mobilePresentation ||
         oldWidget.deskBeside != widget.deskBeside) {
@@ -79,10 +80,14 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
   void initState() {
     super.initState();
     ref.listenManual(
-      shellSettingsProvider.select((settings) => settings.layout),
-      (_, layout) => _scheduleLayoutSync(layout),
+      shellSettingsProvider.select(
+        (settings) => (settings.layout, settings.taskbar),
+      ),
+      (_, _) => _scheduleLayoutSync(),
       fireImmediately: true,
     );
+    // A second monitor, or another one on the same cable.
+    ref.listenManual(phoneDeskProvider, (_, _) => _scheduleLayoutSync());
     ref.listenManual(
       shellSettingsProvider.select((settings) => settings.power),
       (_, power) => _schedulePowerSync(power),
@@ -168,16 +173,6 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
       bluetoothProvider.select((state) => state.pairingRequest?.id),
       (_, requestId) => _presentPairingRequest(requestId),
     );
-    ref.listen<String>(
-      shellSettingsProvider.select(
-        (settings) => settings.appearance.cursorThemeId,
-      ),
-      (previous, next) {
-        if (previous != next) {
-          unawaited(ref.read(cursorThemeCatalogProvider.notifier).refresh());
-        }
-      },
-    );
     return widget.child;
   }
 
@@ -205,21 +200,35 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
         );
   }
 
-  void _scheduleLayoutSync(ShellLayoutSettings layout) {
+  void _scheduleLayoutSync() {
     scheduleMicrotask(() {
       if (!mounted) {
         return;
       }
-      final reservation = widget.workArea?.reserve(layout);
+      final settings = ref.read(shellSettingsProvider);
+      final reservation = widget.workArea?.reserve(settings);
+      // Beside a phone the bar belongs on the desk. A choice naming none of
+      // the desks, such as the phone's own panel, means all of them.
+      final desks = [
+        for (final desk
+            in ref.read(phoneDeskProvider)?.desks ?? const <DisplayOutput>[])
+          desk.name,
+      ];
+      final chosen = reservation?.outputNames ?? const <String>[];
+      final hosts = desks.isEmpty
+          ? chosen
+          : chosen.any(desks.contains)
+          ? chosen.where(desks.contains).toList(growable: false)
+          : desks;
       ref
           .read(displayLayoutProvider.notifier)
           .applyShellConfiguration(
             side: reservation?.edge ?? PanelEdge.hidden,
-            outputNames: reservation?.outputNames ?? const [],
+            outputNames: reservation == null ? const [] : hosts,
             systemBarThickness: reservation?.thickness ?? 0,
-            maximizePadding: widget.mobilePresentation && !widget.deskBeside
-                ? 0
-                : layout.maximizePadding,
+            oppositeBarThickness: reservation?.oppositeThickness ?? 0,
+            // Freely placed windows go right up to the edges.
+            maximizePadding: 0,
           );
     });
   }
@@ -234,10 +243,12 @@ class _ShellRuntimeBindingsState extends ConsumerState<ShellRuntimeBindings> {
           .setIdlePolicy(
             powerButtonAction: power.powerButtonAction,
             // A phone locks a set time after its screen goes dark, or never.
-            // Beside a desk, the desk's idle timeout locks both screens.
+            // Beside a desk, the desk's idle timeout locks both screens,
+            // unless the phone's screen timeout is "never".
             lockEnabled:
                 power.idleLockEnabled &&
-                (!widget.mobilePresentation || widget.deskBeside),
+                (!widget.mobilePresentation ||
+                    (widget.deskBeside && power.idleDpmsEnabled)),
             lockTimeout: Duration(seconds: power.idleLockTimeoutSeconds),
             dpmsEnabled: power.idleDpmsEnabled,
             dpmsTimeout: Duration(seconds: power.idleDpmsTimeoutSeconds),

@@ -23,8 +23,6 @@ use tracing::warn;
 use larks_core::portal_protocol::{DesktopColorSchemePreference, DesktopThemeSnapshot};
 use larks_core::topology::OutputTransform;
 
-use super::window_layout::WindowLayoutKind;
-
 pub(super) const SETTINGS_SCHEMA_VERSION: u64 = 30;
 pub(super) const MIN_WORKSPACE_COUNT: u8 = 2;
 pub(super) const MAX_WORKSPACE_COUNT: u8 = 9;
@@ -47,17 +45,11 @@ const DEFAULT_REPEAT_RATE_HZ: u32 = 25;
 pub(super) const MIN_TOUCHPAD_SCROLL_SPEED_FACTOR: f64 = 0.05;
 pub(super) const MAX_TOUCHPAD_SCROLL_SPEED_FACTOR: f64 = 5.0;
 const DEFAULT_TOUCHPAD_SCROLL_SPEED_FACTOR: f64 = 1.0;
-pub(super) const MIN_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR: f64 = 0.25;
-pub(super) const MAX_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR: f64 = 4.0;
-const DEFAULT_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR: f64 = 1.0;
-pub(super) const MIN_SCROLLING_LAYOUT_WHEEL_SPEED: f64 = 0.25;
-pub(super) const MAX_SCROLLING_LAYOUT_WHEEL_SPEED: f64 = 4.0;
-const DEFAULT_SCROLLING_LAYOUT_WHEEL_SPEED: f64 = 1.0;
 pub(super) const MIN_MOUSE_SPEED: f64 = -1.0;
 pub(super) const MAX_MOUSE_SPEED: f64 = 1.0;
 const DEFAULT_MOUSE_SPEED: f64 = 0.0;
 const MIN_CURSOR_SIZE: u32 = 16;
-pub(super) const DEFAULT_CURSOR_SIZE: u32 = 32;
+pub(super) const DEFAULT_CURSOR_SIZE: u32 = 24;
 const MAX_CURSOR_SIZE: u32 = 64;
 static SETTINGS_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 // This is a backend policy, not a literal GTK_IM_MODULE value. GTK's Wayland
@@ -484,7 +476,6 @@ pub(super) struct TouchpadSettings {
     pub(super) tap_to_click_enabled: bool,
     pub(super) natural_scroll_enabled: bool,
     pub(super) scroll_speed_factor: f64,
-    pub(super) scrolling_layout_swipe_speed_factor: f64,
 }
 
 impl Default for TouchpadSettings {
@@ -493,8 +484,6 @@ impl Default for TouchpadSettings {
             tap_to_click_enabled: true,
             natural_scroll_enabled: false,
             scroll_speed_factor: DEFAULT_TOUCHPAD_SCROLL_SPEED_FACTOR,
-            scrolling_layout_swipe_speed_factor:
-                DEFAULT_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR,
         }
     }
 }
@@ -507,15 +496,6 @@ impl TouchpadSettings {
         {
             return Err(SettingsError::Touchpad(format!(
                 "touchpad scroll speed factor must be within {MIN_TOUCHPAD_SCROLL_SPEED_FACTOR}..={MAX_TOUCHPAD_SCROLL_SPEED_FACTOR}"
-            )));
-        }
-        if !self.scrolling_layout_swipe_speed_factor.is_finite()
-            || !(MIN_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR
-                ..=MAX_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR)
-                .contains(&self.scrolling_layout_swipe_speed_factor)
-        {
-            return Err(SettingsError::Touchpad(format!(
-                "touchpad scrolling-layout swipe speed factor must be within {MIN_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR}..={MAX_TOUCHPAD_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR}"
             )));
         }
         Ok(())
@@ -860,21 +840,6 @@ impl SettingsManager {
         parse_keyboard_resize_step(&self.document).unwrap_or_default()
     }
 
-    pub(super) fn window_layout_kind(&self) -> WindowLayoutKind {
-        // Authoritative documents are validated before load/commit. Keep the
-        // fallback defensive for the safe in-memory defaults used after an
-        // invalid file is deliberately left untouched.
-        parse_window_layout_kind(&self.document).unwrap_or_default()
-    }
-
-    pub(super) fn scrolling_layout_preserve_swap_sizes(&self) -> bool {
-        parse_scrolling_layout_preserve_swap_sizes(&self.document).unwrap_or(true)
-    }
-
-    pub(super) fn scrolling_layout_wheel_settings(&self) -> ScrollingLayoutWheelSettings {
-        parse_scrolling_layout_wheel_settings(&self.document).unwrap_or_default()
-    }
-
     /// The lock screen offers the fingerprint unless the user turned it off.
     pub(super) fn fingerprint_unlock(&self) -> bool {
         self.lock_screen_bool("fingerprintUnlock", true)
@@ -1049,6 +1014,7 @@ impl SettingsManager {
 
         // Native-owned fields can be echoed by Flutter but can never be
         // replaced through the shell-document request.
+        remove_retired_settings(&mut incoming);
         incoming.remove("revision");
         incoming.remove("keyboard");
         incoming.remove("mouse");
@@ -1077,10 +1043,7 @@ impl SettingsManager {
         let color_scheme_preference = parse_color_scheme_preference(&incoming)?;
         let allow_client_cursor_surfaces = parse_allow_client_cursor_surfaces(&incoming)?;
         parse_cursor_size(&incoming)?;
-        parse_window_layout_kind(&incoming)?;
         parse_keyboard_resize_step(&incoming)?;
-        parse_scrolling_layout_wheel_settings(&incoming)?;
-        parse_scrolling_layout_preserve_swap_sizes(&incoming)?;
         parse_workspace_settings(&incoming)?;
         self.prepare(
             incoming,
@@ -1390,45 +1353,6 @@ struct ParsedSettingsDocument {
     migrated: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) enum ScrollingLayoutWheelUpDirection {
-    #[default]
-    Left,
-    Right,
-}
-
-impl ScrollingLayoutWheelUpDirection {
-    fn from_settings_name(value: &str) -> Option<Self> {
-        match value {
-            "left" => Some(Self::Left),
-            "right" => Some(Self::Right),
-            _ => None,
-        }
-    }
-
-    fn settings_name(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Right => "right",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct ScrollingLayoutWheelSettings {
-    pub(super) speed: f64,
-    pub(super) up_direction: ScrollingLayoutWheelUpDirection,
-}
-
-impl Default for ScrollingLayoutWheelSettings {
-    fn default() -> Self {
-        Self {
-            speed: DEFAULT_SCROLLING_LAYOUT_WHEEL_SPEED,
-            up_direction: ScrollingLayoutWheelUpDirection::Left,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct WorkspaceSettings {
     pub(super) enabled: bool,
@@ -1519,6 +1443,41 @@ fn parse_rotation_lock(
     Ok(enabled.then_some(rotation))
 }
 
+/// Drops the settings of the tiling and scrolling window layouts, which are
+/// gone, so that a file that still has them loads.
+fn remove_retired_settings(document: &mut Map<String, Value>) -> bool {
+    let mut dropped = false;
+    for (part, keys) in [
+        (
+            "layout",
+            &[
+                "windowLayout",
+                "scrollingLayoutPreserveSwapSizes",
+                "scrollingLayoutWheelSpeed",
+                "scrollingLayoutWheelUpDirection",
+            ][..],
+        ),
+        ("touchpad", &["scrollingLayoutSwipeSpeedFactor"][..]),
+    ] {
+        if let Some(part) = document.get_mut(part).and_then(Value::as_object_mut) {
+            for key in keys {
+                dropped |= part.remove(*key).is_some();
+            }
+        }
+    }
+    // The pointer is Android's now, which is drawn smaller for its size than
+    // the one that could be chosen: who never changed the size gets Android's.
+    if let Some(appearance) = document.get_mut("appearance").and_then(Value::as_object_mut)
+        && appearance.remove("cursorThemeId").is_some()
+    {
+        dropped = true;
+        if appearance.get("cursorSize").and_then(Value::as_f64) == Some(32.0) {
+            appearance.remove("cursorSize");
+        }
+    }
+    dropped
+}
+
 fn parse_document(bytes: &[u8]) -> Result<ParsedSettingsDocument, SettingsError> {
     if bytes.len() > MAX_SETTINGS_BYTES {
         return Err(SettingsError::Document(format!(
@@ -1538,6 +1497,7 @@ fn parse_document(bytes: &[u8]) -> Result<ParsedSettingsDocument, SettingsError>
             "settings version {version} is not supported"
         )));
     }
+    let dropped_retired = remove_retired_settings(&mut document);
     let revision = document
         .get("revision")
         .and_then(Value::as_u64)
@@ -1596,40 +1556,7 @@ fn parse_document(bytes: &[u8]) -> Result<ParsedSettingsDocument, SettingsError>
         DEFAULT_CURSOR_SIZE
     };
     set_cursor_size(&mut document, cursor_size)?;
-    let had_window_layout = document
-        .get("layout")
-        .and_then(Value::as_object)
-        .is_some_and(|layout| layout.contains_key("windowLayout"));
-    let window_layout = if had_window_layout {
-        parse_window_layout_kind(&document)?
-    } else {
-        WindowLayoutKind::Stacking
-    };
-    set_window_layout_kind(&mut document, window_layout)?;
     parse_keyboard_resize_step(&document)?;
-    let had_scrolling_layout_preserve_swap_sizes = document
-        .get("layout")
-        .and_then(Value::as_object)
-        .is_some_and(|layout| layout.contains_key("scrollingLayoutPreserveSwapSizes"));
-    let preserve_swap_sizes = if had_scrolling_layout_preserve_swap_sizes {
-        parse_scrolling_layout_preserve_swap_sizes(&document)?
-    } else {
-        true
-    };
-    set_scrolling_layout_preserve_swap_sizes(&mut document, preserve_swap_sizes)?;
-    let had_scrolling_layout_wheel_settings = document
-        .get("layout")
-        .and_then(Value::as_object)
-        .is_some_and(|layout| {
-            layout.contains_key("scrollingLayoutWheelSpeed")
-                && layout.contains_key("scrollingLayoutWheelUpDirection")
-        });
-    let scrolling_layout_wheel_settings = if had_scrolling_layout_wheel_settings {
-        parse_scrolling_layout_wheel_settings(&document)?
-    } else {
-        ScrollingLayoutWheelSettings::default()
-    };
-    set_scrolling_layout_wheel_settings(&mut document, scrolling_layout_wheel_settings)?;
     let had_workspace_settings = document
         .get("layout")
         .and_then(Value::as_object)
@@ -1654,9 +1581,7 @@ fn parse_document(bytes: &[u8]) -> Result<ParsedSettingsDocument, SettingsError>
         || !had_color_scheme_preference
         || !had_allow_client_cursor_surfaces
         || !had_cursor_size
-        || !had_window_layout
-        || !had_scrolling_layout_preserve_swap_sizes
-        || !had_scrolling_layout_wheel_settings
+        || dropped_retired
         || !had_workspace_settings;
     document.insert("version".to_owned(), Value::from(SETTINGS_SCHEMA_VERSION));
     document.insert("revision".to_owned(), Value::from(revision));
@@ -1726,12 +1651,6 @@ fn default_document() -> (Map<String, Value>, u64, TypedSettings) {
     set_allow_client_cursor_surfaces(&mut document, allow_client_cursor_surfaces)
         .expect("default cursor surface setting serializes");
     set_cursor_size(&mut document, DEFAULT_CURSOR_SIZE).expect("default cursor size serializes");
-    set_window_layout_kind(&mut document, WindowLayoutKind::Stacking)
-        .expect("default window layout setting serializes");
-    set_scrolling_layout_preserve_swap_sizes(&mut document, true)
-        .expect("default scrolling swap setting serializes");
-    set_scrolling_layout_wheel_settings(&mut document, ScrollingLayoutWheelSettings::default())
-        .expect("default scrolling-layout wheel settings serialize");
     set_workspace_settings(&mut document, WorkspaceSettings::default())
         .expect("default workspace settings serialize");
     // Seed only new documents; existing automatic panel placement stays intact.
@@ -1891,128 +1810,6 @@ fn parse_keyboard_resize_step(
             "layout.keyboardResizeStep must be a positive pixel amount (up to 32768, e.g. \"32px\") or percentage (up to 100%, e.g. \"10%\")".to_owned(),
         )
     })
-}
-
-fn parse_window_layout_kind(
-    document: &Map<String, Value>,
-) -> Result<WindowLayoutKind, SettingsError> {
-    let value = document
-        .get("layout")
-        .and_then(Value::as_object)
-        .and_then(|layout| layout.get("windowLayout"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            SettingsError::Document("layout.windowLayout is missing or is not a string".to_owned())
-        })?;
-    WindowLayoutKind::from_settings_name(value).ok_or_else(|| {
-        SettingsError::Document(format!("unsupported layout.windowLayout {value:?}"))
-    })
-}
-
-fn set_window_layout_kind(
-    document: &mut Map<String, Value>,
-    kind: WindowLayoutKind,
-) -> Result<(), SettingsError> {
-    if !document.contains_key("layout") {
-        document.insert("layout".to_owned(), Value::Object(Map::new()));
-    }
-    let layout = document
-        .get_mut("layout")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| SettingsError::Document("settings layout must be an object".to_owned()))?;
-    layout.insert(
-        "windowLayout".to_owned(),
-        Value::String(kind.settings_name().to_owned()),
-    );
-    Ok(())
-}
-
-fn parse_scrolling_layout_preserve_swap_sizes(
-    document: &Map<String, Value>,
-) -> Result<bool, SettingsError> {
-    document
-        .get("layout")
-        .and_then(Value::as_object)
-        .and_then(|layout| layout.get("scrollingLayoutPreserveSwapSizes"))
-        .and_then(Value::as_bool)
-        .ok_or_else(|| {
-            SettingsError::Document(
-                "layout.scrollingLayoutPreserveSwapSizes must be a boolean".to_owned(),
-            )
-        })
-}
-
-fn set_scrolling_layout_preserve_swap_sizes(
-    document: &mut Map<String, Value>,
-    preserve_sizes: bool,
-) -> Result<(), SettingsError> {
-    let layout = document
-        .entry("layout")
-        .or_insert_with(|| Value::Object(Map::new()))
-        .as_object_mut()
-        .ok_or_else(|| SettingsError::Document("settings layout must be an object".to_owned()))?;
-    layout.insert(
-        "scrollingLayoutPreserveSwapSizes".to_owned(),
-        Value::Bool(preserve_sizes),
-    );
-    Ok(())
-}
-
-fn parse_scrolling_layout_wheel_settings(
-    document: &Map<String, Value>,
-) -> Result<ScrollingLayoutWheelSettings, SettingsError> {
-    let layout = document
-        .get("layout")
-        .and_then(Value::as_object)
-        .ok_or_else(|| SettingsError::Document("settings layout must be an object".to_owned()))?;
-    let speed = layout
-        .get("scrollingLayoutWheelSpeed")
-        .and_then(Value::as_f64)
-        .filter(|speed| {
-            speed.is_finite()
-                && (MIN_SCROLLING_LAYOUT_WHEEL_SPEED..=MAX_SCROLLING_LAYOUT_WHEEL_SPEED)
-                    .contains(speed)
-        })
-        .ok_or_else(|| {
-            SettingsError::Document(format!(
-                "layout.scrollingLayoutWheelSpeed must be within {MIN_SCROLLING_LAYOUT_WHEEL_SPEED}..={MAX_SCROLLING_LAYOUT_WHEEL_SPEED}"
-            ))
-        })?;
-    let up_direction = layout
-        .get("scrollingLayoutWheelUpDirection")
-        .and_then(Value::as_str)
-        .and_then(ScrollingLayoutWheelUpDirection::from_settings_name)
-        .ok_or_else(|| {
-            SettingsError::Document(
-                "layout.scrollingLayoutWheelUpDirection must be left or right".to_owned(),
-            )
-        })?;
-    Ok(ScrollingLayoutWheelSettings {
-        speed,
-        up_direction,
-    })
-}
-
-fn set_scrolling_layout_wheel_settings(
-    document: &mut Map<String, Value>,
-    settings: ScrollingLayoutWheelSettings,
-) -> Result<(), SettingsError> {
-    if !document.contains_key("layout") {
-        document.insert("layout".to_owned(), Value::Object(Map::new()));
-    }
-    let layout = document
-        .get_mut("layout")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| SettingsError::Document("settings layout must be an object".to_owned()))?;
-    layout.insert(
-        "scrollingLayoutWheelSpeed".to_owned(),
-        Value::from(settings.speed),
-    );
-    layout.insert(
-        "scrollingLayoutWheelUpDirection".to_owned(),
-        Value::String(settings.up_direction.settings_name().to_owned()),
-    );
-    Ok(())
 }
 
 fn parse_workspace_settings(

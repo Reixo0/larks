@@ -12,12 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../desktop_shell.dart';
 import '../desktop_workspace.dart';
-import '../../dev/glass_benchmark.dart';
 import '../state/desktop_window_switcher.dart';
 
-import 'package:larks_flutter_sdk/wallpaper.dart';
-
-import '../../wallpaper/widgets/mobile_wallpaper_selector_layer.dart';
 import '../../phone/game/game_layer.dart';
 import '../../phone/shade/connectivity/bluetooth_detail_surface.dart';
 import '../../phone/notifications/notification_banner.dart';
@@ -69,9 +65,7 @@ class LarksShellApp extends StatelessWidget {
             GameLayer(),
             NotificationBannerLayer(mobile: true),
             DynamicBarOverlay(),
-            MobileWallpaperSelectorLayer(),
             MobileFrameTimingOverlay(),
-            GlassBenchmarkLayer(),
           ],
         ),
         desktop: const LarksShellScene(
@@ -94,5 +88,4 @@ Widget _buildPairingSurface(BuildContext context, VoidCallback close) {
 void _closeFeatureSurfaces(WidgetRef ref) {
   ref.read(desktopWindowSwitcherProvider.notifier).cancel();
   ref.read(desktopWorkspaceProvider.notifier).closeOverview();
-  ref.read(wallpaperControllerProvider.notifier).closeSelector();
 }

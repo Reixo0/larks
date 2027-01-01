@@ -666,12 +666,12 @@ mod tests {
             .expect("create private portal descriptor directory");
         fs::write(
             config_root.join("xdg-desktop-portal/larks-portals.conf"),
-            include_str!("../../../packaging/arch/larks-portals.conf"),
+            include_str!("../../../packaging/larks-portals.conf"),
         )
         .expect("write private portal routing");
         fs::write(
             data_root.join("xdg-desktop-portal/portals/larks.portal"),
-            include_str!("../../../packaging/arch/larks.portal"),
+            include_str!("../../../packaging/larks.portal"),
         )
         .expect("write private portal descriptor");
 

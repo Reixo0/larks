@@ -1,24 +1,31 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
-import 'package:larks_flutter_sdk/localization.dart';
-import 'package:larks_flutter_sdk/models.dart';
-import 'package:larks_flutter_sdk/motion.dart';
-import 'package:larks_flutter_sdk/platform.dart';
-import 'package:larks_flutter_sdk/rendering.dart';
-import 'package:larks_flutter_sdk/settings.dart';
-import 'package:larks_flutter_sdk/shell_theme.dart';
-import 'package:larks_flutter_sdk/state.dart';
-import 'package:larks_flutter_sdk/tokens.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_flutter_sdk/localization.dart';
+import 'package:larks_flutter_sdk/models.dart';
+import 'package:larks_flutter_sdk/platform.dart';
+import 'package:larks_flutter_sdk/settings.dart';
+import 'package:larks_flutter_sdk/state.dart';
 
+import '../../phone/game/game_tile_face.dart';
+import '../../phone/shade/quick_settings_editor.dart';
+import '../../phone/theme/phone_scheme.dart';
+import '../motion/android_motion.dart';
+import '../output/phone_desk.dart';
+import '../shell_plugin_services.dart';
 import '../state/input_deck.dart';
 import 'input_deck_keyboard.dart';
 import 'input_deck_surface.dart';
 import 'input_deck_touchpad.dart';
-import '../output/phone_desk.dart';
+import 'touchpad_bar.dart';
+import 'touchpad_buttons.dart';
+import 'touchpad_bar_layout.dart';
+import 'touchpad_pointer_card.dart';
+import 'touchpad_screen_off.dart';
 
 class InputDeckLayer extends ConsumerWidget {
   const InputDeckLayer({super.key});
@@ -26,23 +33,19 @@ class InputDeckLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(inputDeckProvider);
-    final layout = ref.watch(deskDisplayLayoutProvider);
+    // Beside a monitor the phone is a part of its own, and not among the
+    // desks' outputs.
+    final layout = ref.watch(sceneDisplayLayoutProvider(ShellPart.of(context)));
     DisplayOutput? source;
     for (final output in layout?.outputs ?? const <DisplayOutput>[]) {
       if (output.name == state.activeOutput) source = output;
     }
     if (source == null) return const SizedBox.shrink();
-    final rect = source.logicalRect;
+
     return Stack(
       children: [
-        Positioned.fill(
-          child: ClipPath(
-            clipper: _OutputClipper(rect),
-            child: const ShellWallpaper(),
-          ),
-        ),
         Positioned.fromRect(
-          rect: rect,
+          rect: source.logicalRect,
           child: _InputDeckPanel(key: ValueKey(state.activeOutput)),
         ),
       ],
@@ -50,46 +53,93 @@ class InputDeckLayer extends ConsumerWidget {
   }
 }
 
-class _OutputClipper extends CustomClipper<Path> {
-  const _OutputClipper(this.rect);
-  final Rect rect;
-  @override
-  Path getClip(Size size) => Path()..addRect(rect);
-  @override
-  bool shouldReclip(_OutputClipper oldClipper) => rect != oldClipper.rect;
-}
-
-/// Laptop arrangement: a slim status strip, the keyboard, and the touchpad
-/// directly below it. Every element sits on the shell's panel glass.
+/// The phone as a touchpad: a bar with stats and options, the touchpad, and
+/// the monitor's Back, Home and Recents with the keyboard's button. A PC
+/// keyboard comes up under them, or beside the touchpad in landscape, and can
+/// take the touchpad's place.
 class _InputDeckPanel extends ConsumerStatefulWidget {
   const _InputDeckPanel({super.key});
   @override
   ConsumerState<_InputDeckPanel> createState() => _InputDeckPanelState();
 }
 
-class _InputDeckPanelState extends ConsumerState<_InputDeckPanel> {
-  static const _headerHeight = 40.0;
-  static const _headerGap = 14.0;
-  static const _touchpadGap = 18.0;
+class _InputDeckPanelState extends ConsumerState<_InputDeckPanel>
+    with TickerProviderStateMixin {
+  static const _margin = 16.0;
+  static const _gap = 12.0;
+  static const _navigation = 56.0;
 
-  late LarksBridge _bridge;
+  late final LarksBridge _bridge = ref.read(larksBridgeProvider);
+  late final _keyboard = AnimationController(vsync: this);
+
+  /// How far the keyboard has taken the touchpad's place.
+  late final _alone = AnimationController(vsync: this);
+  bool _typing = false;
+  bool _padHidden = false;
+  bool _pointer = false;
+  bool _editing = false;
 
   @override
   void initState() {
     super.initState();
-    _bridge = ref.read(larksBridgeProvider);
+    // Read here: a dispose may not.
+    _bridge;
   }
 
   @override
   void dispose() {
+    _keyboard.dispose();
+    _alone.dispose();
     _bridge.releaseInputDeck();
     super.dispose();
   }
 
+  void _slide(AnimationController part, bool shown) {
+    part.animateTo(
+      shown ? 1 : 0,
+      duration: androidDuration(shown ? 240 : 165),
+      curve: shown
+          ? AndroidInterpolators.emphasizedDecelerate
+          : AndroidInterpolators.emphasizedAccelerate,
+    );
+  }
+
+  void _type(bool typing) {
+    if (_typing == typing) return;
+    if (!typing) _hidePad(false);
+    setState(() => _typing = typing);
+    _slide(_keyboard, typing);
+  }
+
+  void _hidePad(bool hidden) {
+    if (_padHidden == hidden) return;
+    setState(() {
+      _padHidden = hidden;
+      if (hidden) _pointer = false;
+    });
+    _slide(_alone, hidden);
+  }
+
+  void _edit(bool editing) {
+    if (editing) _type(false);
+    setState(() {
+      _editing = editing;
+      _pointer = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(
-      shellSettingsProvider.select((settings) => settings.inputDeck),
+    final scheme = phoneSchemeOf(context);
+    final items = touchpadBarItems(
+      context,
+      ref,
+      pointerOpen: _pointer,
+      onPointer: () {
+        // Its card lies over the touchpad.
+        _hidePad(false);
+        setState(() => _pointer = !_pointer);
+      },
     );
     return TextFieldTapRegion(
       child: Listener(
@@ -99,305 +149,257 @@ class _InputDeckPanelState extends ConsumerState<_InputDeckPanel> {
             _bridge.acknowledgeInputDeckContactCancelled(event.device);
           }
         },
-        child: MediaQuery.removePadding(
-          context: context,
-          removeLeft: true,
-          removeRight: true,
-          removeTop: true,
-          removeBottom: true,
-          child: BackdropGroup(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final available = math.max(
-                    0.0,
-                    constraints.maxHeight -
-                        _headerHeight -
-                        _headerGap -
-                        _touchpadGap,
-                  );
-                  final keyboardHeight = available * settings.keyboardHeight;
-                  final width = math.min(
-                    constraints.maxWidth,
-                    InputDeckKeyboard.maximumWidth(keyboardHeight),
-                  );
-                  return Column(
-                    children: [
-                      SizedBox(
-                        width: width,
-                        height: _headerHeight,
-                        child: _DeckHeader(
-                          cpu: settings.showCpu,
-                          gpu: settings.showGpu,
-                          onStop: ref.read(inputDeckProvider.notifier).stop,
+        child: ColoredBox(
+          color: scheme.surface,
+          child: AnimatedSwitcher(
+            duration: androidDuration(250),
+            switchInCurve: const Interval(0.35, 1),
+            switchOutCurve: const Interval(0.65, 1),
+            // Dark: nothing left to touch, and no stats to read.
+            child: ref.watch(touchpadScreenOffProvider)
+                ? const SizedBox.expand(key: ValueKey('dark'))
+                : _editing
+                ? QsTileEditor(
+                    key: const ValueKey('edit'),
+                    layout: touchpadBarLayoutProvider,
+                    onStop: () => _edit(false),
+                    tileHeight: GameTileFace.height,
+                    face: (spec) =>
+                        GameTileFace(icon: spec.icon, title: spec.label),
+                    catalog: [
+                      for (final item in items)
+                        QsTileSpec(
+                          id: item.id,
+                          category: item.category,
+                          icon: item.icon,
+                          label: item.label,
+                          build: (_) => const SizedBox.shrink(),
                         ),
-                      ),
-                      const SizedBox(height: _headerGap),
-                      SizedBox(
-                        width: width,
-                        height: keyboardHeight,
-                        child: InputDeckKeyboard(bridge: _bridge),
-                      ),
-                      const SizedBox(height: _touchpadGap),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: SizedBox(
-                            width: width * settings.touchpadWidth,
-                            child: FractionallySizedBox(
-                              heightFactor: settings.touchpadHeight,
-                              child: InputDeckTouchpad(
-                                bridge: _bridge,
-                                settings: settings,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
-                  );
-                },
-              ),
-            ),
+                  )
+                : LayoutBuilder(
+                    key: const ValueKey('pad'),
+                    builder: (context, box) => _pad(box.biggest, items),
+                  ),
           ),
         ),
       ),
     );
   }
+
+  /// Where the touchpad, the row under it and the keyboard are, with the
+  /// keyboard [typing] of the way up and [alone] of the way over the touchpad.
+  (Rect, Rect, Rect) _places(Size size, double typing, double alone) {
+    const top = _gap * 2 + TouchpadBar.height;
+    final width = size.width - 2 * _margin;
+    if (size.width > size.height) {
+      final row = size.height - _margin - _navigation;
+      final height = row - _gap - top;
+      final keys = lerpDouble(width * 0.62, width, alone)!;
+      final left = (keys + _gap) * typing;
+      return (
+        Rect.fromLTWH(_margin + left, top, math.max(0, width - left), height),
+        Rect.fromLTWH(_margin, row, width, _navigation),
+        Rect.fromLTWH(
+          _margin - (keys + _margin) * (1 - typing),
+          top,
+          keys,
+          height,
+        ),
+      );
+    }
+    // Close to the screen's edges: every key is wider for it.
+    const edge = 6.0;
+    final wide = size.width - 2 * edge;
+    final room = size.height - top - _navigation - _gap - 2 * _margin;
+    final keys = lerpDouble(
+      InputDeckKeyboard.heightFor(wide, room * 0.6),
+      math.min(room, wide * 0.9),
+      alone,
+    )!;
+    final row =
+        size.height - _margin - _navigation - (keys + _gap - edge) * typing;
+    return (
+      Rect.fromLTRB(
+        _margin,
+        top,
+        size.width - _margin,
+        math.max(top, row - _gap),
+      ),
+      Rect.fromLTWH(_margin, row, width, _navigation),
+      Rect.fromLTWH(
+        edge,
+        size.height - (keys + _gap - edge) * typing - edge * (2 * typing - 1),
+        wide,
+        keys,
+      ),
+    );
+  }
+
+  Widget _pad(Size size, List<TouchpadBarItem> items) {
+    final settings = ref.watch(
+      shellSettingsProvider.select((s) => s.inputDeck),
+    );
+    final surface = RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          InputDeckTouchpad(bridge: _bridge, settings: settings),
+          Align(
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: androidDuration(200),
+              child: _pointer
+                  ? Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: TouchpadPointerCard(
+                          settings: settings,
+                          onChanged: ref
+                              .read(shellSettingsProvider.notifier)
+                              .setInputDeck,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+    );
+    // Too low for both beside an upright keyboard, the touchpad stays whole.
+    final touchpad = LayoutBuilder(
+      builder: (context, box) => Column(
+        children: [
+          Expanded(child: surface),
+          if (box.maxHeight >= 180) ...[
+            const SizedBox(height: _gap),
+            TouchpadButtons(bridge: _bridge),
+          ],
+        ],
+      ),
+    );
+    final navigation = _NavigationRow(
+      typing: _typing,
+      padHidden: _padHidden,
+      onKeyboard: () => _type(!_typing),
+      onPad: () => _hidePad(!_padHidden),
+    );
+    final keyboard = RepaintBoundary(child: InputDeckKeyboard(bridge: _bridge));
+    return AnimatedBuilder(
+      animation: Listenable.merge([_keyboard, _alone]),
+      builder: (context, _) {
+        final (pad, row, keys) = _places(size, _keyboard.value, _alone.value);
+        final padShown = _alone.value < 1;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: _margin,
+              right: _margin,
+              top: _gap,
+              child: TouchpadBar(items: items, onEdit: () => _edit(true)),
+            ),
+            // Gone, not just unseen: a finger on it then lets go.
+            if (padShown)
+              Positioned.fromRect(
+                rect: pad,
+                child: IgnorePointer(
+                  ignoring: _padHidden,
+                  child: Opacity(opacity: 1 - _alone.value, child: touchpad),
+                ),
+              ),
+            Positioned.fromRect(rect: row, child: navigation),
+            // Leaving, it lets go of every key still held.
+            if (_keyboard.value > 0)
+              Positioned.fromRect(rect: keys, child: keyboard),
+          ],
+        );
+      },
+    );
+  }
 }
 
-class _DeckHeader extends StatelessWidget {
-  const _DeckHeader({
-    required this.cpu,
-    required this.gpu,
-    required this.onStop,
+class _NavigationRow extends ConsumerWidget {
+  const _NavigationRow({
+    required this.typing,
+    required this.padHidden,
+    required this.onKeyboard,
+    required this.onPad,
   });
-  final bool cpu;
-  final bool gpu;
-  final VoidCallback onStop;
 
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(
-        child: cpu || gpu
-            ? UnconstrainedBox(
-                alignment: Alignment.centerLeft,
-                constrainedAxis: Axis.vertical,
-                clipBehavior: Clip.hardEdge,
-                child: _PerformanceCharts(cpu: cpu, gpu: gpu),
-              )
-            : const SizedBox.shrink(),
-      ),
-      const SizedBox(width: 12),
-      _UseAsDisplayButton(onPressed: onStop),
-    ],
-  );
-}
+  final bool typing;
+  final bool padHidden;
+  final VoidCallback onKeyboard;
+  final VoidCallback onPad;
 
-class _UseAsDisplayButton extends StatefulWidget {
-  const _UseAsDisplayButton({required this.onPressed});
-  final VoidCallback onPressed;
-
-  @override
-  State<_UseAsDisplayButton> createState() => _UseAsDisplayButtonState();
-}
-
-class _UseAsDisplayButtonState extends State<_UseAsDisplayButton> {
-  bool _pressed = false;
-
-  void _setPressed(bool pressed) {
-    if (_pressed != pressed) setState(() => _pressed = pressed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = context.shellColors;
-    final label = context.l10n.inputDeckUseAsDisplay;
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: widget.onPressed,
-      child: Listener(
-        onPointerDown: (_) => _setPressed(true),
-        onPointerUp: (_) => _setPressed(false),
-        onPointerCancel: (_) => _setPressed(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onPressed,
-          child: InputDeckGlass(
-            radius: ShellRadii.chip,
-            child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : Motion.tile,
-              curve: Motion.standard,
-              color: _pressed
-                  ? theme.accentPalette.container.withValues(alpha: 0.7)
-                  : theme.accentPalette.container.withValues(alpha: 0),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.desktop_windows_rounded,
-                    size: 17,
-                    color: theme.accent,
-                  ),
-                  const SizedBox(width: 9),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.text.base.copyWith(
-                      color: colors.panelText,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PerformanceCharts extends ConsumerWidget {
-  const _PerformanceCharts({required this.cpu, required this.gpu});
-  final bool cpu;
-  final bool gpu;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final charts = [
-      if (cpu) _Chart(label: 'CPU', series: ref.watch(cpuUsageProvider)),
-      if (gpu)
-        for (final device in ref.watch(gpuUsageProvider))
-          _Chart(label: device.label, series: device.series),
-    ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, chart) in charts.indexed) ...[
-          if (index > 0) const SizedBox(width: 10),
-          chart,
-        ],
-      ],
-    );
-  }
-}
+    final l10n = context.l10n;
+    final desk = ref.read(deskServicesProvider);
+    void recents() {
+      final monitor = ref
+          .read(sceneDisplayLayoutProvider(ShellPart.desk))
+          ?.mainOutput
+          ?.monitorId;
+      if (monitor != null) desk.current?.toggleOverview(monitor);
+    }
 
-class _Chart extends StatelessWidget {
-  const _Chart({required this.label, required this.series});
-  final String label;
-  final LoadSeries series;
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = context.shellColors;
-    final reading = series.current == null
-        ? '—'
-        : '${(series.current! * 100).round()}%';
-    return Semantics(
-      label: '$label $reading',
-      excludeSemantics: true,
-      child: InputDeckGlass(
-        radius: ShellRadii.chip,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: theme.text.base.copyWith(
-                  color: colors.textTertiary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  height: 1,
-                ),
+    return SizedBox(
+      height: 56,
+      child: Row(
+        children: [
+          for (final (icon, label, onTap) in [
+            (
+              Icons.arrow_back_ios_new_rounded,
+              l10n.touchpadBack,
+              () => desk.current?.navigateBack(),
+            ),
+            (
+              Icons.circle_outlined,
+              l10n.touchpadHome,
+              () => desk.current?.toggleDesktop(),
+            ),
+            (Icons.crop_square_rounded, l10n.touchpadRecents, recents),
+          ]) ...[
+            Expanded(
+              child: DeckButton(
+                label: label,
+                height: 56,
+                onTap: onTap,
+                child: Center(child: Icon(icon, size: 20)),
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 76,
-                height: 20,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _LoadPainter(series.history, theme.accent),
-                  ),
-                ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (typing) ...[
+            DeckButton(
+              label: padHidden ? l10n.touchpadShow : l10n.touchpadHide,
+              width: 72,
+              height: 56,
+              active: !padHidden,
+              onTap: onPad,
+              child: Icon(
+                padHidden
+                    ? Icons.touch_app_outlined
+                    : Icons.do_not_touch_rounded,
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 40,
-                child: Text(
-                  reading,
-                  maxLines: 1,
-                  textAlign: TextAlign.end,
-                  style: theme.text.systemBarValue.copyWith(
-                    color: colors.panelText,
-                  ),
-                ),
-              ),
-            ],
+            ),
+            const SizedBox(width: 8),
+          ],
+          DeckButton(
+            label: l10n.touchpadKeyboard,
+            width: 72,
+            height: 56,
+            active: typing,
+            onTap: onKeyboard,
+            child: Icon(
+              typing ? Icons.keyboard_hide_rounded : Icons.keyboard_rounded,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
-}
-
-/// Sparkline with a soft fill fading toward the baseline.
-class _LoadPainter extends CustomPainter {
-  const _LoadPainter(this.history, this.color);
-  final List<double> history;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (history.length < 2) return;
-    final line = Path();
-    for (var i = 0; i < history.length; i++) {
-      final x = i * size.width / (history.length - 1);
-      final y = (1 - history[i].clamp(0, 1)) * (size.height - 2) + 1;
-      if (i == 0) {
-        line.moveTo(x, y);
-      } else {
-        line.lineTo(x, y);
-      }
-    }
-    final area = Path.from(line)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.32), color.withValues(alpha: 0)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_LoadPainter oldDelegate) =>
-      history != oldDelegate.history || color != oldDelegate.color;
 }

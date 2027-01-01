@@ -54,7 +54,6 @@ const _capabilities = LarksOutputCapabilities(
   mode: true,
   scale: true,
   transform: true,
-  scrollingLayoutAxis: true,
   adaptiveSync: true,
   persistent: true,
 );
@@ -87,7 +86,6 @@ LarksOutputConfiguration _configuration({
         logicalHeight: (1080 / scale).round(),
         scale: scale,
         transform: LarksOutputTransform.normal,
-        scrollingLayoutAxis: LarksScrollingLayoutAxis.auto,
         adaptiveSyncSupported: false,
         adaptiveSync: false,
         currentMode: _mode,

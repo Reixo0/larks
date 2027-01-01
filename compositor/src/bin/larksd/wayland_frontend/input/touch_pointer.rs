@@ -63,6 +63,12 @@ impl TouchPointer {
             || self.extra.contains(&slot)
     }
 
+    pub(in super::super) fn dragging(&self) -> bool {
+        self.contact
+            .as_ref()
+            .is_some_and(|contact| contact.phase == Phase::Dragging)
+    }
+
     /// A finger went down on a touchless client. The pointer moves under the
     /// first one; others are swallowed.
     pub(in super::super) fn down(
@@ -83,6 +89,26 @@ impl TouchPointer {
             phase: Phase::Resting,
         });
         vec![TouchPointerAction::Move(position)]
+    }
+
+    /// Takes over a contact that was someone else's, with the button held
+    /// from [position] on. Not while another finger drives the pointer.
+    pub(in super::super) fn adopt_drag(
+        &mut self,
+        slot: i32,
+        position: Point<f64, Logical>,
+    ) -> bool {
+        if self.contact.is_some() {
+            return false;
+        }
+        self.contact = Some(Contact {
+            slot,
+            start: position,
+            last: position,
+            down_micros: 0,
+            phase: Phase::Dragging,
+        });
+        true
     }
 
     pub(in super::super) fn motion(
@@ -216,6 +242,19 @@ mod tests {
             vec![Move(at(60.0, 12.0))]
         );
         assert_eq!(touch.up(0, 600_000), vec![Release]);
+    }
+
+    #[test]
+    fn an_adopted_contact_drags_at_once_and_lets_go() {
+        let mut touch = TouchPointer::default();
+        assert!(touch.adopt_drag(2, at(10.0, 10.0)));
+        assert!(!touch.adopt_drag(3, at(0.0, 0.0)));
+        assert_eq!(
+            touch.motion(2, at(11.0, 10.0), 5),
+            vec![Move(at(11.0, 10.0))]
+        );
+        assert_eq!(touch.up(2, 10), vec![Release]);
+        assert!(!touch.owns(2));
     }
 
     #[test]

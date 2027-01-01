@@ -474,14 +474,6 @@ final class BridgeSessionClient {
   Future<Map<String, Object?>> getWallpaperStatus() =>
       _context.control.request('wallpaper.status');
 
-  Future<void> openWallpaperSelector() async {
-    try {
-      await _context.control.request('shell.wallpaper.open');
-    } on LarksOutputControlException catch (error) {
-      throw StateError(error.message);
-    }
-  }
-
   bool _sendSystemCommand(
     int command, {
     List<String> argv = const <String>[],

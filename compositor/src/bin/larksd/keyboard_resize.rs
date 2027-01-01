@@ -64,29 +64,6 @@ impl ResizeStep {
 
 #[cfg(feature = "flutter")]
 impl KeyboardResize {
-    pub(super) fn layout_change(
-        self,
-        work_area: Rectangle<i32, Logical>,
-        step: ResizeStep,
-    ) -> (
-        super::window_layout::LayoutAxis,
-        super::window_layout::LayoutSizeChange,
-    ) {
-        use super::window_layout::{LayoutAxis, LayoutSizeChange};
-        let (axis, sign) = match self {
-            Self::GrowWidth => (LayoutAxis::Horizontal, 1),
-            Self::ShrinkWidth => (LayoutAxis::Horizontal, -1),
-            Self::GrowHeight => (LayoutAxis::Vertical, 1),
-            Self::ShrinkHeight => (LayoutAxis::Vertical, -1),
-            Self::ResetWidth => return (LayoutAxis::Horizontal, LayoutSizeChange::Reset),
-            Self::ResetHeight => return (LayoutAxis::Vertical, LayoutSizeChange::Reset),
-        };
-        (
-            axis,
-            LayoutSizeChange::Adjust(f64::from(step.pixels(axis.main_extent(work_area)) * sign)),
-        )
-    }
-
     pub(super) fn geometry(
         self,
         mut current: Rectangle<i32, Logical>,
@@ -193,7 +170,6 @@ mod tests {
     #[cfg(feature = "flutter")]
     #[test]
     fn width_reset_is_physical_constrained_and_idempotent() {
-        use super::super::window_layout::{LayoutAxis, LayoutSizeChange};
         let current = Rectangle::new((1200, 90).into(), (500, 400).into());
         let work = Rectangle::new((1000, 30).into(), (1000, 800).into());
         let min = Size::from((450, 350));
@@ -204,14 +180,6 @@ mod tests {
         assert_eq!(
             KeyboardResize::ResetWidth.geometry(reset, work, min, max, ResizeStep::default()),
             reset
-        );
-        assert_eq!(
-            KeyboardResize::ResetWidth.layout_change(work, ResizeStep::default()),
-            (LayoutAxis::Horizontal, LayoutSizeChange::Reset)
-        );
-        assert_eq!(
-            KeyboardResize::ResetHeight.layout_change(work, ResizeStep::default()),
-            (LayoutAxis::Vertical, LayoutSizeChange::Reset)
         );
     }
 }

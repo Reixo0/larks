@@ -1,9 +1,6 @@
 const double touchpadScrollSpeedFactorMinimum = 0.05;
 const double touchpadScrollSpeedFactorMaximum = 5.0;
 const double touchpadScrollSpeedFactorDefault = 1.0;
-const double touchpadScrollingLayoutSwipeSpeedFactorMinimum = 0.25;
-const double touchpadScrollingLayoutSwipeSpeedFactorMaximum = 4.0;
-const double touchpadScrollingLayoutSwipeSpeedFactorDefault = 1.0;
 const double mouseSpeedMinimum = -1.0;
 const double mouseSpeedMaximum = 1.0;
 const double mouseSpeedDefault = 0.0;
@@ -18,7 +15,6 @@ class LarksInputDeviceCapabilities {
     required this.tapToClickEnabled,
     required this.naturalScrollEnabled,
     required this.scrollSpeedFactor,
-    required this.scrollingLayoutSwipeSpeedFactor,
   });
 
   const LarksInputDeviceCapabilities.none()
@@ -29,9 +25,7 @@ class LarksInputDeviceCapabilities {
       hasTouchpad = false,
       tapToClickEnabled = true,
       naturalScrollEnabled = false,
-      scrollSpeedFactor = touchpadScrollSpeedFactorDefault,
-      scrollingLayoutSwipeSpeedFactor =
-          touchpadScrollingLayoutSwipeSpeedFactorDefault;
+      scrollSpeedFactor = touchpadScrollSpeedFactorDefault;
 
   final int revision;
   final bool hasMouse;
@@ -41,7 +35,6 @@ class LarksInputDeviceCapabilities {
   final bool tapToClickEnabled;
   final bool naturalScrollEnabled;
   final double scrollSpeedFactor;
-  final double scrollingLayoutSwipeSpeedFactor;
 
   factory LarksInputDeviceCapabilities.fromJson(Map<String, Object?> json) {
     return LarksInputDeviceCapabilities(
@@ -57,9 +50,6 @@ class LarksInputDeviceCapabilities {
       scrollSpeedFactor:
           (json['scroll_speed_factor'] as num?)?.toDouble() ??
           touchpadScrollSpeedFactorDefault,
-      scrollingLayoutSwipeSpeedFactor:
-          (json['scrolling_layout_swipe_speed_factor'] as num?)?.toDouble() ??
-          touchpadScrollingLayoutSwipeSpeedFactorDefault,
     );
   }
 
@@ -67,7 +57,6 @@ class LarksInputDeviceCapabilities {
     'tapToClickEnabled': tapToClickEnabled,
     'naturalScrollEnabled': naturalScrollEnabled,
     'scrollSpeedFactor': scrollSpeedFactor,
-    'scrollingLayoutSwipeSpeedFactor': scrollingLayoutSwipeSpeedFactor,
   };
 
   Map<String, Object> mouseToApplyJson() => <String, Object>{
@@ -84,7 +73,6 @@ class LarksInputDeviceCapabilities {
     bool? tapToClickEnabled,
     bool? naturalScrollEnabled,
     double? scrollSpeedFactor,
-    double? scrollingLayoutSwipeSpeedFactor,
   }) {
     return LarksInputDeviceCapabilities(
       revision: revision ?? this.revision,
@@ -96,9 +84,6 @@ class LarksInputDeviceCapabilities {
       tapToClickEnabled: tapToClickEnabled ?? this.tapToClickEnabled,
       naturalScrollEnabled: naturalScrollEnabled ?? this.naturalScrollEnabled,
       scrollSpeedFactor: scrollSpeedFactor ?? this.scrollSpeedFactor,
-      scrollingLayoutSwipeSpeedFactor:
-          scrollingLayoutSwipeSpeedFactor ??
-          this.scrollingLayoutSwipeSpeedFactor,
     );
   }
 
@@ -113,9 +98,7 @@ class LarksInputDeviceCapabilities {
             hasTouchpad == other.hasTouchpad &&
             tapToClickEnabled == other.tapToClickEnabled &&
             naturalScrollEnabled == other.naturalScrollEnabled &&
-            scrollSpeedFactor == other.scrollSpeedFactor &&
-            scrollingLayoutSwipeSpeedFactor ==
-                other.scrollingLayoutSwipeSpeedFactor;
+            scrollSpeedFactor == other.scrollSpeedFactor;
   }
 
   @override
@@ -128,6 +111,5 @@ class LarksInputDeviceCapabilities {
     tapToClickEnabled,
     naturalScrollEnabled,
     scrollSpeedFactor,
-    scrollingLayoutSwipeSpeedFactor,
   );
 }

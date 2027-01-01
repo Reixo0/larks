@@ -11,6 +11,10 @@ import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
 
 import 'screenshot_crop_page.dart';
+import '../../core/output/phone_desk.dart';
+import '../../desktop/desktop_workspace.dart';
+import 'screenshot_toolbar.dart';
+import 'window_to_capture.dart';
 
 /// Picks the part of the screen for a screenshot: on a desk by dragging over
 /// it, on a phone alone by cropping the picture.
@@ -41,15 +45,23 @@ class ScreenshotSelectionLayer extends ConsumerWidget {
       child: _ScreenshotSelectionSurface(
         key: ValueKey<int>(session!.requestId),
         session: session,
+        tools: !crops,
       ),
     );
   }
 }
 
 class _ScreenshotSelectionSurface extends ConsumerStatefulWidget {
-  const _ScreenshotSelectionSurface({required this.session, super.key});
+  const _ScreenshotSelectionSurface({
+    required this.session,
+    required this.tools,
+    super.key,
+  });
 
   final ScreenshotSelectionSession session;
+
+  /// Whether to offer windows and the whole screen, on the desktop.
+  final bool tools;
 
   @override
   ConsumerState<_ScreenshotSelectionSurface> createState() =>
@@ -64,6 +76,7 @@ class _ScreenshotSelectionSurfaceState
   );
   late final AnimationController _take;
   int? _pointer;
+  ScreenshotMode _mode = ScreenshotMode.area;
   Rect? _takenSelection;
 
   bool get _isTaking => _takenSelection != null;
@@ -94,6 +107,54 @@ class _ScreenshotSelectionSurfaceState
     );
   }
 
+  /// Marks what a click at [point] would take, outside the area mode.
+  Rect? _aim(Offset point, Size size) {
+    final desktop = ref.read(desktopWorkspaceProvider);
+    final rect = _mode == ScreenshotMode.window
+        ? switch (windowToCapture(point.dx, point.dy, [
+            for (final placement in desktop.placements.values)
+              if (!placement.minimized &&
+                  desktop.isPlacementOnActiveWorkspace(placement))
+                (
+                  left: placement.frame.left,
+                  top: placement.frame.top,
+                  right: placement.frame.right,
+                  bottom: placement.frame.bottom,
+                  z: placement.z,
+                ),
+          ])) {
+            final window? => Rect.fromLTRB(
+              window.left,
+              window.top,
+              window.right,
+              window.bottom,
+            ),
+            null => null,
+          }
+        : ref
+              .read(deskDisplayLayoutProvider)
+              ?.outputs
+              .map((output) => output.logicalRect)
+              .where((rect) => rect.contains(point))
+              .firstOrNull;
+    final controller = ref.read(screenshotSelectionProvider.notifier);
+    final seen = rect?.intersect(Offset.zero & size);
+    if (seen == null || seen.isEmpty) {
+      controller.resetDrag();
+      return null;
+    }
+    controller
+      ..start(seen.topLeft)
+      ..update(seen.bottomRight);
+    return seen;
+  }
+
+  void _setMode(ScreenshotMode mode) {
+    ref.read(screenshotSelectionProvider.notifier).resetDrag();
+    setState(() => _mode = mode);
+    _focusNode.requestFocus();
+  }
+
   void _handlePointerDown(PointerDownEvent event, Size size) {
     if (_isTaking) {
       return;
@@ -103,6 +164,10 @@ class _ScreenshotSelectionSurfaceState
       return;
     }
     if (event.buttons & kPrimaryMouseButton == 0 || _pointer != null) {
+      return;
+    }
+    if (_mode != ScreenshotMode.area) {
+      if (_aim(_clamp(event.localPosition, size), size) != null) _takeMarked();
       return;
     }
     _pointer = event.pointer;
@@ -134,6 +199,15 @@ class _ScreenshotSelectionSurfaceState
       if (event.kind == PointerDeviceKind.touch) _cancel();
       return;
     }
+    _takeSelection(selection);
+  }
+
+  void _takeMarked() {
+    final selection = ref.read(screenshotSelectionProvider.notifier).complete();
+    if (selection != null) _takeSelection(selection);
+  }
+
+  void _takeSelection(Rect selection) {
     setState(() => _takenSelection = selection);
     _focusNode.unfocus();
     _take.duration = MediaQuery.disableAnimationsOf(context)
@@ -219,8 +293,13 @@ class _ScreenshotSelectionSurfaceState
                   canvasSize: size,
                 );
               }
-              return MouseRegion(
-                cursor: SystemMouseCursors.precise,
+              final picture = MouseRegion(
+                cursor: _mode == ScreenshotMode.area
+                    ? SystemMouseCursors.precise
+                    : SystemMouseCursors.click,
+                onHover: _mode == ScreenshotMode.area
+                    ? null
+                    : (event) => _aim(_clamp(event.localPosition, size), size),
                 child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerDown: (event) => _handlePointerDown(event, size),
@@ -278,6 +357,30 @@ class _ScreenshotSelectionSurfaceState
                     ],
                   ),
                 ),
+              );
+              final output = widget.tools
+                  ? ref.watch(deskDisplayLayoutProvider)?.mainOutput
+                  : null;
+              if (output == null) return picture;
+              final area = output.logicalRect;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  picture,
+                  Positioned(
+                    left: area.left,
+                    top: area.top + 36,
+                    width: area.width,
+                    height: 64,
+                    child: Center(
+                      child: ScreenshotToolbar(
+                        mode: _mode,
+                        onMode: _setMode,
+                        onClose: _cancel,
+                      ),
+                    ),
+                  ),
+                ],
               );
             },
           ),

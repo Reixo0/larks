@@ -14,9 +14,8 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use super::keyboard_resize::KeyboardResize;
-use super::window_layout::LayoutDirection;
 
-const SHORTCUT_SCHEMA_VERSION: u64 = 12;
+const SHORTCUT_SCHEMA_VERSION: u64 = 13;
 const OLDEST_SHORTCUT_SCHEMA_VERSION: u64 = 1;
 const MAX_SHORTCUT_FILE_BYTES: usize = 128 * 1024;
 pub(super) const MAX_SHORTCUTS: usize = 256;
@@ -26,6 +25,14 @@ const MAX_SPAWN_ARGUMENT_BYTES: usize = 4096;
 const MAX_SHELL_COMMAND_BYTES: usize = 4096;
 const WINDOW_SWITCHER_GESTURE_HOLD_DELAY: Duration = Duration::from_millis(190);
 static SHORTCUT_TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+const RETIRED_SHORTCUT_ACTIONS: &[&str] = &[
+    "openWorkspaces",
+    "swapLeft",
+    "swapRight",
+    "swapUp",
+    "swapDown",
+];
 
 const SHORTCUT_V2_ADDITIONS: &[(&str, ShortcutAction)] = &[
     ("ThreeFingerSwipeLeft", ShortcutAction::WindowSwitcher),
@@ -40,10 +47,6 @@ const SHORTCUT_V4_ADDITIONS: &[(&str, ShortcutAction)] = &[
     ("Super+Right", ShortcutAction::FocusRight),
     ("Super+Up", ShortcutAction::FocusUp),
     ("Super+Down", ShortcutAction::FocusDown),
-    ("Super+Ctrl+Left", ShortcutAction::SwapLeft),
-    ("Super+Ctrl+Right", ShortcutAction::SwapRight),
-    ("Super+Ctrl+Up", ShortcutAction::SwapUp),
-    ("Super+Ctrl+Down", ShortcutAction::SwapDown),
 ];
 
 const SHORTCUT_V5_ADDITIONS: &[(&str, ShortcutAction)] = &[
@@ -93,6 +96,9 @@ const SHORTCUT_V10_ADDITIONS: &[(&str, ShortcutAction)] = &[
 
 const SHORTCUT_V12_PLUGIN_ADDITIONS: &[(&str, &str)] =
     &[("Super+Alt+P", crate::plugin_actions::COLOR_TUNING_ACTION)];
+
+const SHORTCUT_V13_PLUGIN_ADDITIONS: &[(&str, &str)] =
+    &[("Super+Slash", crate::plugin_actions::SHORTCUT_LIST_ACTION)];
 
 const KEY_ESCAPE: u32 = 1;
 const KEY_BACKSPACE: u32 = 14;
@@ -224,10 +230,6 @@ pub(super) enum ShortcutAction {
     FocusRight,
     FocusUp,
     FocusDown,
-    SwapLeft,
-    SwapRight,
-    SwapUp,
-    SwapDown,
     PreviousWorkspace,
     NextWorkspace,
     MoveToPreviousWorkspace,
@@ -253,7 +255,7 @@ pub(super) enum ShortcutAction {
 }
 
 impl ShortcutAction {
-    pub(super) const ALL: [Self; 60] = [
+    pub(super) const ALL: [Self; 56] = [
         Self::OpenApplications,
         Self::OpenDashboard,
         Self::OpenSettings,
@@ -288,10 +290,6 @@ impl ShortcutAction {
         Self::FocusRight,
         Self::FocusUp,
         Self::FocusDown,
-        Self::SwapLeft,
-        Self::SwapRight,
-        Self::SwapUp,
-        Self::SwapDown,
         Self::PreviousWorkspace,
         Self::NextWorkspace,
         Self::MoveToPreviousWorkspace,
@@ -428,10 +426,6 @@ impl ShortcutTarget {
                     | ShortcutAction::FocusRight
                     | ShortcutAction::FocusUp
                     | ShortcutAction::FocusDown
-                    | ShortcutAction::SwapLeft
-                    | ShortcutAction::SwapRight
-                    | ShortcutAction::SwapUp
-                    | ShortcutAction::SwapDown
                     | ShortcutAction::PreviousWorkspace
                     | ShortcutAction::NextWorkspace
                     | ShortcutAction::MoveToPreviousWorkspace
@@ -439,6 +433,15 @@ impl ShortcutTarget {
             }
         )
     }
+}
+
+/// Where the focus moves to, seen from the window that has it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -828,7 +831,8 @@ fn read_and_parse(path: &Path) -> Result<(ShortcutFile, Vec<u8>, Option<usize>),
 
 /// Removes actions retired before their typed representation is decoded.
 ///
-/// Version 6 briefly exposed the discarded workspace overview. Cleaning the
+/// Version 6 briefly exposed the discarded workspace overview, and windows
+/// could be swapped while Larks still had tiling layouts. Cleaning the
 /// raw document lets upgraded installations retain every unrelated custom
 /// shortcut without keeping the removed action executable or configurable.
 fn remove_retired_shortcut_actions(document: &mut serde_json::Value) -> usize {
@@ -845,10 +849,10 @@ fn remove_retired_shortcut_actions(document: &mut serde_json::Value) -> usize {
             .and_then(|target| target.get("type"))
             .and_then(serde_json::Value::as_str)
             != Some("larksAction")
-            || target
+            || !target
                 .and_then(|target| target.get("action"))
                 .and_then(serde_json::Value::as_str)
-                != Some("openWorkspaces")
+                .is_some_and(|action| RETIRED_SHORTCUT_ACTIONS.contains(&action))
     });
     before - shortcuts.len()
 }
@@ -887,7 +891,7 @@ fn migrate_shortcut_file(file: &mut ShortcutFile) -> Result<Option<usize>, Short
         6 => &[SHORTCUT_V9_ADDITIONS],
         7 => &[SHORTCUT_V9_ADDITIONS],
         8 => &[SHORTCUT_V9_ADDITIONS],
-        9..=11 => &[],
+        9..=12 => &[],
         version => {
             return Err(ShortcutError::Document(format!(
                 "shortcut version {version} is not supported; expected {OLDEST_SHORTCUT_SCHEMA_VERSION}..={SHORTCUT_SCHEMA_VERSION}"
@@ -905,7 +909,7 @@ fn migrate_shortcut_file(file: &mut ShortcutFile) -> Result<Option<usize>, Short
         )));
     }
 
-    // Versions 10 and 11 already applied earlier migrations. Preserve every
+    // Versions 10 to 12 already applied earlier migrations. Preserve every
     // user deletion and remapping; add only what came after.
     let mut changed = 0;
     if file.version >= 10 {
@@ -975,7 +979,13 @@ fn add_default_plugin_shortcuts(file: &mut ShortcutFile) -> Result<usize, Shortc
         configured.insert(parse_shortcut(&binding.shortcut)?);
     }
     let mut changed = 0;
-    for &(shortcut, id) in SHORTCUT_V12_PLUGIN_ADDITIONS {
+    // Version 12 had the first of these; one deleted since stays deleted.
+    let earlier = if file.version < 12 {
+        SHORTCUT_V12_PLUGIN_ADDITIONS
+    } else {
+        &[]
+    };
+    for &(shortcut, id) in earlier.iter().chain(SHORTCUT_V13_PLUGIN_ADDITIONS) {
         let trigger = parse_shortcut(shortcut)?;
         if configured.contains(&trigger) || file.shortcuts.len() == MAX_SHORTCUTS {
             continue;
@@ -1254,6 +1264,7 @@ fn default_shortcut_file() -> ShortcutFile {
             .chain(
                 SHORTCUT_V12_PLUGIN_ADDITIONS
                     .iter()
+                    .chain(SHORTCUT_V13_PLUGIN_ADDITIONS)
                     .map(|&(shortcut, id)| ShortcutBinding {
                         shortcut: shortcut.to_owned(),
                         target: ShortcutTarget::PluginAction { id: id.into() },
@@ -1828,8 +1839,7 @@ pub(super) enum ShortcutDisposition {
     RequestNextKeyboardLayout,
     RequestPreviousKeyboardLayout,
     RequestOpenSettings,
-    RequestFocus(LayoutDirection),
-    RequestSwap(LayoutDirection),
+    RequestFocus(Direction),
     RequestPreviousWorkspace,
     RequestNextWorkspace,
     RequestMoveToPreviousWorkspace,
@@ -1960,14 +1970,6 @@ impl ShortcutEngine {
         modifiers
     }
 
-    pub(super) fn gesture_invokes(&self, gesture: ShortcutGesture, action: ShortcutAction) -> bool {
-        self.bindings.iter().any(|binding| {
-            binding.trigger.modifiers == 0
-                && binding.trigger.key == TriggerKey::Gesture(gesture)
-                && binding.target == (ShortcutTarget::LarksAction { action })
-        })
-    }
-
     pub(super) fn observe_gesture(&mut self, gesture: ShortcutGesture) -> ShortcutDisposition {
         self.observe_gesture_at(gesture, Instant::now())
     }
@@ -2048,12 +2050,57 @@ impl ShortcutEngine {
 
     fn target_for_key(&self, evdev_keycode: u32) -> Option<(ShortcutTarget, u8)> {
         let modifiers = self.active_modifiers();
-        self.bindings.iter().find_map(|binding| {
-            (binding.trigger.modifiers == modifiers
-                && binding.trigger.key == TriggerKey::Evdev(evdev_keycode)
-                && self.target_available(&binding.target))
-            .then(|| (binding.target.clone(), binding.trigger.modifiers))
-        })
+        self.bindings
+            .iter()
+            .find_map(|binding| {
+                (binding.trigger.modifiers == modifiers
+                    && binding.trigger.key == TriggerKey::Evdev(evdev_keycode)
+                    && self.target_available(&binding.target))
+                .then(|| (binding.target.clone(), binding.trigger.modifiers))
+            })
+            .or_else(|| self.window_switcher_fallback(evdev_keycode, modifiers))
+    }
+
+    /// Shift was added to a chord that isn't itself set to switch windows.
+    fn window_switcher_reversed(
+        &self,
+        evdev_keycode: u32,
+        modifiers: u8,
+        target: &ShortcutTarget,
+    ) -> bool {
+        let shift = Modifier::Shift.flag();
+        *target
+            == (ShortcutTarget::LarksAction {
+                action: ShortcutAction::WindowSwitcher,
+            })
+            && modifiers & shift != 0
+            && modifiers != shift
+            && !self.bindings.iter().any(|binding| {
+                binding.trigger.modifiers == modifiers
+                    && binding.trigger.key == TriggerKey::Evdev(evdev_keycode)
+            })
+    }
+
+    /// Alt+Tab switches windows unless it was given something else to do, and
+    /// Shift goes the other way round for every key chord that switches them.
+    fn window_switcher_fallback(
+        &self,
+        evdev_keycode: u32,
+        modifiers: u8,
+    ) -> Option<(ShortcutTarget, u8)> {
+        let switcher = ShortcutTarget::LarksAction {
+            action: ShortcutAction::WindowSwitcher,
+        };
+        let plain = modifiers & !Modifier::Shift.flag();
+        let alt_tab = evdev_keycode == KEY_TAB && plain == Modifier::Alt.flag();
+        let reversed = plain != 0
+            && plain != modifiers
+            && self.bindings.iter().any(|binding| {
+                binding.target == switcher
+                    && binding.trigger.modifiers == plain
+                    && binding.trigger.key == TriggerKey::Evdev(evdev_keycode)
+            });
+        (alt_tab || reversed).then_some((switcher, modifiers))
     }
 
     fn modifier_tap_target(&self, modifier: Modifier) -> Option<ShortcutTarget> {
@@ -2198,6 +2245,9 @@ impl ShortcutEngine {
                 ),
             );
         }
+        if self.window_switcher_reversed(evdev_keycode, modifiers, &target) {
+            return ShortcutDisposition::RequestWindowSwitcherPrevious;
+        }
         target.into()
     }
 
@@ -2206,15 +2256,6 @@ impl ShortcutEngine {
     #[cfg(any(feature = "flutter", test))]
     pub(super) fn note_pointer_button(&mut self, pressed: bool) {
         if pressed && self.logo_keys != 0 {
-            self.logo_chorded = true;
-        }
-    }
-
-    /// A compositor-consumed pointer-axis action while SUPER is held is also
-    /// a chord, so releasing SUPER must not invoke its modifier-tap action.
-    #[cfg(any(feature = "flutter", test))]
-    pub(super) fn note_pointer_axis(&mut self) {
-        if self.logo_keys != 0 {
             self.logo_chorded = true;
         }
     }
@@ -2307,14 +2348,10 @@ impl From<ShortcutAction> for ShortcutDisposition {
             ShortcutAction::NextKeyboardLayout => Self::RequestNextKeyboardLayout,
             ShortcutAction::PreviousKeyboardLayout => Self::RequestPreviousKeyboardLayout,
             ShortcutAction::OpenSettings => Self::RequestOpenSettings,
-            ShortcutAction::FocusLeft => Self::RequestFocus(LayoutDirection::Left),
-            ShortcutAction::FocusRight => Self::RequestFocus(LayoutDirection::Right),
-            ShortcutAction::FocusUp => Self::RequestFocus(LayoutDirection::Up),
-            ShortcutAction::FocusDown => Self::RequestFocus(LayoutDirection::Down),
-            ShortcutAction::SwapLeft => Self::RequestSwap(LayoutDirection::Left),
-            ShortcutAction::SwapRight => Self::RequestSwap(LayoutDirection::Right),
-            ShortcutAction::SwapUp => Self::RequestSwap(LayoutDirection::Up),
-            ShortcutAction::SwapDown => Self::RequestSwap(LayoutDirection::Down),
+            ShortcutAction::FocusLeft => Self::RequestFocus(Direction::Left),
+            ShortcutAction::FocusRight => Self::RequestFocus(Direction::Right),
+            ShortcutAction::FocusUp => Self::RequestFocus(Direction::Up),
+            ShortcutAction::FocusDown => Self::RequestFocus(Direction::Down),
             ShortcutAction::PreviousWorkspace => Self::RequestPreviousWorkspace,
             ShortcutAction::NextWorkspace => Self::RequestNextWorkspace,
             ShortcutAction::MoveToPreviousWorkspace => Self::RequestMoveToPreviousWorkspace,

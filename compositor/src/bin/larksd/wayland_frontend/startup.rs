@@ -6,7 +6,6 @@ use super::*;
 pub(crate) struct FrontendConfig {
     pub(crate) xwayland_enabled: bool,
     pub(crate) work_area: crate::options::WorkAreaOptions,
-    pub(crate) scrolling_layout_axes: BTreeMap<String, ScrollingLayoutAxis>,
     pub(crate) settings: SettingsManager,
     pub(crate) shortcuts: ShortcutManager,
 }
@@ -24,12 +23,17 @@ impl WaylandFrontend {
         let FrontendConfig {
             xwayland_enabled,
             work_area,
-            scrolling_layout_axes,
             settings,
             shortcuts,
         } = config;
         let display = Display::<RuntimeState>::new()?;
         let display_handle = display.handle();
+        // An app that does not answer for a few seconds is cut off once its
+        // unread events fill this. The library's 4 KiB took one frozen window
+        // under a moving mouse, and with Xwayland every X11 app went.
+        display_handle
+            .backend_handle()
+            .set_default_max_buffer_size(1024 * 1024);
         let loop_handle = event_loop.handle();
         let compositor_state = CompositorState::new::<RuntimeState>(&display_handle);
         let xdg_shell_state = XdgShellState::new::<RuntimeState>(&display_handle);
@@ -102,7 +106,6 @@ impl WaylandFrontend {
             WlrDataControlState::new::<RuntimeState, _>(&display_handle, None, |_| true);
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&display_handle, "seat0");
-        let window_layout_kind = settings.window_layout_kind();
         #[cfg(feature = "flutter")]
         let workspace_settings = settings.workspace_settings();
         let keyboard = settings.keyboard();
@@ -386,9 +389,6 @@ impl WaylandFrontend {
             surfaces_by_id: HashMap::new(),
             next_surface_id: 1,
             window_registry: WindowRegistry::default(),
-            window_layout: create_window_layout(window_layout_kind),
-            #[cfg(feature = "flutter")]
-            workspace_drop_preview: None,
             #[cfg(feature = "flutter")]
             input_layout: None,
             #[cfg(feature = "flutter")]
@@ -419,6 +419,10 @@ impl WaylandFrontend {
             clipboard_drag_active: false,
             #[cfg(feature = "flutter")]
             client_drag_active: false,
+            #[cfg(feature = "flutter")]
+            file_drag: None,
+            #[cfg(feature = "flutter")]
+            pending_files_actions: Vec::new(),
             #[cfg(feature = "flutter")]
             drag_icon: None,
             #[cfg(feature = "flutter")]
@@ -540,7 +544,6 @@ impl WaylandFrontend {
             keyboard_insets: Default::default(),
             input_method,
             outputs,
-            scrolling_layout_axes,
             work_area,
             ticker_output: snapshot.ticker,
             atlas_output,
@@ -549,6 +552,10 @@ impl WaylandFrontend {
             desktop_bounds,
             #[cfg(feature = "flutter")]
             input_deck_output: None,
+            #[cfg(feature = "flutter")]
+            focused_prompt: None,
+            #[cfg(feature = "flutter")]
+            focus_after_prompt: None,
             touch_bounds,
             touch_transform,
             tablet_output_mappings: HashMap::new(),
@@ -559,6 +566,8 @@ impl WaylandFrontend {
             atlas_size,
         };
         frontend.refresh_color_outputs();
+        #[cfg(feature = "flutter")]
+        crate::button_layout::follow(frontend.phone_with_desk());
         Ok(frontend)
     }
 }

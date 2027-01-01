@@ -57,7 +57,7 @@ class _DashboardIconButtonState extends State<DashboardIconButton> {
           ),
         },
         mouseCursor: widget.busy
-            ? ShellMouseCursors.working
+            ? ShellMouseCursors.busy
             : widget.enabled
             ? ShellMouseCursors.link
             : ShellMouseCursors.normal,

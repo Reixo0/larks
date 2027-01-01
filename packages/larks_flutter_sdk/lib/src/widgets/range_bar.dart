@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/effects.dart';
+import 'package:larks_flutter_sdk/motion.dart' show WheelGlide;
 
 /// A pill-shaped horizontal slider used for brightness and volume. Tapping or
 /// dragging anywhere along the track sets the value.
@@ -83,7 +84,7 @@ class _RangeBarState extends State<RangeBar> {
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) {
+    if (event is! PointerScrollEvent || WheelGlide.carrying) {
       return;
     }
     final delta = event.scrollDelta;
@@ -296,7 +297,11 @@ class _VerticalRangeBarState extends State<VerticalRangeBar> {
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    if (event is! PointerScrollEvent ||
+        WheelGlide.carrying ||
+        event.scrollDelta.dy == 0) {
+      return;
+    }
     GestureBinding.instance.pointerSignalResolver.register(
       event,
       (_) => _adjust(-event.scrollDelta.dy.sign * _step),

@@ -441,7 +441,8 @@ fn validate_outputs<'a>(
     Ok(())
 }
 
-fn logical_rects_overlap(first: LogicalRect, second: LogicalRect) -> bool {
+/// Whether two outputs share any area; touching edges do not count.
+pub fn logical_rects_overlap(first: LogicalRect, second: LogicalRect) -> bool {
     first.x < second.right()
         && second.x < first.right()
         && first.y < second.bottom()

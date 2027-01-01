@@ -1,4 +1,3 @@
-import 'package:larks_clock/larks_clock.dart';
 import 'package:larks_desktop/larks_desktop.dart';
 import 'package:larks_flutter_sdk/shell.dart';
 import 'package:larks_launcher/larks_launcher.dart';
@@ -8,7 +7,7 @@ import 'package:larks_top_bar/larks_top_bar.dart';
 Future<void> main() async {
   await runLarksShell(
     shell: const ReferenceDesktop(
-      surfaces: [TopBarPlugin(), DesktopClockPlugin()],
+      surfaces: [TopBarPlugin(), TopStripPlugin()],
       workArea: TopBarWorkArea(),
       launcher: LauncherPlugin(),
       actions: [OpenApplicationsAction()],

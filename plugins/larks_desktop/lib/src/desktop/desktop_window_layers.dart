@@ -3,13 +3,13 @@ import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:flutter/material.dart';
 
-import 'state/desktop_window_switcher.dart';
 import 'window_effects/desktop_window_reveal.dart';
-import 'window_effects/desktop_window_switcher.dart';
-import 'desktop_home_layout.dart';
 import 'desktop_minimize_layer_handoff.dart';
 import 'desktop_pixel_alignment.dart';
 import 'desktop_popup_surface_layers.dart';
+import 'desktop_resize_edges.dart';
+import 'desktop_title_bar.dart';
+import 'desktop_overview_chrome.dart';
 import 'desktop_window_frame.dart';
 import 'desktop_workspace.dart';
 
@@ -29,8 +29,6 @@ List<Widget> buildDesktopWindowLayers({
   required Rect minimizeOffscreenBounds,
   required MinimizedWindowPlacement minimizedWindowPlacement,
   required Map<int, Rect> desktopWidgetFrames,
-  required DesktopWindowSwitcherState? switcher,
-  required Rect switcherStageBounds,
   required int topZ,
   required bool reduceMotion,
   required DisplayLayout? displayLayout,
@@ -40,33 +38,19 @@ List<Widget> buildDesktopWindowLayers({
   required ValueChanged<LarksWindow> onActivateWindow,
   required ValueChanged<LarksWindow> onCloseWindow,
   required ValueChanged<LarksWindow> onBeginOverviewDrag,
-  required void Function(LarksWindow window, Offset delta)
-  onUpdateOverviewDrag,
+  required void Function(LarksWindow window, Offset delta) onUpdateOverviewDrag,
   required ValueChanged<LarksWindow> onEndOverviewDrag,
   required ValueChanged<LarksWindow> onCancelOverviewDrag,
-  Map<int, Rect> overviewEntryFrames = const <int, Rect>{},
-  Map<int, Rect> overviewDepartingFrames = const <int, Rect>{},
   Map<int, List<LarksWindow>> heldLayers = const <int, List<LarksWindow>>{},
 }) {
   final layers = <Widget>[];
   for (final placement in placements) {
     final overview = desktop.isInOverview(placement.objectId);
-    // Windows of other workspaces leave a closing workspace overview with the
-    // card they sat on, instead of disappearing as soon as it closes.
-    final departingFrame = overview
-        ? null
-        : overviewDepartingFrames[placement.objectId];
-    final departing = departingFrame != null && !placement.minimized;
-    if (!placement.minimized &&
-        !departing &&
-        !desktop.isPlacementPresented(placement)) {
+    if (!placement.minimized && !desktop.isPlacementPresented(placement)) {
       continue;
     }
     final window = windowsById[placement.objectId]!;
-    final switching =
-        !overview &&
-        DesktopWindowSwitcherLayout.contains(switcher, placement.objectId);
-    final minimizedIdle = placement.minimized && !overview && !switching;
+    final minimizedIdle = placement.minimized && !overview;
     final minimizingForeground =
         minimizedIdle &&
         minimizeLayerHandoff.keepsOnForeground(placement.objectId);
@@ -103,26 +87,13 @@ List<Widget> buildDesktopWindowLayers({
     if (usesDesktopPlane != desktopPlane) {
       continue;
     }
-    final arrangedFrame = departing
-        ? departingFrame
-        : overview && overviewEntryFrames.containsKey(placement.objectId)
-        ? overviewEntryFrames[placement.objectId]
-        : minimizingForeground
-        ? DesktopHomeLayout.offscreenFrame(
-            bounds: minimizeOffscreenBounds,
-            source: placement.frame,
-          )
+    final arrangedFrame = minimizingForeground
+        // It fades where it is.
+        ? placement.frame
         : desktopWidgetExiting
         ? minimizedPlacementExitFrames[placement.objectId]
         : minimizedIdle
         ? desktopWidgetFrames[placement.objectId]
-        : switching
-        ? DesktopWindowSwitcherLayout.visualFrame(
-            placement: placement,
-            switcher: switcher,
-            stageBounds: switcherStageBounds,
-            desktopWidgetFrame: desktopWidgetFrames[placement.objectId],
-          )
         : desktop.visualFrame(placement);
     if (arrangedFrame == null || arrangedFrame.isEmpty) {
       continue;
@@ -136,43 +107,28 @@ List<Widget> buildDesktopWindowLayers({
       contentInset: placement.frameBorder,
       devicePixelRatio: outputPixelGrid?.scale ?? devicePixelRatio,
       pixelGridOrigin: outputPixelGrid?.logicalRect.topLeft ?? Offset.zero,
-      enabled: !overview && !departing && !switching && !minimizedIdle,
+      enabled: !overview && !minimizedIdle,
       alignSize: true,
     );
     final visible =
-        departing ||
-        minimizingForeground ||
         desktopWidget ||
         overview ||
-        (switching
-            ? DesktopWindowSwitcherLayout.isVisible(
-                placement: placement,
-                switcher: switcher,
-              )
-            : !offscreenMinimized);
+        // It fades at once, not when the hand-over to the desktop ends.
+        (!offscreenMinimized && !minimizingForeground);
     final motionDuration = reduceMotion
         ? Duration.zero
-        : departing
-        ? Motion.overviewClose
         : minimizedIdle
         ? Motion.desktopWindowWidget
-        : switching
-        ? DesktopWindowSwitcherLayout.motionDuration(switcher!)
         : overview
-        ? Motion.overviewOpen
+        ? DesktopOverviewMotion.open
         : Motion.overviewClose;
-    final active = departing
-        ? false
-        : switching
-        ? DesktopWindowSwitcherLayout.isSelected(switcher, placement.objectId)
-        : overview
+    final active = overview
         ? desktop.overview?.selectedObjectId == placement.objectId
         : !placement.minimized && placement.z == topZ;
     final selected =
         overview && desktop.overview?.selectedObjectId == placement.objectId;
-    // Held pets, like popups, are absent from a desktop widget and from a
-    // window leaving a closing workspace overview.
-    final held = desktopWidget || departing
+    // Held pets, like popups, are absent from a desktop widget.
+    final held = desktopWidget
         ? const <LarksWindow>[]
         : heldLayers[placement.objectId] ?? const <LarksWindow>[];
     layers.add(
@@ -190,8 +146,6 @@ List<Widget> buildDesktopWindowLayers({
         suppressPositionAnimation: suppressPositionAnimation,
         overviewActive: desktop.overviewActive,
         overview: overview,
-        overviewDeparting: departing,
-        switching: switching,
         motionDuration: motionDuration,
         active: active && !desktopVisible,
         selected: selected,
@@ -205,7 +159,24 @@ List<Widget> buildDesktopWindowLayers({
         heldPets: held,
       ),
     );
-    if (!desktopWidget && !departing) {
+    if (visible && !overview && !minimizedIdle && !desktop.overviewActive) {
+      if (placement.titleBarRect != null) {
+        layers.add(
+          DesktopTitleBarInput(
+            key: ValueKey<String>('desktop-title-bar-${placement.objectId}'),
+            window: window,
+            onClose: () => onCloseWindow(window),
+          ),
+        );
+      }
+      layers.add(
+        DesktopResizeEdges(
+          key: ValueKey<String>('desktop-edges-${placement.objectId}'),
+          window: window,
+        ),
+      );
+    }
+    if (!desktopWidget) {
       layers.add(
         DesktopPopupSurfaceLayers(
           key: ValueKey<String>('desktop-popup-layers-${placement.objectId}'),
@@ -216,7 +187,6 @@ List<Widget> buildDesktopWindowLayers({
           offscreenMinimized: minimizingForeground || offscreenMinimized,
           overviewActive: desktop.overviewActive,
           overview: overview,
-          switching: switching,
           motionDuration: motionDuration,
         ),
       );

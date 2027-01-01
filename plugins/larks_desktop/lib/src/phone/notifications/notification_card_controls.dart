@@ -351,16 +351,6 @@ class _NotificationIconButtonState extends State<_NotificationIconButton> {
   }
 }
 
-Offset _notificationEntryOffset(ShellPopupAnchor anchor) {
-  if (anchor.vertical != 0) {
-    return Offset(0, anchor.vertical.toDouble());
-  }
-  if (anchor.horizontal != 0) {
-    return Offset(anchor.horizontal.toDouble(), 0);
-  }
-  return const Offset(0, -1);
-}
-
 String notificationAppName(
   DesktopNotification notification,
   AppLocalizations l10n,

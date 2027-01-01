@@ -167,6 +167,17 @@ class MediaCardNotifier extends Notifier<MediaCardState?> {
     if (state?.live == false) _forget();
   }
 
+  /// The X of the desktop's card: stops the player, and leaves no resume
+  /// player behind.
+  void close() {
+    if (state?.live == false) return _forget();
+    _timer?.cancel();
+    _timer = null;
+    state = null;
+    _forget();
+    unawaited(ref.read(mediaPlayerServiceProvider).dismiss());
+  }
+
   /// Plays a resume player's app again; a player that is not Android's
   /// opens its app instead.
   void resume() {

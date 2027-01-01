@@ -23,9 +23,6 @@ pub(super) enum ShellFullscreenUnderlay {
     Maximized {
         normal_geometry: Rectangle<i32, Logical>,
     },
-    LayoutMaximized {
-        normal_geometry: Rectangle<i32, Logical>,
-    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,7 +44,6 @@ pub(super) enum ShellFullscreenExit {
     Maximized {
         normal_geometry: Rectangle<i32, Logical>,
         geometry: Rectangle<i32, Logical>,
-        layout_owned: bool,
     },
 }
 
@@ -55,14 +51,10 @@ impl ShellWindowPresentation {
     pub(super) fn fullscreen(
         return_geometry: Rectangle<i32, Logical>,
         previous: Option<Self>,
-        layout_normal_geometry: Option<Rectangle<i32, Logical>>,
     ) -> Self {
-        let underlay = match (previous, layout_normal_geometry) {
-            (Some(Self::Maximized { normal_geometry }), _) => {
+        let underlay = match previous {
+            Some(Self::Maximized { normal_geometry }) => {
                 ShellFullscreenUnderlay::Maximized { normal_geometry }
-            }
-            (_, Some(normal_geometry)) => {
-                ShellFullscreenUnderlay::LayoutMaximized { normal_geometry }
             }
             _ => ShellFullscreenUnderlay::Normal,
         };
@@ -81,8 +73,7 @@ impl ShellWindowPresentation {
             self,
             Self::Maximized { .. }
                 | Self::Fullscreen {
-                    underlay: ShellFullscreenUnderlay::Maximized { .. }
-                        | ShellFullscreenUnderlay::LayoutMaximized { .. },
+                    underlay: ShellFullscreenUnderlay::Maximized { .. },
                     ..
                 }
         )
@@ -93,10 +84,6 @@ impl ShellWindowPresentation {
             Self::Maximized { normal_geometry }
             | Self::Fullscreen {
                 underlay: ShellFullscreenUnderlay::Maximized { normal_geometry },
-                ..
-            }
-            | Self::Fullscreen {
-                underlay: ShellFullscreenUnderlay::LayoutMaximized { normal_geometry },
                 ..
             } => normal_geometry,
             Self::Fullscreen {
@@ -125,13 +112,6 @@ impl ShellWindowPresentation {
                 normal_geometry: return_geometry,
                 existing_geometry: None,
             },
-            Self::Fullscreen {
-                underlay: ShellFullscreenUnderlay::LayoutMaximized { normal_geometry },
-                ..
-            } => ShellFixedMaximizeTransition::SelectMaximized {
-                normal_geometry,
-                existing_geometry: None,
-            },
         }
     }
 
@@ -150,34 +130,7 @@ impl ShellWindowPresentation {
             } => Some(ShellFullscreenExit::Maximized {
                 normal_geometry,
                 geometry: return_geometry,
-                layout_owned: false,
             }),
-            Self::Fullscreen {
-                return_geometry,
-                underlay: ShellFullscreenUnderlay::LayoutMaximized { normal_geometry },
-            } => Some(ShellFullscreenExit::Maximized {
-                normal_geometry,
-                geometry: return_geometry,
-                layout_owned: true,
-            }),
-        }
-    }
-
-    pub(super) fn update_normal_geometry(&mut self, geometry: Rectangle<i32, Logical>) {
-        match self {
-            Self::Maximized { normal_geometry }
-            | Self::Fullscreen {
-                underlay: ShellFullscreenUnderlay::Maximized { normal_geometry },
-                ..
-            }
-            | Self::Fullscreen {
-                underlay: ShellFullscreenUnderlay::LayoutMaximized { normal_geometry },
-                ..
-            } => *normal_geometry = geometry,
-            Self::Fullscreen {
-                return_geometry,
-                underlay: ShellFullscreenUnderlay::Normal,
-            } => *return_geometry = geometry,
         }
     }
 
@@ -194,8 +147,7 @@ impl ShellWindowPresentation {
                 *return_geometry = map(*return_geometry);
                 match underlay {
                     ShellFullscreenUnderlay::Normal => {}
-                    ShellFullscreenUnderlay::Maximized { normal_geometry }
-                    | ShellFullscreenUnderlay::LayoutMaximized { normal_geometry } => {
+                    ShellFullscreenUnderlay::Maximized { normal_geometry } => {
                         *normal_geometry = map(*normal_geometry);
                     }
                 }
@@ -221,7 +173,6 @@ mod tests {
             Some(ShellWindowPresentation::Maximized {
                 normal_geometry: normal,
             }),
-            None,
         );
 
         assert_eq!(
@@ -237,22 +188,6 @@ mod tests {
             }
             .toggle_fixed_maximize(),
             ShellFixedMaximizeTransition::RestoreNormal { geometry: normal }
-        );
-    }
-
-    #[test]
-    fn fullscreen_retains_scrolling_maximize_as_a_layout_owned_underlay() {
-        let normal = geometry(50, 60, 800, 600);
-        let maximized = geometry(8, 32, 1904, 1040);
-        let fullscreen = ShellWindowPresentation::fullscreen(maximized, None, Some(normal));
-
-        assert_eq!(
-            fullscreen.exit_fullscreen(),
-            Some(ShellFullscreenExit::Maximized {
-                normal_geometry: normal,
-                geometry: maximized,
-                layout_owned: true,
-            })
         );
     }
 }

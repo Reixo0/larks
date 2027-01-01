@@ -88,6 +88,7 @@ impl BackgroundCadences {
 fn interactive_service_work_pending(events: &RuntimeState) -> bool {
     !events.plugin_actions.pending.is_empty()
         || !events.pending_shell_actions.is_empty()
+        || !events.frontend().pending_files_actions.is_empty()
         || !events.pending_shortcut_launches.is_empty()
         || !events.window_events.pending.is_empty()
 }
@@ -352,17 +353,6 @@ impl Session<'_, '_> {
             if reload_requested {
                 events.flutter_reload_requested = true;
             }
-            // The plugin manager applies a rebuilt composition only while the
-            // user is not in the middle of something.
-            let state = state.with_session_activity(ui_development::SessionActivity {
-                locked: events.secure_session_locked(),
-                input_idle_ms: u64::try_from(
-                    events.idle_policy.idle_for(Instant::now()).as_millis(),
-                )
-                .unwrap_or(u64::MAX),
-                shell_captures_keyboard: events.frontend().shell_captures_keyboard(),
-                idle_inhibited: events.frontend_mut().idle_inhibited(),
-            });
             let state =
                 state.with_native_client_composition(runtime.native_client_composition_stats());
             let state = if is_query {
@@ -729,12 +719,10 @@ impl Session<'_, '_> {
                 .limit_dispatch_timeout(now, dispatch_timeout);
             // An unconfirmed output configuration rolls back at its deadline even
             // if nothing else happens.
-            for deadline in self
+            if let Some(deadline) = self
                 .active_output_confirmation
                 .as_ref()
                 .map(|confirmation| confirmation.deadline)
-                .into_iter()
-                .chain(self.flutter_launcher.ui_development_deadline(now))
             {
                 dispatch_timeout = dispatch_timeout.min(deadline.saturating_duration_since(now));
             }

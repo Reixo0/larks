@@ -175,14 +175,6 @@ to the earlier interactive capture. Live GLES GPU timestamps were unavailable.
 Device evidence is in the TB373FU repository's
 `artifacts/presentation/2026-10-12-T138/`.
 
-The `larks-transfer-benchmark SOURCE_RENDER_NODE DESTINATION_RENDER_NODE
-[WIDTH HEIGHT FRAMES]` binary defaults to 2944×1840, 400 frames and fixed
-144Hz pacing. It verifies pixels outside the timed stream and prints per-frame
-CSV plus latency/CPU summaries. It retains its complete probe ownership graph
-until process exit to avoid asynchronous worker/harness destruction races;
-it measures runtime readiness, not clean EGL teardown. Production worker
-destruction is unchanged.
-
 An import/copy probe and atomic `TEST_ONLY` success are not proof of real
 Flutter presentation. Validate a candidate through normal session activation,
 new process/artifact identity, source/destination diagnostics, successful

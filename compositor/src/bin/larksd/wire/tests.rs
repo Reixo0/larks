@@ -1,9 +1,7 @@
 //! Protocol boundary tests and malformed-input corpus.
 
 use super::*;
-use larks_core::topology::{
-    LogicalPoint, OutputSpec, OutputTransform, PixelSize, TopologyManager,
-};
+use larks_core::topology::{LogicalPoint, OutputSpec, OutputTransform, PixelSize, TopologyManager};
 
 fn bridge() -> WireBridge {
     let topology = TopologyManager::new([
@@ -123,12 +121,11 @@ fn workspace_request(
     builder.finished_data().to_vec()
 }
 
-fn workspace_drop_request(
+fn workspace_move_request(
     window_id: u64,
     monitor_id: i64,
     workspace_id: u32,
     flags: u32,
-    geometry: Option<fb::WireRect>,
 ) -> Vec<u8> {
     let mut builder = FlatBufferBuilder::new();
     let request = fb::WindowRequest::create(
@@ -136,7 +133,6 @@ fn workspace_drop_request(
         &fb::WindowRequestArgs {
             kind: fb::WindowRequestKind::MoveWindowToWorkspace,
             window_id,
-            geometry: geometry.as_ref(),
             monitor_id,
             workspace_id,
             flags,
@@ -438,77 +434,11 @@ fn workspace_requests_preserve_monitor_membership_and_follow_policy() {
 }
 
 #[test]
-fn workspace_drops_resolve_on_one_output_and_previews_end_without_geometry() {
-    let geometry = fb::WireRect::new(100.0, 200.0, 800.0, 600.0);
-    let expected = WindowGeometry {
-        x: 100.0,
-        y: 200.0,
-        width: 800.0,
-        height: 600.0,
-    };
+fn a_move_to_a_workspace_takes_no_flag_but_follow() {
     let mut bridge = bridge();
-    for request in [
-        workspace_drop_request(42, 7, 3, 2, Some(geometry)),
-        workspace_drop_request(42, 7, 3, 4, Some(geometry)),
-        workspace_drop_request(42, 7, 3, 4, None),
-    ] {
-        assert!(bridge.handle(&request).unwrap().is_none());
-    }
-    assert_eq!(
-        bridge.drain_window_commands().collect::<Vec<_>>(),
-        vec![
-            WindowCommand::DropOnWorkspace {
-                window_id: 42,
-                monitor_id: 7,
-                workspace_id: 3,
-                geometry: expected,
-            },
-            WindowCommand::PreviewWorkspaceDrop {
-                window_id: 42,
-                monitor_id: 7,
-                workspace_id: 3,
-                geometry: Some(expected),
-            },
-            WindowCommand::PreviewWorkspaceDrop {
-                window_id: 42,
-                monitor_id: 7,
-                workspace_id: 3,
-                geometry: None,
-            },
-        ]
-    );
-
-    assert!(matches!(
-        bridge.handle(&workspace_drop_request(42, 7, 3, 2, None)),
-        Err(WireError::Geometry)
-    ));
-    assert!(matches!(
-        bridge.handle(&workspace_drop_request(42, -1, 3, 2, Some(geometry))),
-        Err(WireError::Identity)
-    ));
-    // Scrolling strips extend left of their output.
-    assert!(
-        bridge
-            .handle(&workspace_drop_request(
-                42,
-                7,
-                3,
-                4,
-                Some(fb::WireRect::new(-1_200.0, 300.0, 2.0, 2.0)),
-            ))
-            .unwrap()
-            .is_none()
-    );
-    assert!(matches!(
-        bridge.drain_window_commands().next(),
-        Some(WindowCommand::PreviewWorkspaceDrop {
-            geometry: Some(WindowGeometry { x: -1_200.0, .. }),
-            ..
-        })
-    ));
-    for flags in [3, 6, 8] {
+    for flags in [2, 3, 4, 8] {
         assert!(matches!(
-            bridge.handle(&workspace_drop_request(42, 7, 3, flags, Some(geometry))),
+            bridge.handle(&workspace_move_request(42, 7, 3, flags)),
             Err(WireError::Flags)
         ));
     }
@@ -531,6 +461,32 @@ fn taskbar_minimize_targets_native_window_state_without_geometry() {
     let commands = bridge.drain_window_commands().collect::<Vec<_>>();
     assert_eq!(commands, vec![WindowCommand::Minimize { window_id: 42 }]);
     assert_eq!(commands[0].window_id(), Some(42));
+}
+
+#[test]
+fn title_bar_requests_target_one_window() {
+    for (kind, expected) in [
+        (
+            fb::WindowRequestKind::BeginWindowMove,
+            WindowCommand::BeginMove { window_id: 42 },
+        ),
+        (
+            fb::WindowRequestKind::ToggleMaximizeWindow,
+            WindowCommand::ToggleMaximize { window_id: 42 },
+        ),
+    ] {
+        let mut wire = bridge();
+        assert!(
+            wire.handle(&window_request(kind, 0, 42, None))
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(wire.drain_window_commands().collect::<Vec<_>>(), [expected]);
+        assert!(matches!(
+            bridge().handle(&request(kind, 0)),
+            Err(WireError::Identity)
+        ));
+    }
 }
 
 #[test]
@@ -614,51 +570,6 @@ fn taskbar_minimize_rejects_missing_identity_and_unknown_flags() {
             None,
             4,
             1,
-        )),
-        Err(WireError::Flags)
-    ));
-}
-
-#[test]
-fn configure_window_distinguishes_layout_drops_from_exact_geometry() {
-    let geometry = fb::WireRect::new(100.0, 200.0, 800.0, 600.0);
-    let mut bridge = bridge();
-    assert!(
-        bridge
-            .handle(&window_request_with_flags(
-                fb::WindowRequestKind::ConfigureWindow,
-                0,
-                42,
-                Some(geometry),
-                4,
-                2,
-            ))
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(
-        bridge.drain_window_commands().collect::<Vec<_>>(),
-        vec![WindowCommand::Configure {
-            window_id: 42,
-            geometry: WindowGeometry {
-                x: 100.0,
-                y: 200.0,
-                width: 800.0,
-                height: 600.0,
-            },
-            exact: false,
-            layout_drop: true,
-        }]
-    );
-
-    assert!(matches!(
-        bridge.handle(&window_request_with_flags(
-            fb::WindowRequestKind::ConfigureWindow,
-            0,
-            42,
-            Some(geometry),
-            5,
-            3,
         )),
         Err(WireError::Flags)
     ));
@@ -1348,6 +1259,7 @@ fn scene_window(id: u64) -> WindowDescription {
         surfaces: vec![],
         suppress_animations: false,
         server_side_decorated: true,
+        title_bar: false,
         opacity: 1.0,
         content_kind: WindowContentKind::SurfaceTree,
         opacity_class: WindowOpacityClass::FullyOpaque,
@@ -1902,4 +1814,73 @@ fn text_prediction_encodes_suggestions() {
         .payload_as_text_prediction()
         .unwrap();
     assert_eq!(decoded.correction(), None);
+}
+
+#[test]
+fn a_window_goes_to_a_half_or_full_screen() {
+    for (flags, arrangement) in [
+        (0, WindowArrangement::Half(SnapSide::Left)),
+        (1, WindowArrangement::Half(SnapSide::Right)),
+        (2, WindowArrangement::Fullscreen),
+    ] {
+        let mut wire = bridge();
+        assert!(
+            wire.handle(&window_request_with_flags(
+                fb::WindowRequestKind::ArrangeWindow,
+                0,
+                42,
+                None,
+                4,
+                flags
+            ))
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(
+            wire.drain_window_commands().collect::<Vec<_>>(),
+            [WindowCommand::Arrange {
+                window_id: 42,
+                arrangement
+            }]
+        );
+    }
+    assert!(matches!(
+        bridge().handle(&window_request_with_flags(
+            fb::WindowRequestKind::ArrangeWindow,
+            0,
+            42,
+            None,
+            4,
+            3
+        )),
+        Err(WireError::Flags)
+    ));
+}
+
+#[test]
+fn a_window_is_held_by_its_edges() {
+    let resize = |flags| {
+        let mut wire = bridge();
+        wire.handle(&window_request_with_flags(
+            fb::WindowRequestKind::BeginWindowResize,
+            0,
+            42,
+            None,
+            4,
+            flags,
+        ))?;
+        Ok(wire.drain_window_commands().collect::<Vec<_>>())
+    };
+    for flags in [1, 2, 4, 8, 1 | 4, 1 | 8, 2 | 4, 2 | 8] {
+        assert_eq!(
+            resize(flags).unwrap(),
+            [WindowCommand::BeginResize {
+                window_id: 42,
+                edges: ResizeEdges::from_bits(flags).unwrap()
+            }]
+        );
+    }
+    for flags in [0, 1 | 2, 4 | 8, 16] {
+        assert!(matches!(resize(flags), Err(WireError::Flags)));
+    }
 }

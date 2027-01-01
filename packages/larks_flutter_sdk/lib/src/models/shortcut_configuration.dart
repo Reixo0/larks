@@ -34,10 +34,6 @@ enum LarksShortcutAction {
   focusRight,
   focusUp,
   focusDown,
-  swapLeft,
-  swapRight,
-  swapUp,
-  swapDown,
   previousWorkspace,
   nextWorkspace,
   moveToPreviousWorkspace,
@@ -272,9 +268,7 @@ class LarksShortcutConfiguration {
        supportedActions = List<LarksShortcutAction>.unmodifiable(
          supportedActions,
        ),
-       supportedInputs = List<LarksShortcutInput>.unmodifiable(
-         supportedInputs,
-       );
+       supportedInputs = List<LarksShortcutInput>.unmodifiable(supportedInputs);
 
   final int revision;
   final List<LarksShortcutBinding> shortcuts;

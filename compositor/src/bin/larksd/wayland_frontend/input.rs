@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use larks_core::topology::OutputTransform;
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, AxisSource, ButtonState, Device, DeviceCapability, Event,
-    GestureBeginEvent, GestureEndEvent, GestureSwipeUpdateEvent, InputEvent, InputTime, KeyState,
+    GestureBeginEvent, GestureSwipeUpdateEvent, InputEvent, InputTime, KeyState,
     KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, TouchEvent,
 };
 #[cfg(feature = "flutter")]
@@ -43,18 +43,17 @@ use tracing::{info, warn};
 use super::super::PendingWindowEvent;
 use super::super::lifecycle::ShutdownReason;
 use super::super::native_shortcut::{
-    ShortcutAction, ShortcutDisposition, ShortcutGesture, ShortcutTarget,
+    ShortcutDisposition, ShortcutTarget,
 };
 #[cfg(feature = "flutter")]
 use super::super::settings::KeyboardSettings;
 use super::super::settings::{MouseSettings, TouchpadSettings};
 #[cfg(feature = "flutter")]
 use super::super::window_grab::{
-    LocalFlutterWindowGrab, MoveSurfaceGrab, ResizeEdges, ResizeSurfaceGrab, TileMoveGrab,
-    TileResizeGrab,
+    LocalFlutterWindowGrab, MoveSurfaceGrab, ResizeEdges, ResizeSurfaceGrab,
 };
 #[cfg(feature = "flutter")]
-use super::super::window_layout::{LayoutDirection, LayoutResizeEdges};
+use super::super::native_shortcut::Direction;
 #[cfg(feature = "flutter")]
 use super::super::wire::{
     InputLayoutSnapshot, InputWindowRegion, WindowPlacementChange, WindowPlacementPhase,
@@ -85,12 +84,16 @@ pub(super) mod touch_pointer;
 mod wayland_route;
 
 #[cfg(feature = "flutter")]
+pub(crate) use flutter_route::adopt_touch_drag;
+#[cfg(feature = "flutter")]
 use flutter_route::process_flutter_input_event;
 use flutter_route::process_wayland_keyboard_transition;
 #[cfg(feature = "flutter")]
 pub(crate) use flutter_route::reconcile_flutter_pointer_route;
 #[cfg(feature = "flutter")]
 pub(super) use flutter_route::release_client_geometry_for_shell_grab;
+#[cfg(feature = "flutter")]
+pub(super) use flutter_route::single_shell_touch;
 use wayland_route::process_wayland_input_event;
 
 /// Cancel the whole client sequence before retiring any of its surface routes.
@@ -886,6 +889,31 @@ impl WaylandFrontend {
             .retain(|press| press.button != button);
     }
 
+    /// The press an X11 app still holds on its own window `surface`. X11
+    /// requests carry no serial to look it up by.
+    #[cfg(feature = "xwayland")]
+    pub(super) fn held_client_pointer_press(
+        &self,
+        surface: &WlSurface,
+    ) -> Option<GrabStartData<RuntimeState>> {
+        self.client_pointer_presses
+            .iter()
+            .rev()
+            .find(|press| press.focus.0.0 == *surface)
+            .map(|press| GrabStartData {
+                focus: Some(press.focus.clone()),
+                button: press.button,
+                location: press.location,
+            })
+    }
+
+    /// Whether the finger in [slot] went down on a surface of [surface]'s app.
+    pub(crate) fn client_touch_is_on(&self, slot: i32, surface: &WlSurface) -> bool {
+        self.client_touch_routes
+            .get(&slot)
+            .is_some_and(|route| route.surface.id().same_client_as(&surface.id()))
+    }
+
     pub(super) fn take_client_pointer_press(
         &mut self,
         surface: &WlSurface,
@@ -1644,9 +1672,7 @@ fn process_touchpad_gesture_event(
                 | InputEvent::GestureSwipeUpdate { .. }
                 | InputEvent::GestureSwipeEnd { .. }
         ) {
-            if state.touchpad_gestures.reset() {
-                finish_horizontal_layout_scroll(state, true, None);
-            }
+            state.touchpad_gestures.reset();
             state.native_escape_shortcut.cancel_gestures();
             return Some(false);
         }
@@ -1656,12 +1682,9 @@ fn process_touchpad_gesture_event(
     let gesture_event = match event {
         InputEvent::GestureSwipeBegin { event } => {
             let device = event.device();
-            let horizontal_scroll_directions = swipe_scroll_directions(state, None);
-            state.touchpad_gestures.begin_swipe(
-                device.sysname(),
-                event.fingers(),
-                horizontal_scroll_directions,
-            );
+            state
+                .touchpad_gestures
+                .begin_swipe(device.sysname(), event.fingers());
             None
         }
         InputEvent::GestureSwipeUpdate { event } => {
@@ -1670,46 +1693,16 @@ fn process_touchpad_gesture_event(
                 device.sysname(),
                 event.delta_x(),
                 event.delta_y(),
-                event.time().micros(),
             )
         }
         InputEvent::GestureSwipeEnd { event } => {
             let device = event.device();
-            state.touchpad_gestures.end_swipe(
-                device.sysname(),
-                event.cancelled(),
-                event.time().micros(),
-            )
+            state.touchpad_gestures.end_swipe(device.sysname())
         }
         _ => return None,
     };
 
     Some(gesture_event.is_some_and(|event| dispatch_swipe_gesture(state, event, None)))
-}
-
-#[cfg(feature = "flutter")]
-fn swipe_scroll_directions(
-    state: &RuntimeState,
-    position: Option<Point<f64, Logical>>,
-) -> super::super::touchpad_gestures::HorizontalScrollDirections {
-    use super::super::touchpad_gestures::HorizontalScrollDirections;
-    let scrolling_layout = state
-        .wayland
-        .as_ref()
-        .is_some_and(|frontend| frontend.can_scroll_layout_horizontally_at(position));
-    if !scrolling_layout {
-        return HorizontalScrollDirections::default();
-    }
-    HorizontalScrollDirections {
-        left: state.native_escape_shortcut.gesture_invokes(
-            ShortcutGesture::ThreeFingerSwipeLeft,
-            ShortcutAction::WindowSwitcher,
-        ),
-        right: state.native_escape_shortcut.gesture_invokes(
-            ShortcutGesture::ThreeFingerSwipeRight,
-            ShortcutAction::WindowSwitcher,
-        ),
-    }
 }
 
 #[cfg(feature = "flutter")]
@@ -1721,36 +1714,8 @@ pub(super) fn dispatch_swipe_gesture(
     use super::super::touchpad_gestures::TouchpadGestureEvent;
 
     if !state.flutter_active || state.secure_session_locked() {
-        if matches!(
-            gesture_event,
-            TouchpadGestureEvent::HorizontalScrollEnd { .. }
-        ) {
-            finish_horizontal_layout_scroll(state, true, None);
-        }
         state.native_escape_shortcut.cancel_gestures();
         return false;
-    }
-
-    match gesture_event {
-        TouchpadGestureEvent::HorizontalScrollBegin { delta_x } => {
-            let handled = update_horizontal_layout_scroll(state, delta_x);
-            if handled {
-                info!("began continuous scrolling-layout gesture");
-            }
-            return handled;
-        }
-        TouchpadGestureEvent::HorizontalScrollUpdate { delta_x } => {
-            return update_horizontal_layout_scroll(state, delta_x);
-        }
-        TouchpadGestureEvent::HorizontalScrollEnd {
-            cancelled,
-            projected_delta_x,
-        } => {
-            return finish_horizontal_layout_scroll(state, cancelled, Some(projected_delta_x));
-        }
-        TouchpadGestureEvent::Trigger(_)
-        | TouchpadGestureEvent::Repeat(_)
-        | TouchpadGestureEvent::End(_) => {}
     }
 
     let (gesture, disposition) = match gesture_event {
@@ -1765,11 +1730,6 @@ pub(super) fn dispatch_swipe_gesture(
         TouchpadGestureEvent::End(gesture) => {
             (gesture, state.native_escape_shortcut.end_gesture(gesture))
         }
-        TouchpadGestureEvent::HorizontalScrollBegin { .. }
-        | TouchpadGestureEvent::HorizontalScrollUpdate { .. }
-        | TouchpadGestureEvent::HorizontalScrollEnd { .. } => {
-            unreachable!("continuous scroll events return before shortcut dispatch")
-        }
     };
     let handled = execute_shortcut_disposition_at(state, disposition, position);
     if handled {
@@ -1779,90 +1739,6 @@ pub(super) fn dispatch_swipe_gesture(
         );
     }
     handled
-}
-
-#[cfg(feature = "flutter")]
-fn update_horizontal_layout_scroll(state: &mut RuntimeState, delta_x: f64) -> bool {
-    let Some(frame) = state
-        .wayland
-        .as_mut()
-        .and_then(|frontend| frontend.scroll_layout_horizontally(delta_x))
-    else {
-        return false;
-    };
-    let changed = !frame.placements.is_empty();
-    for (window, geometry) in frame.placements {
-        super::window_management::queue_transient_window_placement_for_monitor(
-            state,
-            &window,
-            geometry,
-            frame.monitor_geometry,
-            WindowPlacementPhase::Update,
-            WindowPlacementChange::Move,
-        );
-    }
-    if changed {
-        state.scene_sync.mark_dirty();
-    }
-    changed
-}
-
-#[cfg(feature = "flutter")]
-fn update_mouse_wheel_layout_scroll(state: &mut RuntimeState, vertical_delta: f64) -> bool {
-    let Some(frame) = state
-        .wayland
-        .as_mut()
-        .and_then(|frontend| frontend.scroll_layout_with_mouse_wheel(vertical_delta))
-    else {
-        return false;
-    };
-    let changed = !frame.placements.is_empty();
-    for (window, geometry) in frame.placements {
-        super::window_management::queue_transient_window_placement_for_monitor(
-            state,
-            &window,
-            geometry,
-            frame.monitor_geometry,
-            WindowPlacementPhase::Update,
-            WindowPlacementChange::Move,
-        );
-    }
-    if changed {
-        state.scene_sync.mark_dirty();
-    }
-    changed
-}
-
-#[cfg(feature = "flutter")]
-fn finish_horizontal_layout_scroll(
-    state: &mut RuntimeState,
-    cancelled: bool,
-    projected_delta_x: Option<f64>,
-) -> bool {
-    let Some(frame) = state.wayland.as_mut().and_then(|frontend| {
-        frontend.finish_layout_horizontal_scroll(cancelled, projected_delta_x)
-    }) else {
-        return false;
-    };
-    let selected = frame.selected.clone();
-    let changed = !frame.placements.is_empty();
-    for (window, geometry) in frame.placements {
-        super::window_management::queue_transient_window_placement_for_monitor(
-            state,
-            &window,
-            geometry,
-            frame.monitor_geometry,
-            WindowPlacementPhase::End,
-            WindowPlacementChange::Move,
-        );
-    }
-    if !cancelled && let Some(selected) = selected {
-        super::window_management::activate_window(state, &selected, SERIAL_COUNTER.next_serial());
-    }
-    if changed {
-        state.scene_sync.mark_dirty();
-    }
-    changed
 }
 
 fn process_input_event(
@@ -2116,7 +1992,12 @@ fn process_input_event(
             }
             _ => None,
         };
-        frontend.note_press_output(output);
+        // A finger on the screen that serves as touchpad and keyboard presses
+        // nothing there: its clicks count where the pointer is.
+        let deck = frontend.input_deck_output;
+        let pressed = output.filter(|output| {
+            !matches!(&event, InputEvent::TouchDown { .. }) || deck != Some(*output)
+        });
         if matches!(&event, InputEvent::TouchDown { .. })
             && output.is_some_and(|output| state.idle_policy.phone_output() == Some(output))
         {
@@ -2124,6 +2005,7 @@ fn process_input_event(
                 .idle_policy
                 .note_phone_touch(std::time::Instant::now());
         }
+        super::window_management::note_press(state, pressed);
     }
 
     #[cfg(feature = "flutter")]
@@ -2214,10 +2096,7 @@ fn process_three_fingers(
         (InputEvent::TouchFrame { .. }, _) => Touch::Frame,
         _ => Touch::Up(slot),
     };
-    let size = (
-        f64::from(bounds.size.w) / dp,
-        f64::from(bounds.size.h) / dp,
-    );
+    let size = (f64::from(bounds.size.w) / dp, f64::from(bounds.size.h) / dp);
     let verdict = state
         .three_fingers
         .note(touch, std::time::Instant::now(), size, || {
@@ -2328,9 +2207,7 @@ fn reset_input_devices(state: &mut RuntimeState, reset: InputDeviceReset) {
     }
     #[cfg(feature = "flutter")]
     if reset.pointer {
-        if state.touchpad_gestures.reset() {
-            finish_horizontal_layout_scroll(state, true, None);
-        }
+        state.touchpad_gestures.reset();
         state.native_escape_shortcut.cancel_gestures();
     }
     #[cfg(feature = "flutter")]
@@ -3109,27 +2986,25 @@ fn execute_shortcut_disposition_at(
                     .as_ref()
                     .and_then(|frontend| frontend.input_layout.as_ref())
                     .is_some_and(InputLayoutSnapshot::exclusive_shell);
-                if shell_owns_scene {
+                if !shell_owns_scene
+                    && super::window_management::arrange_focused_toplevel(state, direction)
+                {
+                    true
+                } else if shell_owns_scene {
                     let action = match direction {
-                        LayoutDirection::Left => super::super::wire::ShellAction::FocusLeft,
-                        LayoutDirection::Right => super::super::wire::ShellAction::FocusRight,
-                        LayoutDirection::Up => super::super::wire::ShellAction::FocusUp,
-                        LayoutDirection::Down => super::super::wire::ShellAction::FocusDown,
+                        Direction::Left => super::super::wire::ShellAction::FocusLeft,
+                        Direction::Right => super::super::wire::ShellAction::FocusRight,
+                        Direction::Up => super::super::wire::ShellAction::FocusUp,
+                        Direction::Down => super::super::wire::ShellAction::FocusDown,
                     };
                     state.queue_shell_action(action, None);
                     true
                 } else {
-                    super::window_management::focus_toplevel_in_direction(state, direction);
-                    true
+                    false
                 }
             }
             #[cfg(not(feature = "flutter"))]
             false
-        }
-        ShortcutDisposition::RequestSwap(direction) => {
-            #[cfg(feature = "flutter")]
-            super::window_management::swap_toplevel_in_direction(state, direction);
-            true
         }
         ShortcutDisposition::RequestWindowSwitcherNext => {
             #[cfg(feature = "flutter")]

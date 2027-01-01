@@ -119,15 +119,17 @@ class _ClipboardMessage extends StatelessWidget {
                 border: Border.all(color: accent.outline),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Icon(icon, size: 28, color: accent.primary),
+                padding: const EdgeInsets.all(12),
+                child: Icon(icon, size: 24, color: accent.primary),
               ),
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 10),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: ShellText.statusClock,
+              style: ShellText.statusClock.copyWith(
+                color: context.shellColors.textPrimary,
+              ),
             ),
             const SizedBox(height: 7),
             Text(

@@ -7,6 +7,7 @@ import 'palette_tuning.dart';
 import 'weather_settings.dart';
 import 'display_settings.dart';
 import 'power_menu_settings.dart';
+import 'taskbar_settings.dart';
 import 'input_deck_settings.dart';
 export 'input_deck_settings.dart';
 import 'status_bar_settings.dart';
@@ -28,7 +29,7 @@ import '../state/desktop_window_close_effect.dart';
 
 import 'package:larks_flutter_sdk/backdrop_blur_level.dart';
 
-import '../theme/cursor_themes.dart';
+import '../theme/pointer_shapes.dart';
 
 import 'package:larks_flutter_sdk/glass_configuration.dart';
 import 'package:larks_flutter_sdk/tokens.dart';
@@ -36,6 +37,13 @@ import 'package:larks_flutter_sdk/tokens.dart';
 /// Where the accent comes from: the home screen's wallpaper, the lock
 /// screen's (the home screen's when it has none of its own), or the user.
 enum ShellAccentSource { wallpaper, lockWallpaper, custom }
+
+/// Light or dark on a monitor beside the phone.
+enum MonitorTheme { phone, light, dark }
+
+/// Where a monitor's colours come from: the phone's, its own wallpaper, or a
+/// colour of its own.
+enum MonitorAccent { phone, wallpaper, custom }
 
 /// The phone's Material You palette style, after Android's theme styles
 /// (SystemUI ThemeOverlayController: the styles it accepts, Tonal spot by
@@ -77,20 +85,11 @@ enum ClipboardTrayEdge { left, right, top, bottom }
 
 enum MinimizedWindowPlacement { desktop, offscreen }
 
-/// Compositor geometry policy for ordinary, non-transient desktop windows.
-/// Each value maps to a Rust `WindowLayout` implementation.
-enum DesktopWindowLayout { stacking, dwindle, scrolling }
-
-enum ScrollingLayoutWheelUpDirection { left, right }
-
 enum WorkspaceSwitchingOrientation { horizontal, vertical }
 
 const int minimumWorkspaceCount = 2;
 const int maximumWorkspaceCount = 9;
 const int defaultWorkspaceCount = 4;
-const double scrollingLayoutWheelSpeedMinimum = 0.25;
-const double scrollingLayoutWheelSpeedMaximum = 4;
-const double scrollingLayoutWheelSpeedDefault = 1;
 
 const double clipboardTrayMinimumExtent = 100;
 const double clipboardTrayMaximumExtent = 300;
@@ -147,6 +146,9 @@ class ShellAppearanceSettings {
     this.fontFamily = '',
     this.cornerRadiusScale = 0.5,
     this.monitorCornerRadiusScale = 0.5,
+    this.monitorTheme = MonitorTheme.phone,
+    this.monitorAccent = MonitorAccent.phone,
+    this.monitorAccentColor = const Color(0xff1a73e8),
     this.panelOpacity = 0.5,
     this.cardOpacity = 0.4421052631578947,
     this.transparencyMode = ShellTransparencyMode.glass,
@@ -158,7 +160,6 @@ class ShellAppearanceSettings {
     this.focusedWindowOpacity = 1,
     this.unfocusedWindowOpacity = 1,
     this.cursorSize = shellCursorDefaultSize,
-    this.cursorThemeId = 'bibata_modern_ice',
     this.allowClientCursorSurfaces = true,
     this.paletteStyle = ShellPaletteStyle.tonalSpot,
     this.paletteContrast = 0.0,
@@ -176,6 +177,9 @@ class ShellAppearanceSettings {
   /// The corners on a monitor beside a phone, whose own scale is tuned for
   /// the mobile shell.
   final double monitorCornerRadiusScale;
+  final MonitorTheme monitorTheme;
+  final MonitorAccent monitorAccent;
+  final Color monitorAccentColor;
   final double panelOpacity;
   final double cardOpacity;
   final ShellTransparencyMode transparencyMode;
@@ -187,7 +191,6 @@ class ShellAppearanceSettings {
   final double focusedWindowOpacity;
   final double unfocusedWindowOpacity;
   final double cursorSize;
-  final String cursorThemeId;
   final bool allowClientCursorSurfaces;
 
   /// The phone's palette style from the accent seed.
@@ -212,6 +215,9 @@ class ShellAppearanceSettings {
     String? fontFamily,
     double? cornerRadiusScale,
     double? monitorCornerRadiusScale,
+    MonitorTheme? monitorTheme,
+    MonitorAccent? monitorAccent,
+    Color? monitorAccentColor,
     double? panelOpacity,
     double? cardOpacity,
     ShellTransparencyMode? transparencyMode,
@@ -223,7 +229,6 @@ class ShellAppearanceSettings {
     double? focusedWindowOpacity,
     double? unfocusedWindowOpacity,
     double? cursorSize,
-    String? cursorThemeId,
     bool? allowClientCursorSurfaces,
     ShellPaletteStyle? paletteStyle,
     double? paletteContrast,
@@ -240,6 +245,9 @@ class ShellAppearanceSettings {
       cornerRadiusScale: cornerRadiusScale ?? this.cornerRadiusScale,
       monitorCornerRadiusScale:
           monitorCornerRadiusScale ?? this.monitorCornerRadiusScale,
+      monitorTheme: monitorTheme ?? this.monitorTheme,
+      monitorAccent: monitorAccent ?? this.monitorAccent,
+      monitorAccentColor: monitorAccentColor ?? this.monitorAccentColor,
       panelOpacity: panelOpacity ?? this.panelOpacity,
       cardOpacity: cardOpacity ?? this.cardOpacity,
       transparencyMode: transparencyMode ?? this.transparencyMode,
@@ -255,7 +263,6 @@ class ShellAppearanceSettings {
       unfocusedWindowOpacity:
           unfocusedWindowOpacity ?? this.unfocusedWindowOpacity,
       cursorSize: cursorSize ?? this.cursorSize,
-      cursorThemeId: cursorThemeId ?? this.cursorThemeId,
       allowClientCursorSurfaces:
           allowClientCursorSurfaces ?? this.allowClientCursorSurfaces,
       paletteStyle: paletteStyle ?? this.paletteStyle,
@@ -275,6 +282,9 @@ class ShellAppearanceSettings {
         other.fontFamily == fontFamily &&
         other.cornerRadiusScale == cornerRadiusScale &&
         other.monitorCornerRadiusScale == monitorCornerRadiusScale &&
+        other.monitorTheme == monitorTheme &&
+        other.monitorAccent == monitorAccent &&
+        other.monitorAccentColor == monitorAccentColor &&
         other.panelOpacity == panelOpacity &&
         other.cardOpacity == cardOpacity &&
         other.transparencyMode == transparencyMode &&
@@ -286,7 +296,6 @@ class ShellAppearanceSettings {
         other.focusedWindowOpacity == focusedWindowOpacity &&
         other.unfocusedWindowOpacity == unfocusedWindowOpacity &&
         other.cursorSize == cursorSize &&
-        other.cursorThemeId == cursorThemeId &&
         other.allowClientCursorSurfaces == allowClientCursorSurfaces &&
         other.paletteStyle == paletteStyle &&
         other.paletteContrast == paletteContrast &&
@@ -303,6 +312,9 @@ class ShellAppearanceSettings {
     fontFamily,
     cornerRadiusScale,
     monitorCornerRadiusScale,
+    monitorTheme,
+    monitorAccent,
+    monitorAccentColor,
     panelOpacity,
     cardOpacity,
     transparencyMode,
@@ -314,7 +326,6 @@ class ShellAppearanceSettings {
     focusedWindowOpacity,
     unfocusedWindowOpacity,
     cursorSize,
-    cursorThemeId,
     allowClientCursorSurfaces,
     paletteStyle,
     paletteContrast,
@@ -398,11 +409,7 @@ class ShellAnimationSettings {
 @immutable
 class ShellLayoutSettings {
   const ShellLayoutSettings({
-    this.windowLayout = DesktopWindowLayout.stacking,
     this.keyboardResizeStep = '2%',
-    this.scrollingLayoutPreserveSwapSizes = true,
-    this.scrollingLayoutWheelSpeed = scrollingLayoutWheelSpeedDefault,
-    this.scrollingLayoutWheelUpDirection = ScrollingLayoutWheelUpDirection.left,
     this.workspacesEnabled = true,
     this.workspaceCount = defaultWorkspaceCount,
     this.workspaceSwitchingOrientation =
@@ -410,36 +417,31 @@ class ShellLayoutSettings {
     this.systemBarSide = SystemBarSide.top,
     this.systemBarOutputNames = const <String>[],
     this.systemBarThickness = 33,
+    this.systemBarAutoHide = false,
     this.maximizePadding = 8,
     this.minimizedWindowPlacement = MinimizedWindowPlacement.offscreen,
     this.clipboardTrayEdge = ClipboardTrayEdge.bottom,
     this.clipboardTrayExtent = clipboardTrayDefaultExtent,
   });
 
-  final DesktopWindowLayout windowLayout;
-
   /// Native-validated pixel or percentage amount, preserved across UI saves.
   final String keyboardResizeStep;
-  final bool scrollingLayoutPreserveSwapSizes;
-  final double scrollingLayoutWheelSpeed;
-  final ScrollingLayoutWheelUpDirection scrollingLayoutWheelUpDirection;
   final bool workspacesEnabled;
   final int workspaceCount;
   final WorkspaceSwitchingOrientation workspaceSwitchingOrientation;
   final SystemBarSide? systemBarSide;
   final List<String> systemBarOutputNames;
   final double systemBarThickness;
+
+  /// The taskbar leaves the screen until the pointer touches its edge.
+  final bool systemBarAutoHide;
   final double maximizePadding;
   final MinimizedWindowPlacement minimizedWindowPlacement;
   final ClipboardTrayEdge clipboardTrayEdge;
   final double clipboardTrayExtent;
 
   ShellLayoutSettings copyWith({
-    DesktopWindowLayout? windowLayout,
     String? keyboardResizeStep,
-    bool? scrollingLayoutPreserveSwapSizes,
-    double? scrollingLayoutWheelSpeed,
-    ScrollingLayoutWheelUpDirection? scrollingLayoutWheelUpDirection,
     bool? workspacesEnabled,
     int? workspaceCount,
     WorkspaceSwitchingOrientation? workspaceSwitchingOrientation,
@@ -447,22 +449,14 @@ class ShellLayoutSettings {
     bool clearSystemBarSide = false,
     List<String>? systemBarOutputNames,
     double? systemBarThickness,
+    bool? systemBarAutoHide,
     double? maximizePadding,
     MinimizedWindowPlacement? minimizedWindowPlacement,
     ClipboardTrayEdge? clipboardTrayEdge,
     double? clipboardTrayExtent,
   }) {
     return ShellLayoutSettings(
-      windowLayout: windowLayout ?? this.windowLayout,
       keyboardResizeStep: keyboardResizeStep ?? this.keyboardResizeStep,
-      scrollingLayoutPreserveSwapSizes:
-          scrollingLayoutPreserveSwapSizes ??
-          this.scrollingLayoutPreserveSwapSizes,
-      scrollingLayoutWheelSpeed:
-          scrollingLayoutWheelSpeed ?? this.scrollingLayoutWheelSpeed,
-      scrollingLayoutWheelUpDirection:
-          scrollingLayoutWheelUpDirection ??
-          this.scrollingLayoutWheelUpDirection,
       workspacesEnabled: workspacesEnabled ?? this.workspacesEnabled,
       workspaceCount: workspaceCount ?? this.workspaceCount,
       workspaceSwitchingOrientation:
@@ -474,6 +468,7 @@ class ShellLayoutSettings {
         systemBarOutputNames ?? this.systemBarOutputNames,
       ),
       systemBarThickness: systemBarThickness ?? this.systemBarThickness,
+      systemBarAutoHide: systemBarAutoHide ?? this.systemBarAutoHide,
       maximizePadding: maximizePadding ?? this.maximizePadding,
       minimizedWindowPlacement:
           minimizedWindowPlacement ?? this.minimizedWindowPlacement,
@@ -485,19 +480,14 @@ class ShellLayoutSettings {
   @override
   bool operator ==(Object other) {
     return other is ShellLayoutSettings &&
-        other.windowLayout == windowLayout &&
         other.keyboardResizeStep == keyboardResizeStep &&
-        other.scrollingLayoutPreserveSwapSizes ==
-            scrollingLayoutPreserveSwapSizes &&
-        other.scrollingLayoutWheelSpeed == scrollingLayoutWheelSpeed &&
-        other.scrollingLayoutWheelUpDirection ==
-            scrollingLayoutWheelUpDirection &&
         other.workspacesEnabled == workspacesEnabled &&
         other.workspaceCount == workspaceCount &&
         other.workspaceSwitchingOrientation == workspaceSwitchingOrientation &&
         other.systemBarSide == systemBarSide &&
         listEquals(other.systemBarOutputNames, systemBarOutputNames) &&
         other.systemBarThickness == systemBarThickness &&
+        other.systemBarAutoHide == systemBarAutoHide &&
         other.maximizePadding == maximizePadding &&
         other.minimizedWindowPlacement == minimizedWindowPlacement &&
         other.clipboardTrayEdge == clipboardTrayEdge &&
@@ -506,17 +496,14 @@ class ShellLayoutSettings {
 
   @override
   int get hashCode => Object.hash(
-    windowLayout,
     keyboardResizeStep,
-    scrollingLayoutPreserveSwapSizes,
-    scrollingLayoutWheelSpeed,
-    scrollingLayoutWheelUpDirection,
     workspacesEnabled,
     workspaceCount,
     workspaceSwitchingOrientation,
     systemBarSide,
     Object.hashAll(systemBarOutputNames),
     systemBarThickness,
+    systemBarAutoHide,
     maximizePadding,
     minimizedWindowPlacement,
     clipboardTrayEdge,
@@ -2204,6 +2191,7 @@ bool _applicationEnvironmentMapsEqual(
 class ShellSettings {
   const ShellSettings({
     this.inputDeck = const InputDeckSettings(),
+    this.taskbar = const ShellTaskbarSettings(),
     this.localization = const ShellLocalizationSettings(),
     this.appearance = const ShellAppearanceSettings(),
     this.layout = const ShellLayoutSettings(),
@@ -2230,6 +2218,7 @@ class ShellSettings {
   static const int schemaVersion = 30;
 
   final InputDeckSettings inputDeck;
+  final ShellTaskbarSettings taskbar;
   final ShellLocalizationSettings localization;
   final ShellAppearanceSettings appearance;
   final ShellLayoutSettings layout;
@@ -2252,6 +2241,7 @@ class ShellSettings {
 
   ShellSettings copyWith({
     InputDeckSettings? inputDeck,
+    ShellTaskbarSettings? taskbar,
     ShellLocalizationSettings? localization,
     ShellAppearanceSettings? appearance,
     ShellLayoutSettings? layout,
@@ -2274,6 +2264,7 @@ class ShellSettings {
   }) {
     return ShellSettings(
       inputDeck: inputDeck ?? this.inputDeck,
+      taskbar: taskbar ?? this.taskbar,
       localization: localization ?? this.localization,
       appearance: appearance ?? this.appearance,
       layout: layout ?? this.layout,
@@ -2307,6 +2298,9 @@ class ShellSettings {
     final patch = <String, Object?>{};
     if (inputDeck != previous.inputDeck) {
       patch['inputDeck'] = inputDeck.toJson();
+    }
+    if (taskbar != previous.taskbar) {
+      patch['taskbar'] = taskbar.toJson();
     }
 
     if (localization != previous.localization) {
@@ -2344,6 +2338,16 @@ class ShellSettings {
           before.monitorCornerRadiusScale) {
         section['monitorCornerRadiusScale'] =
             appearance.monitorCornerRadiusScale;
+      }
+      if (appearance.monitorTheme != before.monitorTheme) {
+        section['monitorTheme'] = appearance.monitorTheme.name;
+      }
+      if (appearance.monitorAccent != before.monitorAccent) {
+        section['monitorAccent'] = appearance.monitorAccent.name;
+      }
+      if (appearance.monitorAccentColor != before.monitorAccentColor) {
+        section['monitorAccentColor'] = appearance.monitorAccentColor
+            .toARGB32();
       }
       if (appearance.panelOpacity != before.panelOpacity) {
         section['panelOpacity'] = appearance.panelOpacity;
@@ -2385,9 +2389,6 @@ class ShellSettings {
       if (appearance.cursorSize != before.cursorSize) {
         section['cursorSize'] = appearance.cursorSize;
       }
-      if (appearance.cursorThemeId != before.cursorThemeId) {
-        section['cursorThemeId'] = appearance.cursorThemeId;
-      }
       if (appearance.allowClientCursorSurfaces !=
           before.allowClientCursorSurfaces) {
         section['allowClientCursorSurfaces'] =
@@ -2417,23 +2418,6 @@ class ShellSettings {
       if (layout.keyboardResizeStep != before.keyboardResizeStep) {
         section['keyboardResizeStep'] = layout.keyboardResizeStep;
       }
-      if (layout.windowLayout != before.windowLayout) {
-        section['windowLayout'] = layout.windowLayout.name;
-      }
-      if (layout.scrollingLayoutPreserveSwapSizes !=
-          before.scrollingLayoutPreserveSwapSizes) {
-        section['scrollingLayoutPreserveSwapSizes'] =
-            layout.scrollingLayoutPreserveSwapSizes;
-      }
-      if (layout.scrollingLayoutWheelSpeed !=
-          before.scrollingLayoutWheelSpeed) {
-        section['scrollingLayoutWheelSpeed'] = layout.scrollingLayoutWheelSpeed;
-      }
-      if (layout.scrollingLayoutWheelUpDirection !=
-          before.scrollingLayoutWheelUpDirection) {
-        section['scrollingLayoutWheelUpDirection'] =
-            layout.scrollingLayoutWheelUpDirection.name;
-      }
       if (layout.workspacesEnabled != before.workspacesEnabled) {
         section['workspacesEnabled'] = layout.workspacesEnabled;
       }
@@ -2456,6 +2440,9 @@ class ShellSettings {
       }
       if (layout.systemBarThickness != before.systemBarThickness) {
         section['systemBarThickness'] = layout.systemBarThickness;
+      }
+      if (layout.systemBarAutoHide != before.systemBarAutoHide) {
+        section['systemBarAutoHide'] = layout.systemBarAutoHide;
       }
       if (layout.maximizePadding != before.maximizePadding) {
         section['maximizePadding'] = layout.maximizePadding;
@@ -2827,6 +2814,9 @@ class ShellSettings {
         'fontFamily': appearance.fontFamily,
         'cornerRadiusScale': appearance.cornerRadiusScale,
         'monitorCornerRadiusScale': appearance.monitorCornerRadiusScale,
+        'monitorTheme': appearance.monitorTheme.name,
+        'monitorAccent': appearance.monitorAccent.name,
+        'monitorAccentColor': appearance.monitorAccentColor.toARGB32(),
         'panelOpacity': appearance.panelOpacity,
         'cardOpacity': appearance.cardOpacity,
         'transparencyMode': appearance.transparencyMode.name,
@@ -2840,7 +2830,6 @@ class ShellSettings {
         'focusedWindowOpacity': appearance.focusedWindowOpacity,
         'unfocusedWindowOpacity': appearance.unfocusedWindowOpacity,
         'cursorSize': appearance.cursorSize,
-        'cursorThemeId': appearance.cursorThemeId,
         'allowClientCursorSurfaces': appearance.allowClientCursorSurfaces,
         'paletteStyle': appearance.paletteStyle.name,
         'paletteContrast': appearance.paletteContrast,
@@ -2849,13 +2838,7 @@ class ShellSettings {
         'iconShape': appearance.iconShape,
       },
       'layout': <String, Object?>{
-        'windowLayout': layout.windowLayout.name,
         'keyboardResizeStep': layout.keyboardResizeStep,
-        'scrollingLayoutPreserveSwapSizes':
-            layout.scrollingLayoutPreserveSwapSizes,
-        'scrollingLayoutWheelSpeed': layout.scrollingLayoutWheelSpeed,
-        'scrollingLayoutWheelUpDirection':
-            layout.scrollingLayoutWheelUpDirection.name,
         'workspacesEnabled': layout.workspacesEnabled,
         'workspaceCount': layout.workspaceCount,
         'workspaceSwitchingOrientation':
@@ -2863,6 +2846,7 @@ class ShellSettings {
         'systemBarSide': layout.systemBarSide?.name,
         'systemBarOutputs': layout.systemBarOutputNames,
         'systemBarThickness': layout.systemBarThickness,
+        'systemBarAutoHide': layout.systemBarAutoHide,
         'maximizePadding': layout.maximizePadding,
         'minimizedWindowPlacement': layout.minimizedWindowPlacement.name,
         'clipboardTrayEdge': layout.clipboardTrayEdge.name,
@@ -2975,6 +2959,7 @@ class ShellSettings {
       'weather': weather.toJson(),
       'powerMenu': powerMenu.toJson(),
       'inputDeck': inputDeck.toJson(),
+      'taskbar': taskbar.toJson(),
       'applicationEnvironment': applicationEnvironment.toJson(),
     };
   }
@@ -3107,6 +3092,20 @@ class ShellSettings {
           ShellRoundness.minimum,
           ShellRoundness.maximum,
         ),
+        monitorTheme: _enumValue(
+          MonitorTheme.values,
+          appearanceJson['monitorTheme'],
+          defaults.appearance.monitorTheme,
+        ),
+        monitorAccent: _enumValue(
+          MonitorAccent.values,
+          appearanceJson['monitorAccent'],
+          defaults.appearance.monitorAccent,
+        ),
+        monitorAccentColor: _color(
+          appearanceJson['monitorAccentColor'],
+          defaults.appearance.monitorAccentColor,
+        ),
         panelOpacity: _number(
           appearanceJson['panelOpacity'],
           defaults.appearance.panelOpacity,
@@ -3165,10 +3164,6 @@ class ShellSettings {
           shellCursorMinimumSize,
           shellCursorMaximumSize,
         ),
-        cursorThemeId: _cursorThemeId(
-          appearanceJson['cursorThemeId'],
-          defaults.appearance.cursorThemeId,
-        ),
         allowClientCursorSurfaces:
             appearanceJson['allowClientCursorSurfaces'] is bool
             ? appearanceJson['allowClientCursorSurfaces'] as bool
@@ -3198,26 +3193,6 @@ class ShellSettings {
         keyboardResizeStep: layoutJson['keyboardResizeStep'] is String
             ? layoutJson['keyboardResizeStep'] as String
             : defaults.layout.keyboardResizeStep,
-        windowLayout: _enumValue(
-          DesktopWindowLayout.values,
-          layoutJson['windowLayout'],
-          defaults.layout.windowLayout,
-        ),
-        scrollingLayoutWheelSpeed: _number(
-          layoutJson['scrollingLayoutWheelSpeed'],
-          defaults.layout.scrollingLayoutWheelSpeed,
-          scrollingLayoutWheelSpeedMinimum,
-          scrollingLayoutWheelSpeedMaximum,
-        ),
-        scrollingLayoutWheelUpDirection: _enumValue(
-          ScrollingLayoutWheelUpDirection.values,
-          layoutJson['scrollingLayoutWheelUpDirection'],
-          defaults.layout.scrollingLayoutWheelUpDirection,
-        ),
-        scrollingLayoutPreserveSwapSizes:
-            layoutJson['scrollingLayoutPreserveSwapSizes'] is bool
-            ? layoutJson['scrollingLayoutPreserveSwapSizes'] as bool
-            : defaults.layout.scrollingLayoutPreserveSwapSizes,
         workspacesEnabled: layoutJson['workspacesEnabled'] is bool
             ? layoutJson['workspacesEnabled'] as bool
             : defaults.layout.workspacesEnabled,
@@ -3245,6 +3220,9 @@ class ShellSettings {
           24,
           112,
         ),
+        systemBarAutoHide: layoutJson['systemBarAutoHide'] is bool
+            ? layoutJson['systemBarAutoHide'] as bool
+            : defaults.layout.systemBarAutoHide,
         maximizePadding: _number(
           layoutJson['maximizePadding'],
           defaults.layout.maximizePadding,
@@ -3723,6 +3701,7 @@ class ShellSettings {
       display: ShellDisplaySettings.fromJson(json['display']),
       osk: ShellOskSettings.fromJson(json['osk']),
       inputDeck: InputDeckSettings.fromJson(json['inputDeck']),
+      taskbar: ShellTaskbarSettings.fromJson(json['taskbar']),
       applicationEnvironment: ShellApplicationEnvironmentSettings.fromJson(
         json['applicationEnvironment'],
       ),
@@ -3733,6 +3712,7 @@ class ShellSettings {
   bool operator ==(Object other) {
     return other is ShellSettings &&
         other.inputDeck == inputDeck &&
+        other.taskbar == taskbar &&
         other.localization == localization &&
         other.appearance == appearance &&
         other.layout == layout &&
@@ -3756,7 +3736,7 @@ class ShellSettings {
 
   @override
   int get hashCode => Object.hash(
-    inputDeck,
+    Object.hash(inputDeck, taskbar),
     localization,
     appearance,
     layout,
@@ -3874,15 +3854,4 @@ int _integer(Object? value, int fallback, int minimum, int maximum) {
     return fallback;
   }
   return value.round().clamp(minimum, maximum).toInt();
-}
-
-String _cursorThemeId(Object? value, String fallback) {
-  if (value is! String) {
-    return fallback;
-  }
-  final id = value.trim();
-  if (id.isEmpty || id.length > 128 || id.contains('\u0000')) {
-    return fallback;
-  }
-  return id;
 }

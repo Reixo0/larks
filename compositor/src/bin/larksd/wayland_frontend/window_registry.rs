@@ -26,16 +26,15 @@ impl WindowId {
 #[derive(Default)]
 pub(super) struct WindowRecord {
     pub(super) geometry_intent: Option<WindowGeometryIntent>,
-    pub(super) layout_preview_size: Option<Size<i32, Logical>>,
     pub(super) restore_geometry: Option<Rectangle<i32, Logical>>,
-    pub(super) layout_restore_geometry: Option<Rectangle<i32, Logical>>,
     #[cfg(feature = "flutter")]
     pub(super) mobile_restore: Option<(WindowGeometryIntent, WindowPlacementState)>,
     /// Where the window was on a desk while it is on the phone.
     #[cfg(feature = "flutter")]
     pub(super) desk_placement: Option<phone_desk::DeskPlacement>,
-    pub(super) layout_insertion_anchor: Option<ObjectId>,
     pub(super) restored_position: bool,
+    /// The size remembered with that position, until the first picture.
+    pub(super) restored_size: Option<Size<i32, Logical>>,
     pub(super) client_geometry_state_requested: bool,
     pub(super) pending_client_sized_placement: Option<PendingClientSizedPlacement>,
     pub(super) pending_auxiliary_toplevel_placement: Option<PendingAuxiliaryToplevelPlacement>,
@@ -45,6 +44,8 @@ pub(super) struct WindowRecord {
     pub(super) shell_presentation: Option<window_presentation::ShellWindowPresentation>,
     #[cfg(feature = "flutter")]
     pub(super) vertical_restore_geometry: Option<(f64, f64)>,
+    /// The half of the output it was put on, and where it was before.
+    pub(super) snapped: Option<super::window_management::SnappedWindow>,
     #[cfg(feature = "flutter")]
     pub(super) minimized: bool,
     #[cfg(feature = "flutter")]

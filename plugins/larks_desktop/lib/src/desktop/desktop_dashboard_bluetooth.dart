@@ -131,9 +131,7 @@ class _BluetoothDeviceRowState extends State<_BluetoothDeviceRow> {
           ? l10n.desktopDisconnectDevice(device.name)
           : l10n.desktopConnectDevice(device.name),
       child: MouseRegion(
-        cursor: widget.busy
-            ? ShellMouseCursors.working
-            : ShellMouseCursors.link,
+        cursor: widget.busy ? ShellMouseCursors.busy : ShellMouseCursors.link,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(

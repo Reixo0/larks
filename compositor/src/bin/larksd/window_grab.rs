@@ -20,10 +20,6 @@ use smithay::xwayland::xwm::ResizeEdge as X11ResizeEdge;
 
 use super::RuntimeState;
 #[cfg(feature = "flutter")]
-use super::wayland_frontend::LayoutDropTarget;
-#[cfg(feature = "flutter")]
-use super::window_layout::LayoutResizeEdges;
-#[cfg(feature = "flutter")]
 use super::wire::{WindowGeometry, WindowPlacementChange, WindowPlacementPhase};
 
 type PointerFocus = <RuntimeState as smithay::input::SeatHandler>::PointerFocus;
@@ -212,6 +208,32 @@ pub(super) fn checked_pointer_grab(
         .then_some(start_data)
 }
 
+/// The same for a finger on the app's own title bar or edge. It leaves the
+/// app and carries the window as a held left button from here.
+#[cfg(feature = "flutter")]
+pub(super) fn adopt_client_touch(
+    state: &mut RuntimeState,
+    seat: &Seat<RuntimeState>,
+    surface: &WlSurface,
+    serial: Serial,
+) -> Option<GrabStartData<RuntimeState>> {
+    const BTN_LEFT: u32 = 0x110;
+    let touch = seat.get_touch()?;
+    if !touch.has_grab(serial) {
+        return None;
+    }
+    let start = touch.grab_start_data()?;
+    let slot = i32::from(start.slot);
+    // Smithay's start data has no focus for a touch: ask the finger's route.
+    let adopted = state.frontend().client_touch_is_on(slot, surface)
+        && super::wayland_frontend::adopt_touch_drag(state, slot, start.location);
+    adopted.then_some(GrabStartData {
+        focus: None,
+        button: BTN_LEFT,
+        location: start.location,
+    })
+}
+
 /// Whether `pointer` already drives an interactive move or resize of `window`.
 ///
 /// Chromium-based X11 clients such as Steam can send `_NET_WM_MOVERESIZE`
@@ -263,6 +285,9 @@ pub(super) struct MoveSurfaceGrab {
     initial_location: Point<i32, Logical>,
     last_pointer_location: Point<f64, Logical>,
     forward_buttons: bool,
+    /// The edge the pointer is at, where letting go snaps the window.
+    #[cfg(feature = "flutter")]
+    snap: Option<super::wire::SnapZone>,
 }
 
 impl MoveSurfaceGrab {
@@ -278,6 +303,8 @@ impl MoveSurfaceGrab {
             initial_location,
             last_pointer_location,
             forward_buttons: true,
+            #[cfg(feature = "flutter")]
+            snap: None,
         }
     }
 
@@ -297,6 +324,8 @@ impl MoveSurfaceGrab {
             initial_location,
             last_pointer_location,
             forward_buttons: false,
+            #[cfg(feature = "flutter")]
+            snap: None,
         }
     }
 }
@@ -338,6 +367,15 @@ impl PointerGrab<RuntimeState> for MoveSurfaceGrab {
                 WindowPlacementPhase::Update,
                 WindowPlacementChange::Move,
             );
+            let snap = super::wayland_frontend::drag_snap_zone(data, &self.window, event.location);
+            if snap != self.snap {
+                self.snap = snap;
+                super::wayland_frontend::queue_window_action_for_window(
+                    data,
+                    &self.window,
+                    super::wire::WindowAction::SnapPreview(snap),
+                );
+            }
         }
         // The placement event is the authoritative high-rate Flutter update.
         // Rebuilding the complete surface snapshot for every pointer sample is
@@ -393,6 +431,14 @@ impl PointerGrab<RuntimeState> for MoveSurfaceGrab {
                 WindowPlacementPhase::End,
                 WindowPlacementChange::Move,
             );
+            if let Some(zone) = self.snap.take() {
+                super::wayland_frontend::queue_window_action_for_window(
+                    data,
+                    &self.window,
+                    super::wire::WindowAction::SnapPreview(None),
+                );
+                super::wayland_frontend::finish_snap_drag(data, &self.window, zone, initial);
+            }
         }
         data.scene_sync.mark_dirty();
     }
@@ -477,396 +523,10 @@ impl PointerGrab<RuntimeState> for PetMoveGrab {
     }
 }
 
-/// Compositor-owned SUPER+drag for managed layouts.
-///
-/// The layout leaf remains authoritative while Flutter paints the dragged
-/// window at a translated presentation rectangle. Drop previews keep the
-/// authoritative layout untouched while speculatively configuring affected
-/// clients to the exact sizes planned by a cloned layout.
-#[cfg(feature = "flutter")]
-pub(super) struct TileMoveGrab {
-    start_data: GrabStartData<RuntimeState>,
-    window: Window,
-    initial_geometry: Rectangle<i32, Logical>,
-    last_geometry: Rectangle<i32, Logical>,
-    last_pointer_location: Point<f64, Logical>,
-    preview_target: Option<LayoutDropTarget>,
-    preview: LayoutPreviewSet,
-}
+/// The least width and height the compositor's own resizing leaves a window.
+const SMALLEST_HELD: (i32, i32) = (220, 120);
 
-#[cfg(feature = "flutter")]
-impl TileMoveGrab {
-    pub(super) fn new(
-        start_data: GrabStartData<RuntimeState>,
-        window: Window,
-        initial_geometry: Rectangle<i32, Logical>,
-    ) -> Self {
-        let last_pointer_location = start_data.location;
-        Self {
-            start_data,
-            window,
-            initial_geometry,
-            last_geometry: initial_geometry,
-            last_pointer_location,
-            preview_target: None,
-            preview: LayoutPreviewSet::default(),
-        }
-    }
-
-    pub(super) fn update(
-        &mut self,
-        data: &mut RuntimeState,
-        position: Point<f64, Logical>,
-    ) -> bool {
-        let managed = data
-            .wayland
-            .as_ref()
-            .is_some_and(|frontend| frontend.window_is_layout_managed(&self.window));
-        if !managed || !window_is_mapped(data, &self.window) {
-            return false;
-        }
-        let Some(location) = translated_move_location(
-            self.initial_geometry.loc,
-            self.start_data.location,
-            position,
-        ) else {
-            return true;
-        };
-        self.last_pointer_location = position;
-        self.last_geometry.loc = location;
-        let drop_location = Point::from((
-            round_to_i32_saturating(position.x, self.initial_geometry.loc.x),
-            round_to_i32_saturating(position.y, self.initial_geometry.loc.y),
-        ));
-        let target = data.frontend().layout_drop_target_at(
-            &self.window,
-            drop_location,
-            self.preview_target.as_ref(),
-        );
-        self.update_preview(data, target);
-        super::wayland_frontend::queue_transient_window_placement(
-            data,
-            &self.window,
-            self.last_geometry,
-            WindowPlacementPhase::Update,
-            WindowPlacementChange::Move,
-        );
-        true
-    }
-
-    pub(super) fn finish(&mut self, data: &mut RuntimeState) {
-        data.frontend_mut()
-            .set_compositor_pointer_grab_active(false);
-        if !window_is_mapped(data, &self.window) {
-            self.clear_preview(data);
-            return;
-        }
-        // Publish one exact release sample even when the button-up races the
-        // frame sampler. Dart folds it into the retained translation before
-        // consuming the authoritative layout destination below.
-        super::wayland_frontend::queue_transient_window_placement(
-            data,
-            &self.window,
-            self.last_geometry,
-            WindowPlacementPhase::Update,
-            WindowPlacementChange::Move,
-        );
-        if super::wayland_frontend::finish_desk_window_drag(
-            data,
-            &self.window,
-            self.initial_geometry,
-            self.last_pointer_location,
-        ) {
-            self.clear_preview(data);
-            super::wayland_frontend::queue_transient_window_placement(
-                data,
-                &self.window,
-                self.initial_geometry,
-                WindowPlacementPhase::End,
-                WindowPlacementChange::Move,
-            );
-            return;
-        }
-        let final_geometry = {
-            let frontend = data.frontend_mut();
-            if frontend.window_is_layout_managed(&self.window) {
-                let location = Point::from((
-                    round_to_i32_saturating(
-                        self.last_pointer_location.x,
-                        self.initial_geometry.loc.x,
-                    ),
-                    round_to_i32_saturating(
-                        self.last_pointer_location.y,
-                        self.initial_geometry.loc.y,
-                    ),
-                ));
-                frontend.apply_layout_drop(&self.window, location, self.preview_target.clone());
-            }
-            frontend.window_geometry_target(&self.window)
-        };
-        self.clear_preview(data);
-        super::wayland_frontend::queue_transient_window_placement(
-            data,
-            &self.window,
-            final_geometry,
-            WindowPlacementPhase::End,
-            WindowPlacementChange::Move,
-        );
-        data.scene_sync.mark_dirty();
-    }
-
-    fn update_preview(&mut self, data: &mut RuntimeState, target: Option<LayoutDropTarget>) {
-        if self.preview_target == target {
-            return;
-        }
-        let planned = target
-            .as_ref()
-            .filter(|target| target.window() != &self.window)
-            .map(|target| data.frontend().layout_drop_preview(&self.window, target))
-            .unwrap_or_default();
-        self.preview.publish(data, planned, None);
-        self.preview_target = target;
-    }
-
-    fn clear_preview(&mut self, data: &mut RuntimeState) {
-        self.preview_target = None;
-        self.preview.clear(data);
-    }
-}
-
-/// Windows speculatively configured for one planned layout drop.
-///
-/// SUPER+drag and overview drops publish the same transient transaction:
-/// affected tiles begin or update toward their planned rectangles, and tiles
-/// that are no longer affected end at their authoritative layout geometry.
-#[cfg(feature = "flutter")]
-#[derive(Default)]
-pub(super) struct LayoutPreviewSet {
-    windows: Vec<Window>,
-}
-
-#[cfg(feature = "flutter")]
-impl LayoutPreviewSet {
-    /// `dragged` is reported without a speculative configure. Its drag
-    /// presents it; the planned rectangle only marks where it will land.
-    pub(super) fn publish(
-        &mut self,
-        data: &mut RuntimeState,
-        planned: Vec<(Window, Rectangle<i32, Logical>)>,
-        dragged: Option<&Window>,
-    ) {
-        let previous = std::mem::take(&mut self.windows);
-        for window in &previous {
-            if planned.iter().any(|(candidate, _)| candidate == window)
-                || !window_is_mapped(data, window)
-            {
-                continue;
-            }
-            end_layout_preview(data, window);
-        }
-        for (window, geometry) in planned {
-            let continuing = previous.iter().any(|candidate| candidate == &window);
-            if dragged != Some(&window) {
-                data.frontend_mut()
-                    .update_window_layout_preview(&window, geometry.size);
-            }
-            super::wayland_frontend::queue_transient_window_placement(
-                data,
-                &window,
-                geometry,
-                if continuing {
-                    WindowPlacementPhase::Update
-                } else {
-                    WindowPlacementPhase::Begin
-                },
-                WindowPlacementChange::LayoutPreview,
-            );
-            self.windows.push(window);
-        }
-    }
-
-    pub(super) fn clear(&mut self, data: &mut RuntimeState) {
-        for window in std::mem::take(&mut self.windows) {
-            if window_is_mapped(data, &window) {
-                end_layout_preview(data, &window);
-            }
-        }
-    }
-}
-
-#[cfg(feature = "flutter")]
-fn end_layout_preview(data: &mut RuntimeState, window: &Window) {
-    let geometry = data.frontend().window_geometry_target(window);
-    data.frontend_mut().finish_window_layout_preview(window);
-    super::wayland_frontend::queue_transient_window_placement(
-        data,
-        window,
-        geometry,
-        WindowPlacementPhase::End,
-        WindowPlacementChange::LayoutPreview,
-    );
-}
-
-#[cfg(feature = "flutter")]
-impl PointerGrab<RuntimeState> for TileMoveGrab {
-    fn motion(
-        &mut self,
-        data: &mut RuntimeState,
-        handle: &mut PointerInnerHandle<'_, RuntimeState>,
-        _focus: Option<(PointerFocus, Point<f64, Logical>)>,
-        event: &MotionEvent,
-    ) {
-        handle.motion(data, None, event);
-        if !self.update(data, event.location) {
-            handle.unset_grab(self, data, event.serial, event.time, true);
-        }
-    }
-
-    fn button(
-        &mut self,
-        data: &mut RuntimeState,
-        handle: &mut PointerInnerHandle<'_, RuntimeState>,
-        event: &ButtonEvent,
-    ) {
-        if event.state == ButtonState::Released
-            && !handle.current_pressed().contains(&self.start_data.button)
-        {
-            handle.unset_grab(self, data, event.serial, event.time, true);
-        }
-    }
-
-    forward_pointer_events!();
-
-    fn start_data(&self) -> &GrabStartData<RuntimeState> {
-        &self.start_data
-    }
-
-    fn unset(&mut self, data: &mut RuntimeState) {
-        self.finish(data);
-    }
-}
-
-/// Compositor-owned SUPER+RMB resize for a managed layout leaf.
-///
-/// The grab publishes every geometry changed by the layout, not only the
-/// window under the pointer. This keeps sibling tiles and client configures in
-/// one interactive transaction when a shared split boundary moves.
-#[cfg(feature = "flutter")]
-pub(super) struct TileResizeGrab {
-    start_data: GrabStartData<RuntimeState>,
-    window: Window,
-    edges: LayoutResizeEdges,
-    last_pointer_location: Point<f64, Logical>,
-    affected_windows: Vec<Window>,
-}
-
-#[cfg(feature = "flutter")]
-impl TileResizeGrab {
-    pub(super) fn new(
-        start_data: GrabStartData<RuntimeState>,
-        window: Window,
-        edges: LayoutResizeEdges,
-    ) -> Self {
-        let last_pointer_location = start_data.location;
-        Self {
-            start_data,
-            affected_windows: vec![window.clone()],
-            window,
-            edges,
-            last_pointer_location,
-        }
-    }
-}
-
-#[cfg(feature = "flutter")]
-impl PointerGrab<RuntimeState> for TileResizeGrab {
-    fn motion(
-        &mut self,
-        data: &mut RuntimeState,
-        handle: &mut PointerInnerHandle<'_, RuntimeState>,
-        _focus: Option<(PointerFocus, Point<f64, Logical>)>,
-        event: &MotionEvent,
-    ) {
-        handle.motion(data, None, event);
-        let managed = data
-            .wayland
-            .as_ref()
-            .is_some_and(|frontend| frontend.window_is_layout_managed(&self.window));
-        if !managed || !window_is_mapped(data, &self.window) {
-            handle.unset_grab(self, data, event.serial, event.time, true);
-            return;
-        }
-        if !event.location.x.is_finite()
-            || !event.location.y.is_finite()
-            || !self.last_pointer_location.x.is_finite()
-            || !self.last_pointer_location.y.is_finite()
-        {
-            return;
-        }
-        let delta = event.location - self.last_pointer_location;
-        self.last_pointer_location = event.location;
-        let changed =
-            data.frontend_mut()
-                .resize_layout_window(&self.window, self.edges, delta.x, delta.y);
-        for (window, geometry) in changed {
-            if !self
-                .affected_windows
-                .iter()
-                .any(|candidate| candidate == &window)
-            {
-                self.affected_windows.push(window.clone());
-            }
-            super::wayland_frontend::queue_transient_window_placement(
-                data,
-                &window,
-                geometry,
-                WindowPlacementPhase::Update,
-                WindowPlacementChange::Resize,
-            );
-        }
-        data.scene_sync.mark_dirty();
-    }
-
-    fn button(
-        &mut self,
-        data: &mut RuntimeState,
-        handle: &mut PointerInnerHandle<'_, RuntimeState>,
-        event: &ButtonEvent,
-    ) {
-        if event.state == ButtonState::Released
-            && !handle.current_pressed().contains(&self.start_data.button)
-        {
-            handle.unset_grab(self, data, event.serial, event.time, true);
-        }
-    }
-
-    forward_pointer_events!();
-
-    fn start_data(&self) -> &GrabStartData<RuntimeState> {
-        &self.start_data
-    }
-
-    fn unset(&mut self, data: &mut RuntimeState) {
-        data.frontend_mut()
-            .set_compositor_pointer_grab_active(false);
-        for window in self.affected_windows.clone() {
-            if !window_is_mapped(data, &window) {
-                continue;
-            }
-            let geometry = data.frontend().window_geometry_target(&window);
-            super::wayland_frontend::queue_transient_window_placement(
-                data,
-                &window,
-                geometry,
-                WindowPlacementPhase::End,
-                WindowPlacementChange::Resize,
-            );
-        }
-        data.scene_sync.mark_dirty();
-    }
-}
-
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ResizeEdges {
     top: bool,
     bottom: bool,
@@ -903,6 +563,16 @@ impl ResizeEdges {
             X11ResizeEdge::TopRight => Self::new(true, false, false, true),
             X11ResizeEdge::BottomRight => Self::new(false, true, false, true),
         }
+    }
+
+    /// The shell's word for it: 1 top, 2 bottom, 4 left, 8 right. None for no
+    /// edge, or for two that face each other.
+    pub(super) const fn from_bits(bits: u32) -> Option<Self> {
+        let edges = Self::new(bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, bits & 8 != 0);
+        if bits == 0 || bits > 0xf || (edges.top && edges.bottom) || (edges.left && edges.right) {
+            return None;
+        }
+        Some(edges)
     }
 
     const fn new(top: bool, bottom: bool, left: bool, right: bool) -> Self {
@@ -1204,11 +874,19 @@ impl PointerGrab<RuntimeState> for ResizeSurfaceGrab {
             requested_height = requested_resize_dimension(self.initial_size.h, delta.y, true);
         }
 
-        let (minimum, maximum) = data
+        let (mut minimum, maximum) = data
             .wayland
             .as_ref()
             .map(|frontend| frontend.window_size_constraints(&self.window))
             .unwrap_or_else(|| (Size::from((1, 1)), Size::from((0, 0))));
+        if !self.forward_buttons {
+            // An app that names no smallest size still keeps enough of its
+            // window to take hold of again.
+            minimum = Size::from((
+                minimum.w.max(SMALLEST_HELD.0.min(self.initial_size.w)),
+                minimum.h.max(SMALLEST_HELD.1.min(self.initial_size.h)),
+            ));
+        }
         self.last_size = Size::from((
             constrain_dimension(requested_width, minimum.w, maximum.w),
             constrain_dimension(requested_height, minimum.h, maximum.h),

@@ -1020,13 +1020,6 @@ refresh_metadata() {
   rm -rf --one-file-system -- "$metadata_stage"
   trap - EXIT
 
-  if command -v nix >/dev/null 2>&1; then
-    "$ROOT/tools/larks-nix" refresh-engine-lock
-    "$ROOT/tools/larks-nix" refresh-pub-locks
-  else
-    printf '%s\n' \
-      'Nix is unavailable; run `tools/larks-nix refresh-engine-lock` and `tools/larks-nix refresh-pub-locks` on a Nix host before committing.' >&2
-  fi
 }
 
 resolve_artifacts() {

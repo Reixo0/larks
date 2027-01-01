@@ -36,9 +36,13 @@ class PhoneDeskInputComposer {
   }
 
   /// The split changed: the next layout goes out even if it routes the same.
-  /// Each part publishes again with the change.
-  void reset() {
+  /// Each part publishes again with the change. What they said before the
+  /// monitor went away ([gone]) must not count at the next one.
+  void reset({bool gone = false}) {
     _last = null;
+    if (!gone) return;
+    _phone = null;
+    _desk = null;
   }
 
   bool _publish() {
@@ -49,9 +53,17 @@ class PhoneDeskInputComposer {
     final origin = _phoneOrigin;
     // The wire wants one strictly descending z order. Each part keeps its
     // own order; every phone region outranks every desk region.
+    // A window on its way from one part to the other is in both for a moment.
+    // The compositor refuses a layout that names a surface twice.
+    final onPhone = <int>{
+      for (final region in phone.windows) region.window.objectId,
+    };
     final ordered = <InputWindowRegion>[
       ..._topmostFirst(phone.windows),
-      ..._topmostFirst(desk.windows),
+      ..._topmostFirst(<InputWindowRegion>[
+        for (final region in desk.windows)
+          if (!onPhone.contains(region.window.objectId)) region,
+      ]),
     ];
     final windows = <InputWindowRegion>[
       for (var index = 0; index < ordered.length; index++)
@@ -123,6 +135,9 @@ class PhoneDeskInputComposer {
 
 final phoneDeskInputComposerProvider = Provider<PhoneDeskInputComposer>((ref) {
   final composer = PhoneDeskInputComposer(ref.read(larksBridgeProvider));
-  ref.listen(phoneDeskProvider, (_, _) => composer.reset());
+  ref.listen(
+    phoneDeskProvider,
+    (_, split) => composer.reset(gone: split == null),
+  );
   return composer;
 });

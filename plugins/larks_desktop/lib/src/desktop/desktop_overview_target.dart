@@ -18,14 +18,14 @@ class DesktopOverviewTarget {
   final Rect bounds;
   final Rect backgroundBounds;
 
-  /// The output area managed layouts tile into.
+  /// The output's area beside its bars.
   final Rect workArea;
   final Set<int> objectIds;
 
   /// Resolves the monitor and windows for SUPER+A.
   ///
-  /// [allWorkspaces] selects the managed-layout overview, which includes every
-  /// workspace and resolves even when the monitor has no windows.
+  /// [allowEmpty] resolves even when the monitor has no windows, for the desks
+  /// that the overview shows.
   static DesktopOverviewTarget? resolve({
     required Size viewSize,
     required DisplayLayout? displayLayout,
@@ -33,10 +33,10 @@ class DesktopOverviewTarget {
     required DesktopWorkspaceState workspace,
     required int? foregroundObjectId,
     required int? preferredMonitorId,
-    bool allWorkspaces = false,
+    bool allowEmpty = false,
   }) {
     final canvas = Offset.zero & viewSize;
-    if (canvas.isEmpty || (workspace.placements.isEmpty && !allWorkspaces)) {
+    if (canvas.isEmpty || (workspace.placements.isEmpty && !allowEmpty)) {
       return null;
     }
 
@@ -85,8 +85,7 @@ class DesktopOverviewTarget {
       if (!DesktopOverviewLayout.isUsefulPreview(placement.frame)) {
         continue;
       }
-      if (!allWorkspaces &&
-          !placement.minimized &&
+      if (!placement.minimized &&
           !workspace.isPlacementOnActiveWorkspace(placement)) {
         continue;
       }
@@ -102,7 +101,7 @@ class DesktopOverviewTarget {
         objectIds.add(placement.objectId);
       }
     }
-    if (objectIds.isEmpty && !allWorkspaces) {
+    if (objectIds.isEmpty && !allowEmpty) {
       return null;
     }
 

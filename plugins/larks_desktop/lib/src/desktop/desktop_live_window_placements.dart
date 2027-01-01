@@ -92,7 +92,9 @@ class DesktopLiveWindowPlacements {
           _settleTranslations.remove(objectId);
         }
       });
-    } else {
+    } else if (session != null) {
+      // Without a drag that ends here, the origin of one that just ended
+      // stays: a window dropped on an edge is given its new place at once.
       _settleTranslations.remove(objectId);
     }
     _setTranslation(objectId, Offset.zero);

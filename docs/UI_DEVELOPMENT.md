@@ -139,11 +139,6 @@ separate debug JIT engine and retains hot reload.
 None of it is installed for users who keep the normal optimized Larks
 runtime.
 
-The current validated package sizes are reported by
-`cargo xtask ui-development-package`; the browser DevTools assets, compressed
-archive, and installed development runtime are each reported and enforced by
-explicit size budgets.
-
 ## One-command setup
 
 After installing the optional package, create and start an editable copy of
@@ -177,118 +172,6 @@ The same automatic setup is available from **Settings → Developer → Create
 and start editable UI**. The command-line path remains available from a
 terminal or VT even when edited Flutter code cannot render Settings.
 
-To build the optional package from a prepared Larks checkout:
-
-```sh
-cargo xtask ui-development-package
-sudo pacman -U \
-  "$XDG_CACHE_HOME/larks/pc-build/packages/larks-ui-development-"*.pkg.tar.zst
-```
-
-The Rust `xtask` creates the builder-neutral AOT Flutter tool, stages the
-curated SDK runtime, locked dependency source cache, source revision metadata,
-and UI source snapshot; builds the native client; creates the Pacman archive;
-and validates its metadata, checksums, permissions, licenses, size budget, and
-absence of builder-home paths. Its isolated smoke test clones the recorded
-revision from a local repository, overlays the packaged UI source, and
-prepares the real Larks JIT bundle with networking disabled.
-
-For a manually managed source tree, inspect and prepare the JIT assets
-explicitly:
-
-```sh
-larks-ui doctor
-larks-ui prepare /absolute/path/to/larks/dart_shell
-```
-
-For representative performance measurements, prepare and activate Flutter's
-standard AOT profile mode instead:
-
-```sh
-larks-ui prepare-profile /absolute/path/to/larks/dart_shell
-larksctl ui profile
-larks-ui attach-profile /absolute/path/to/larks/dart_shell
-```
-
-This is the same runtime class Flutter recommends for performance analysis:
-application Dart code is ahead-of-time compiled and optimized, while the
-profile engine keeps the authenticated VM service, timeline events, and CPU
-profiling available to DevTools. It is not a JIT or debug build. The first
-command builds and atomically stages the bundle, the second replaces the
-running shell without ending the Wayland session, and the third opens browser
-DevTools through Flutter's profile attachment.
-
-The repository also exposes these as **Larks UI: Inspect live development**
-and **Larks UI: Prepare live bundle** in VSCodium's **Run Task** menu. The
-prepare task is explicit; attaching to a running shell never starts a build
-implicitly.
-
-In **Settings → Developer**, select the same source workspace and enable live
-UI development. Larks verifies that the debug bundle was prepared from that
-workspace, replaces the AOT shell with the JIT shell, and displays the
-authenticated VM-service URI when it is ready. Return to the official
-optimized shell before selecting a different workspace; Larks enforces this
-so an attached editor and the running JIT bundle cannot silently refer to
-different source trees.
-
-`larks-ui prepare` resolves the packaged lockfile offline. If a customization
-adds a new Pub dependency, fetch it deliberately through the pinned tool first,
-then prepare again:
-
-```sh
-cd /absolute/path/to/LarksUI/dart_shell
-larks-ui flutter pub get
-larks-ui prepare
-```
-
-To use the Flutter CLI:
-
-```sh
-larks-ui attach /absolute/path/to/larks-ui
-```
-
-The attach command enables browser DevTools and prints its authenticated local
-URL. In VSCodium, use the Dart/Flutter status menu or the **Open DevTools**
-command after starting **Attach to Larks live UI**. The Performance view can
-record Flutter frames and CPU activity from the running shell, although debug
-JIT overhead means those timings are diagnostic rather than release-mode
-benchmarks. Use the AOT profile workflow above when frame timing itself is the
-subject of the investigation.
-
-For the built-in Larks shell, open the repository's `dart_shell` directory
-in VSCodium, select **Attach to Larks live UI** in **Run and Debug**, and
-start the attachment. The checked-in launch profile waits for Larks's
-VM-service file and uses the package-pinned Flutter entry point. It is a
-non-pausing development session, not a Dart debugger: the supported profile
-cannot suspend the desktop isolate with breakpoints, stepping, pause, or
-expression evaluation. The workspace setting requests hot reload for every
-save which actually changed a Dart file.
-
-Normal Flutter development semantics still apply: most widget and Dart logic
-changes hot reload in place, while initialization or native-plugin changes may
-need VSCodium's **Hot Restart** command or a newly prepared bundle. Neither
-operation restarts the Wayland session.
-
-After upgrading `larks-ui-development` or intentionally rebuilding its
-native JIT engine, restart the Larks session once before enabling live
-development. Re-running `larks-ui prepare` for ordinary Dart and asset edits
-does not require a session restart.
-
-At any point, including when edited Flutter code no longer presents a usable
-Settings application, restore the packaged shell from a terminal or VT:
-
-```sh
-larksctl ui restore
-```
-
-For another Flutter workspace, use `larks-ui attach` in an integrated
-terminal or copy the same `vmServiceInfoFile` attach configuration into that
-workspace.
-
-The VM service binds to `127.0.0.1`, retains its unpredictable authentication
-path, and is not advertised through mDNS. The runtime service-info file is
-created with mode `0600` below the per-user runtime directory, uses Flutter's
-standard JSON shape, and is removed when the live runtime ends.
 
 ## Trust boundary
 

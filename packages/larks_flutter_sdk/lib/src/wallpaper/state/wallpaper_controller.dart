@@ -10,32 +10,14 @@ import '../../launcher/launcher_providers.dart';
 import '../../launcher/runtime_paths.dart';
 import '../../state/notifier_lifecycle.dart';
 import '../providers/local_wallpaper_provider.dart';
-import '../providers/wallhaven_wallpaper_provider.dart';
 import '../wallpaper.dart';
-import '../wallpaper_provider.dart';
-import '../wallpaper_pagination.dart';
 import 'wallpaper_depth.dart';
 
-final localWallpaperSourceProvider = Provider<WallpaperProvider>((ref) {
+/// The wallpapers there are to choose from: Larks's own and those in the
+/// wallpaper folder, by name.
+final localWallpapersProvider = Provider<LocalWallpapers>((ref) {
   final paths = ref.watch(runtimePathsProvider);
-  return LocalWallpaperProvider(directory: Directory(paths.wallpaperDirectory));
-});
-
-final wallhavenWallpaperSourceProvider = Provider<WallpaperProvider>((ref) {
-  final paths = ref.watch(runtimePathsProvider);
-  final provider = WallhavenWallpaperProvider(
-    downloadDirectory: Directory(paths.wallpaperDirectory),
-    apiKey: paths.environment['WALLHAVEN_API_KEY'] ?? '',
-  );
-  ref.onDispose(provider.dispose);
-  return provider;
-});
-
-final wallpaperSourcesProvider = Provider<List<WallpaperProvider>>((ref) {
-  return <WallpaperProvider>[
-    ref.watch(localWallpaperSourceProvider),
-    ref.watch(wallhavenWallpaperSourceProvider),
-  ];
+  return LocalWallpapers(directory: Directory(paths.wallpaperDirectory));
 });
 
 final wallpaperStoreProvider = Provider<WallpaperStore>((ref) {
@@ -56,159 +38,53 @@ final wallpaperControllerProvider =
       WallpaperController.new,
     );
 
-enum WallpaperImageServerAvailability {
-  unknown,
-  checking,
-  available,
-  unavailable,
-}
-
 @immutable
 class WallpaperExperienceState {
   const WallpaperExperienceState({
     required this.assignment,
-    required this.outgoingAssignment,
-    required this.target,
-    required this.transitionTarget,
-    required this.revealOriginFraction,
-    required this.transitionId,
-    required this.selectorVisible,
-    required this.targetPixelSize,
-    required this.candidates,
-    required this.query,
-    required this.loading,
-    required this.downloadingKey,
-    required this.downloadProgress,
-    required this.error,
-    required this.imageServerAvailability,
-    this.page = 1,
-    this.lastPage,
-    this.hasMore = false,
+    this.outgoingAssignment,
+    this.transitionTarget = const WallpaperTarget.all(),
+    this.revealOriginFraction = const Offset(0.5, 0.5),
+    this.transitionId = 0,
   });
 
-  factory WallpaperExperienceState.initial({WallpaperAssignment? assignment}) {
-    return WallpaperExperienceState(
-      assignment: assignment ?? WallpaperAssignment.initial(),
-      outgoingAssignment: null,
-      target: const WallpaperTarget.all(),
-      transitionTarget: const WallpaperTarget.all(),
-      revealOriginFraction: const Offset(0.5, 0.5),
-      transitionId: 0,
-      selectorVisible: false,
-      targetPixelSize: Size.zero,
-      candidates: <WallpaperCandidate>[],
-      query: '',
-      loading: false,
-      downloadingKey: null,
-      downloadProgress: 0.0,
-      error: null,
-      imageServerAvailability: WallpaperImageServerAvailability.unknown,
-    );
-  }
-
   final WallpaperAssignment assignment;
+
+  /// What showed before, until the new one has covered it.
   final WallpaperAssignment? outgoingAssignment;
-  final WallpaperTarget target;
   final WallpaperTarget transitionTarget;
   final Offset revealOriginFraction;
   final int transitionId;
-  final bool selectorVisible;
-  final Size targetPixelSize;
-  final List<WallpaperCandidate> candidates;
-  final String query;
-  final int page;
-  final int? lastPage;
-  final bool hasMore;
-  final bool loading;
-  final String? downloadingKey;
-  final double downloadProgress;
-  final String? error;
-  final WallpaperImageServerAvailability imageServerAvailability;
 
-  WallpaperResource get current => assignment.forTarget(target);
-
-  WallpaperResource? get outgoing {
-    return outgoingAssignment?.forTarget(transitionTarget);
-  }
+  WallpaperResource? get outgoing =>
+      outgoingAssignment?.forTarget(transitionTarget);
 
   WallpaperExperienceState copyWith({
     WallpaperAssignment? assignment,
-    WallpaperAssignment? outgoingAssignment,
     bool clearOutgoing = false,
-    WallpaperTarget? target,
-    WallpaperTarget? transitionTarget,
-    Offset? revealOriginFraction,
-    int? transitionId,
-    bool? selectorVisible,
-    Size? targetPixelSize,
-    List<WallpaperCandidate>? candidates,
-    String? query,
-    int? page,
-    int? lastPage,
-    bool clearLastPage = false,
-    bool? hasMore,
-    bool? loading,
-    String? downloadingKey,
-    bool clearDownloadingKey = false,
-    double? downloadProgress,
-    String? error,
-    bool clearError = false,
-    WallpaperImageServerAvailability? imageServerAvailability,
-  }) {
-    return WallpaperExperienceState(
-      assignment: assignment ?? this.assignment,
-      outgoingAssignment: clearOutgoing
-          ? null
-          : outgoingAssignment ?? this.outgoingAssignment,
-      target: target ?? this.target,
-      transitionTarget: transitionTarget ?? this.transitionTarget,
-      revealOriginFraction: revealOriginFraction ?? this.revealOriginFraction,
-      transitionId: transitionId ?? this.transitionId,
-      selectorVisible: selectorVisible ?? this.selectorVisible,
-      targetPixelSize: targetPixelSize ?? this.targetPixelSize,
-      candidates: candidates ?? this.candidates,
-      query: query ?? this.query,
-      page: page ?? this.page,
-      lastPage: clearLastPage ? null : lastPage ?? this.lastPage,
-      hasMore: hasMore ?? this.hasMore,
-      loading: loading ?? this.loading,
-      downloadingKey: clearDownloadingKey
-          ? null
-          : downloadingKey ?? this.downloadingKey,
-      downloadProgress: downloadProgress ?? this.downloadProgress,
-      error: clearError ? null : error ?? this.error,
-      imageServerAvailability:
-          imageServerAvailability ?? this.imageServerAvailability,
-    );
-  }
+  }) => WallpaperExperienceState(
+    assignment: assignment ?? this.assignment,
+    outgoingAssignment: clearOutgoing ? null : outgoingAssignment,
+    transitionTarget: transitionTarget,
+    revealOriginFraction: revealOriginFraction,
+    transitionId: transitionId,
+  );
 }
 
 class WallpaperController extends Notifier<WallpaperExperienceState>
     with NotifierLifecycle<WallpaperExperienceState> {
   @override
   WallpaperExperienceState build() {
-    _sources = List<WallpaperProvider>.unmodifiable(
-      ref.watch(wallpaperSourcesProvider),
-    );
     _store = ref.watch(wallpaperStoreProvider);
-    _sourceResults.clear();
-    _pagination = WallpaperPagination(_sources.map((source) => source.id));
-    _requestedSearch = null;
-    _searchTimer?.cancel();
-    _searchTimer = null;
     _storeEventTimer?.cancel();
     unawaited(_storeSubscription?.cancel());
     _storeEventTimer = null;
     _storeSubscription = null;
-    _searchGeneration = 0;
-    _imageServerCheckGeneration = 0;
     _assignmentGeneration = 0;
     _buildGeneration = beginBuildGeneration();
     final initialAssignment = ref.watch(initialWallpaperAssignmentProvider);
     final generation = _buildGeneration;
     ref.onDispose(() {
-      _searchTimer?.cancel();
-      _searchTimer = null;
       _storeEventTimer?.cancel();
       _storeEventTimer = null;
       unawaited(_storeSubscription?.cancel());
@@ -222,248 +98,33 @@ class WallpaperController extends Notifier<WallpaperExperienceState>
         unawaited(_watchStore(generation));
       }
     });
-    return WallpaperExperienceState.initial(assignment: initialAssignment);
+    return WallpaperExperienceState(
+      assignment: initialAssignment ?? WallpaperAssignment.initial(),
+    );
   }
 
-  static const Duration _searchDebounce = Duration(milliseconds: 360);
-
-  late List<WallpaperProvider> _sources;
   late WallpaperStore _store;
-  late WallpaperPagination _pagination;
-  ({String text, int page, Size target})? _requestedSearch;
   late int _buildGeneration;
-  final Map<String, List<WallpaperCandidate>> _sourceResults =
-      <String, List<WallpaperCandidate>>{};
-  Timer? _searchTimer;
   Timer? _storeEventTimer;
   StreamSubscription<FileSystemEvent>? _storeSubscription;
-  int _searchGeneration = 0;
-  int _imageServerCheckGeneration = 0;
   int _assignmentGeneration = 0;
 
-  void openSelector({required Size targetPixelSize}) {
-    _searchTimer?.cancel();
-    state = state.copyWith(
-      selectorVisible: true,
-      target: const WallpaperTarget.all(),
-      targetPixelSize: targetPixelSize,
-      query: '',
-      clearError: true,
-    );
-    _resetPagination();
-    unawaited(_search(''));
-    unawaited(_checkImageServers());
-  }
-
-  void selectTarget({
-    required WallpaperTarget target,
-    required Size targetPixelSize,
-  }) {
-    if (target == state.target && targetPixelSize == state.targetPixelSize) {
-      return;
-    }
-    _searchTimer?.cancel();
-    state = state.copyWith(
-      target: target,
-      targetPixelSize: targetPixelSize,
-      clearError: true,
-    );
-    _resetPagination();
-    unawaited(_search(state.query));
-  }
-
-  void setSpanAlignment(WallpaperSpanAlignment alignment) {
-    if (state.assignment.alignmentForTarget(state.target) == alignment) {
-      return;
-    }
-    previewSpanAlignment(alignment);
-    unawaited(_store.write(state.assignment));
-  }
-
-  void previewSpanAlignment(WallpaperSpanAlignment alignment) {
-    final assignment = state.assignment.withAlignment(state.target, alignment);
+  /// Shows `resource` on every screen, the new one growing from the middle.
+  void set(WallpaperResource resource) {
+    const target = WallpaperTarget.all();
+    final assignment = state.assignment.apply(target, resource);
     if (assignment == state.assignment) {
       return;
     }
     _assignmentGeneration += 1;
-    state = state.copyWith(assignment: assignment, clearOutgoing: true);
-  }
-
-  void commitSpanAlignment(WallpaperSpanAlignment alignment) {
-    previewSpanAlignment(alignment);
-    unawaited(_store.write(state.assignment));
-  }
-
-  void setDarkness(double darkness) {
-    final assignment = state.assignment.withDarkness(state.target, darkness);
-    if (assignment == state.assignment) {
-      return;
-    }
-    _assignmentGeneration += 1;
-    state = state.copyWith(assignment: assignment, clearOutgoing: true);
-  }
-
-  void commitDarkness(double darkness) {
-    setDarkness(darkness);
-    unawaited(_store.write(state.assignment));
-  }
-
-  void closeSelector() {
-    if (!state.selectorVisible) {
-      return;
-    }
-    _searchTimer?.cancel();
-    _searchGeneration += 1;
-    _requestedSearch = null;
-    state = state.copyWith(
-      selectorVisible: false,
-      loading: false,
-      clearError: true,
-    );
-    ref.read(wallpaperDepthProvider.notifier).pickerClosed();
-  }
-
-  void setQuery(String query) {
-    if (query == state.query) {
-      return;
-    }
-    state = state.copyWith(query: query, clearError: true);
-    // Invalidate in-flight results immediately, not when debounce expires.
-    _resetPagination();
-    final generation = _buildGeneration;
-    _searchTimer = Timer(_searchDebounce, () {
-      if (isBuildGenerationActive(generation)) {
-        unawaited(_search(query));
-      }
-    });
-  }
-
-  void submitQuery() {
-    _searchTimer?.cancel();
-    unawaited(_search(state.query));
-  }
-
-  void retryOnlineWallpapers() {
-    _searchTimer?.cancel();
-    unawaited(_search(state.query, force: !state.loading));
-    unawaited(_checkImageServers());
-  }
-
-  void previousPage() => _selectPage(state.page - 1);
-
-  void nextPage() {
-    if (state.hasMore && state.error == null) _selectPage(state.page + 1);
-  }
-
-  void _selectPage(int page) {
-    if (!state.selectorVisible ||
-        state.loading ||
-        page < 1 ||
-        page == state.page ||
-        (state.lastPage != null && page > state.lastPage!)) {
-      return;
-    }
-    _searchTimer?.cancel();
-    unawaited(_search(state.query, page: page));
-  }
-
-  void _resetPagination() {
-    _searchTimer?.cancel();
-    _searchTimer = null;
-    _searchGeneration += 1;
-    _requestedSearch = null;
-    _pagination.reset();
-    _sourceResults.clear();
-    state = state.copyWith(
-      page: 1,
-      clearLastPage: true,
-      hasMore: false,
-      loading: true,
-      candidates: const <WallpaperCandidate>[],
-      clearError: true,
-    );
-  }
-
-  void reportError(String message) {
-    state = state.copyWith(error: message);
-  }
-
-  Future<WallpaperResource?> resolveCandidate(
-    WallpaperCandidate candidate,
-  ) async {
-    if (state.downloadingKey != null) {
-      return null;
-    }
-    WallpaperProvider? source;
-    for (final candidateSource in _sources) {
-      if (candidateSource.id == candidate.providerId) {
-        source = candidateSource;
-        break;
-      }
-    }
-    if (source == null) {
-      state = state.copyWith(error: 'Wallpaper source is unavailable');
-      return null;
-    }
-
-    final buildGeneration = _buildGeneration;
-    state = state.copyWith(
-      downloadingKey: candidate.key,
-      downloadProgress: candidate.resource == null ? 0.0 : 1.0,
-      clearError: true,
-    );
-    try {
-      final resource = await source.materialize(
-        candidate,
-        onProgress: (progress) {
-          if (isBuildGenerationActive(buildGeneration) &&
-              state.downloadingKey == candidate.key) {
-            state = state.copyWith(downloadProgress: progress);
-          }
-        },
-      );
-      if (!isBuildGenerationActive(buildGeneration) ||
-          state.downloadingKey != candidate.key) {
-        return null;
-      }
-      _rememberMaterialized(candidate, resource);
-      state = state.copyWith(clearDownloadingKey: true, downloadProgress: 0.0);
-      return resource;
-    } on Object catch (error) {
-      if (isBuildGenerationActive(buildGeneration)) {
-        state = state.copyWith(
-          clearDownloadingKey: true,
-          downloadProgress: 0.0,
-          error: _friendlyError(error),
-        );
-      }
-      return null;
-    }
-  }
-
-  void commitCandidate(
-    WallpaperCandidate candidate,
-    WallpaperResource resource, {
-    required Offset revealOriginFraction,
-    WallpaperTarget? target,
-  }) {
-    final committedTarget = target ?? state.target;
-    final assignment = state.assignment.apply(committedTarget, resource);
-    if (assignment == state.assignment) {
-      return;
-    }
-    _rememberMaterialized(candidate, resource);
-    final outgoingAssignment = state.assignment;
-    _assignmentGeneration += 1;
-    state = state.copyWith(
+    state = WallpaperExperienceState(
       assignment: assignment,
-      outgoingAssignment: outgoingAssignment,
-      transitionTarget: committedTarget,
-      revealOriginFraction: revealOriginFraction,
+      outgoingAssignment: state.assignment,
+      transitionTarget: target,
       transitionId: state.transitionId + 1,
-      clearError: true,
     );
     unawaited(_store.write(assignment));
+    ref.read(wallpaperDepthProvider.notifier).wallpaperPicked();
   }
 
   void completeTransition(int transitionId) {
@@ -505,214 +166,6 @@ class WallpaperController extends Notifier<WallpaperExperienceState>
     } on FileSystemException {
       // The wallpaper remains usable if this filesystem cannot be watched.
     }
-  }
-
-  Future<void> _search(
-    String rawQuery, {
-    int? page,
-    bool force = false,
-    bool allowPageCorrection = true,
-  }) async {
-    final requestedPage = page ?? state.page;
-    final request = (
-      text: rawQuery.trim(),
-      page: requestedPage,
-      target: state.targetPixelSize,
-    );
-    if (!force && request == _requestedSearch) return;
-    _searchTimer?.cancel();
-    _searchTimer = null;
-    _requestedSearch = request;
-    final buildGeneration = _buildGeneration;
-    final searchGeneration = ++_searchGeneration;
-    _sourceResults.clear();
-    state = state.copyWith(
-      page: requestedPage,
-      loading: true,
-      hasMore: false,
-      candidates: const <WallpaperCandidate>[],
-      clearError: true,
-    );
-    if (_sources.isEmpty) {
-      state = state.copyWith(
-        loading: false,
-        error: 'No wallpaper sources are available',
-      );
-      return;
-    }
-
-    final sources = _sources
-        .where((source) => _pagination.shouldRequest(source.id, requestedPage))
-        .toList(growable: false);
-    var pending = sources.length;
-    final errors = <Object>[];
-    final query = WallpaperQuery(
-      text: request.text,
-      page: requestedPage,
-      limit: 24,
-      targetPixelSize: request.target,
-    );
-    void publish() {
-      if (!isBuildGenerationActive(buildGeneration) ||
-          searchGeneration != _searchGeneration) {
-        return;
-      }
-      final combined = <WallpaperCandidate>[
-        for (final orderedSource in _sources)
-          ...?_sourceResults[orderedSource.id],
-      ];
-      final lastPage = _pagination.lastPage;
-      // A library/listing can shrink between requests. Correct once only,
-      // after every source has completed; never fetch all intervening pages.
-      if (pending == 0 &&
-          errors.isEmpty &&
-          lastPage != null &&
-          requestedPage > lastPage) {
-        if (allowPageCorrection) {
-          unawaited(
-            _search(
-              rawQuery,
-              page: lastPage,
-              force: true,
-              allowPageCorrection: false,
-            ),
-          );
-        } else {
-          // If the listing shrinks again, stop automatic requests. Retry is
-          // explicit and targets the newly valid page, never "page 5 of 1".
-          state = state.copyWith(
-            page: lastPage,
-            lastPage: lastPage,
-            loading: false,
-            hasMore: false,
-            candidates: const <WallpaperCandidate>[],
-            error: 'The wallpaper listing changed; please retry',
-          );
-        }
-        return;
-      }
-      state = state.copyWith(
-        candidates: List<WallpaperCandidate>.unmodifiable(combined),
-        loading: pending > 0,
-        lastPage: lastPage,
-        clearLastPage: lastPage == null,
-        hasMore: pending == 0 && _pagination.hasMore(requestedPage),
-        // A failed online page must stay retryable even when local items load.
-        error: pending == 0 && errors.isNotEmpty
-            ? _friendlyError(errors.last)
-            : null,
-        clearError: !(pending == 0 && errors.isNotEmpty),
-      );
-    }
-
-    if (sources.isEmpty) publish();
-    for (final source in sources) {
-      unawaited(() async {
-        try {
-          final result = await source.search(query);
-          if (!isBuildGenerationActive(buildGeneration) ||
-              searchGeneration != _searchGeneration) {
-            return;
-          }
-          if (result.page != requestedPage) {
-            throw const FormatException('Unexpected wallpaper page');
-          }
-          _sourceResults[source.id] = result.items;
-          _pagination.record(
-            source.id,
-            WallpaperPageInfo(
-              page: result.page,
-              hasMore: result.hasMore,
-              lastPage: result.lastPage,
-            ),
-          );
-        } on Object catch (error) {
-          errors.add(error);
-        } finally {
-          if (isBuildGenerationActive(buildGeneration) &&
-              searchGeneration == _searchGeneration) {
-            pending -= 1;
-            publish();
-          }
-        }
-      }());
-    }
-  }
-
-  Future<void> _checkImageServers() async {
-    final sources = _sources.whereType<WallpaperImageServerProvider>().toList(
-      growable: false,
-    );
-    if (sources.isEmpty) {
-      state = state.copyWith(
-        imageServerAvailability: WallpaperImageServerAvailability.unknown,
-      );
-      return;
-    }
-    final buildGeneration = _buildGeneration;
-    final checkGeneration = ++_imageServerCheckGeneration;
-    if (state.imageServerAvailability !=
-        WallpaperImageServerAvailability.unavailable) {
-      state = state.copyWith(
-        imageServerAvailability: WallpaperImageServerAvailability.checking,
-      );
-    }
-    final results = await Future.wait(
-      sources.map((source) async {
-        try {
-          await source.checkImageServerAvailability();
-          return true;
-        } on Object {
-          return false;
-        }
-      }),
-    );
-    if (!isBuildGenerationActive(buildGeneration) ||
-        checkGeneration != _imageServerCheckGeneration) {
-      return;
-    }
-    state = state.copyWith(
-      imageServerAvailability: results.any((available) => available)
-          ? WallpaperImageServerAvailability.available
-          : WallpaperImageServerAvailability.unavailable,
-    );
-  }
-
-  void _rememberMaterialized(
-    WallpaperCandidate candidate,
-    WallpaperResource resource,
-  ) {
-    final updated = state.candidates
-        .map(
-          (item) => item.key == candidate.key
-              ? item.copyWith(resource: resource)
-              : item,
-        )
-        .toList(growable: false);
-    final sourceItems = _sourceResults[candidate.providerId];
-    if (sourceItems != null) {
-      _sourceResults[candidate.providerId] = sourceItems
-          .map(
-            (item) => item.key == candidate.key
-                ? item.copyWith(resource: resource)
-                : item,
-          )
-          .toList(growable: false);
-    }
-    state = state.copyWith(candidates: updated);
-  }
-
-  String _friendlyError(Object error) {
-    if (error is SocketException) {
-      return 'Wallhaven is unreachable';
-    }
-    if (error is TimeoutException) {
-      return 'The wallpaper request timed out';
-    }
-    if (error is HttpException || error is FormatException) {
-      return error.toString().replaceFirst(RegExp('^[^:]+: '), '');
-    }
-    return 'Could not load this wallpaper';
   }
 }
 

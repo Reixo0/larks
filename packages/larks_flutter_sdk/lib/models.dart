@@ -67,10 +67,7 @@ export 'src/models/input_device_capabilities.dart'
         mouseSpeedMinimum,
         touchpadScrollSpeedFactorDefault,
         touchpadScrollSpeedFactorMaximum,
-        touchpadScrollSpeedFactorMinimum,
-        touchpadScrollingLayoutSwipeSpeedFactorDefault,
-        touchpadScrollingLayoutSwipeSpeedFactorMaximum,
-        touchpadScrollingLayoutSwipeSpeedFactorMinimum;
+        touchpadScrollSpeedFactorMinimum;
 export 'src/models/keyboard_configuration.dart'
     show LarksKeyboardConfiguration, LarksKeyboardLayout;
 export 'src/models/logind.dart'
@@ -89,7 +86,6 @@ export 'src/models/output_configuration.dart'
         LarksOutputConfirmation,
         LarksOutputMode,
         LarksOutputTransform,
-        LarksScrollingLayoutAxis,
         canonicalizeOutputScale,
         outputScaleBase;
 export 'src/models/power_button_action.dart'

@@ -3,6 +3,7 @@ part of 'clipboard_tray_layer.dart';
 class _ClipboardTraySurface extends ConsumerWidget {
   const _ClipboardTraySurface({
     required this.edge,
+    this.floating = false,
     required this.onClose,
     required this.onDragStart,
     required this.onDragUpdate,
@@ -14,6 +15,9 @@ class _ClipboardTraySurface extends ConsumerWidget {
   });
 
   final ClipboardTrayEdge edge;
+
+  /// A card over the taskbar instead of a tray at a screen edge.
+  final bool floating;
   final VoidCallback onClose;
   final GestureDragStartCallback onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
@@ -30,7 +34,58 @@ class _ClipboardTraySurface extends ConsumerWidget {
     final radius = _panelRadius(edge, shellTheme.panelRadius);
     final history = ref.watch(clipboardHistoryProvider);
     final controller = ref.read(clipboardHistoryProvider.notifier);
-    final horizontal = !_isVerticalEdge(edge);
+    final horizontal = !floating && !_isVerticalEdge(edge);
+    final body = _ClipboardHistoryBody(
+      horizontal: horizontal,
+      state: history,
+      draggedEntryId: draggedEntryId,
+      onActivate: (entry) async {
+        if (await controller.activate(entry.id)) onClose();
+      },
+      onDelete: (entry) => controller.delete(entry.id),
+      onSetPinned: (entry, pinned) =>
+          controller.setPinned(entry.id, pinned: pinned),
+      onClearAll: controller.clear,
+      onEntryDragStart: onEntryDragStart,
+      onEntryDragUpdate: onEntryDragUpdate,
+      onEntryDragEnd: onEntryDragEnd,
+      onRetry: controller.refresh,
+    );
+    if (floating) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: shellTheme.panelColor(context.shellColors.surfaceContainer),
+          borderRadius: BorderRadius.circular(shellTheme.panelRadius),
+        ),
+        child: Material(
+          color: ShellMediaColors.transparentDark,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: body,
+                ),
+              ),
+              Positioned(
+                left: 20,
+                top: 21,
+                child: IgnorePointer(
+                  child: Text(
+                    context.l10n.clipboardTitle,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: context.shellColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return RepaintBoundary(
       child: ShellBackdropBlur(
@@ -77,24 +132,7 @@ class _ClipboardTraySurface extends ConsumerWidget {
                 Positioned.fill(
                   child: Padding(
                     padding: _clipboardTrayContentPadding(edge),
-                    child: _ClipboardHistoryBody(
-                      horizontal: horizontal,
-                      state: history,
-                      draggedEntryId: draggedEntryId,
-                      onActivate: (entry) async {
-                        if (await controller.activate(entry.id)) {
-                          onClose();
-                        }
-                      },
-                      onDelete: (entry) => controller.delete(entry.id),
-                      onSetPinned: (entry, pinned) =>
-                          controller.setPinned(entry.id, pinned: pinned),
-                      onClearAll: controller.clear,
-                      onEntryDragStart: onEntryDragStart,
-                      onEntryDragUpdate: onEntryDragUpdate,
-                      onEntryDragEnd: onEntryDragEnd,
-                      onRetry: controller.refresh,
-                    ),
+                    child: body,
                   ),
                 ),
                 _ClipboardTrayDragRegion(

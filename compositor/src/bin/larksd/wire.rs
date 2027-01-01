@@ -9,8 +9,8 @@ use std::error::Error;
 use std::ffi::CStr;
 use std::fmt;
 
-use larks_core::topology::{AtlasPlan, OutputId, SCALE_BASE, TopologySnapshot};
 use flatbuffers::{FlatBufferBuilder, WIPOffset};
+use larks_core::topology::{AtlasPlan, OutputId, SCALE_BASE, TopologySnapshot};
 
 use super::native_shortcut::{
     MAX_SHORTCUTS, MAX_SPAWN_ARGUMENTS, ShortcutAction, ShortcutBinding, ShortcutInputCategory,
@@ -26,6 +26,7 @@ use super::options::{
 };
 use super::settings::{KeyboardLayout, KeyboardSettings, MouseSettings, TouchpadSettings};
 use super::wayland_frontend::SoftwareKeyboardState;
+use super::window_grab::ResizeEdges;
 use super::xembed_tray_protocol::{
     XEmbedTrayAction, XEmbedTrayCommand, XEmbedTrayEvent, XEmbedTrayEventKind,
 };
@@ -152,6 +153,22 @@ pub enum WindowCommand {
     Minimize {
         window_id: u64,
     },
+    /// The pointer drags the window by its title bar from here on.
+    BeginMove {
+        window_id: u64,
+    },
+    /// The pointer drags these edges of the window from here on.
+    BeginResize {
+        window_id: u64,
+        edges: ResizeEdges,
+    },
+    ToggleMaximize {
+        window_id: u64,
+    },
+    Arrange {
+        window_id: u64,
+        arrangement: WindowArrangement,
+    },
     /// The system Back action, as Android's navigation bar sends it.
     NavigateBack {
         window_id: u64,
@@ -160,7 +177,6 @@ pub enum WindowCommand {
         window_id: u64,
         geometry: WindowGeometry,
         exact: bool,
-        layout_drop: bool,
     },
     SwitchWorkspace {
         monitor_id: i64,
@@ -176,23 +192,6 @@ pub enum WindowCommand {
     MoveToOutput {
         window_id: u64,
         monitor_id: i64,
-    },
-    /// Overview drop onto one workspace of an output, which may be hidden.
-    /// `geometry` is the dragged preview in that workspace's own coordinates;
-    /// its centre resolves to a layout-owned tile operation.
-    DropOnWorkspace {
-        window_id: u64,
-        monitor_id: i64,
-        workspace_id: u8,
-        geometry: WindowGeometry,
-    },
-    /// Plans [`WindowCommand::DropOnWorkspace`] without committing it. A
-    /// missing geometry ends the preview.
-    PreviewWorkspaceDrop {
-        window_id: u64,
-        monitor_id: i64,
-        workspace_id: u8,
-        geometry: Option<WindowGeometry>,
     },
     /// The hold a desktop pet the user drags would take if let go now: the
     /// window's object id, one protocol hold value and the share along an
@@ -350,12 +349,14 @@ impl WindowCommand {
             Self::Close { window_id }
             | Self::Focus { window_id }
             | Self::Minimize { window_id }
+            | Self::BeginMove { window_id }
+            | Self::BeginResize { window_id, .. }
+            | Self::ToggleMaximize { window_id }
+            | Self::Arrange { window_id, .. }
             | Self::NavigateBack { window_id }
             | Self::Configure { window_id, .. }
             | Self::MoveToWorkspace { window_id, .. }
-            | Self::MoveToOutput { window_id, .. }
-            | Self::DropOnWorkspace { window_id, .. }
-            | Self::PreviewWorkspaceDrop { window_id, .. } => Some(*window_id),
+            | Self::MoveToOutput { window_id, .. } => Some(*window_id),
         }
     }
 }
@@ -371,11 +372,32 @@ pub enum WindowAction {
     #[allow(dead_code)]
     ToggleMaximize,
     ToggleFullscreen,
+    /// Where the window being dragged would go if it were let go now.
+    SnapPreview(Option<SnapZone>),
+}
+
+/// What the user picked for a window from the menu of its title bar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WindowArrangement {
+    Half(SnapSide),
+    Fullscreen,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SnapSide {
+    Left,
+    Right,
+}
+
+/// An edge a window can be dropped on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SnapZone {
+    Half(SnapSide),
+    Maximize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShellAction {
-    Applications,
     Dashboard,
     #[allow(dead_code)]
     Overview,
@@ -403,6 +425,9 @@ pub enum ShellAction {
     OpenCamera,
     GameMenu,
     GameGuide,
+    FilesDragged,
+    FilesDropped,
+    FilesDragEnded,
     /// Whatever the user picked, by EvolutionX's number for it.
     Run(u8),
 }
@@ -428,7 +453,6 @@ pub enum NotificationCommand {
 impl ShellAction {
     fn wire(self) -> fb::ShellActionKind {
         match self {
-            Self::Applications => fb::ShellActionKind::Applications,
             Self::Dashboard => fb::ShellActionKind::Dashboard,
             Self::Overview => fb::ShellActionKind::Overview,
             Self::WindowSwitcherNext => fb::ShellActionKind::WindowSwitcherNext,
@@ -452,6 +476,9 @@ impl ShellAction {
             Self::OpenCamera => fb::ShellActionKind::OpenCamera,
             Self::GameMenu => fb::ShellActionKind::GameMenu,
             Self::GameGuide => fb::ShellActionKind::GameGuide,
+            Self::FilesDragged => fb::ShellActionKind::FilesDragged,
+            Self::FilesDropped => fb::ShellActionKind::FilesDropped,
+            Self::FilesDragEnded => fb::ShellActionKind::FilesDragEnded,
             Self::Run(_) => fb::ShellActionKind::RunAction,
         }
     }
@@ -470,8 +497,6 @@ pub enum WindowPlacementPhase {
 pub enum WindowPlacementChange {
     Move = 0,
     Resize = 1,
-    /// Presentation-only displacement used while previewing a layout drop.
-    LayoutPreview = 2,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -493,6 +518,16 @@ impl WindowAction {
             Self::Restore => fb::WindowActionKind::Restore,
             Self::ToggleMaximize => fb::WindowActionKind::ToggleMaximize,
             Self::ToggleFullscreen => fb::WindowActionKind::ToggleFullscreen,
+            Self::SnapPreview(Some(SnapZone::Half(SnapSide::Left))) => {
+                fb::WindowActionKind::SnapPreviewLeft
+            }
+            Self::SnapPreview(Some(SnapZone::Half(SnapSide::Right))) => {
+                fb::WindowActionKind::SnapPreviewRight
+            }
+            Self::SnapPreview(Some(SnapZone::Maximize)) => {
+                fb::WindowActionKind::SnapPreviewMaximize
+            }
+            Self::SnapPreview(None) => fb::WindowActionKind::SnapPreviewEnd,
         }
     }
 }
@@ -805,6 +840,8 @@ pub struct WindowDescription {
     pub surfaces: Vec<SurfaceLayerDescription>,
     pub suppress_animations: bool,
     pub server_side_decorated: bool,
+    /// The shell draws a title bar above the window on a desk.
+    pub title_bar: bool,
     pub opacity: f32,
     pub content_kind: WindowContentKind,
     pub opacity_class: WindowOpacityClass,

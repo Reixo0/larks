@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Turns AOSP's pointer drawings into lib/src/theme/pointer_shapes.g.dart.
+
+usage: import-android-pointers RES_DIR   (frameworks/base/core/res/res)
+
+Paths come out absolute, as moves, lines, cubics and closes, so the shell
+reads no path text at run time.
+"""
+import math, pathlib, re, sys, xml.etree.ElementTree as ET
+
+A = '{http://schemas.android.com/apk/res/android}'
+INKS = {'?attr/pointerIconVectorFill': 0xFF000000, '?attr/pointerIconVectorStroke': 0xFFFFFFFF,
+        '?attr/pointerIconVectorFillInverse': 0xFFFFFFFF, '?attr/pointerIconVectorStrokeInverse': 0xFF000000}
+SHAPES = {'normal': 'arrow', 'help': 'help', 'link': 'hand', 'text': 'text', 'verticalText': 'vertical_text',
+          'precision': 'crosshair', 'cell': 'cell', 'unavailable': 'nodrop', 'copy': 'copy', 'alias': 'alias',
+          'contextMenu': 'context_menu', 'grab': 'grab', 'grabbing': 'grabbing', 'move': 'all_scroll',
+          'handwriting': 'handwriting', 'zoomIn': 'zoom_in', 'zoomOut': 'zoom_out',
+          'verticalResize': 'vertical_double_arrow', 'horizontalResize': 'horizontal_double_arrow',
+          'diagonalNwSeResize': 'top_left_diagonal_double_arrow',
+          'diagonalNeSwResize': 'top_right_diagonal_double_arrow'}
+COUNT = dict(M=2, L=2, H=1, V=1, C=6, S=4, Q=4, T=2, A=7, Z=0)
+NUMBER = re.compile(r'[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)')
+
+
+def arc(x1, y1, rx, ry, turn, large, sweep, x2, y2):
+    """SVG's arc as cubics (its implementation notes, F.6)."""
+    if not rx or not ry or (x1, y1) == (x2, y2):
+        return [('L', x2, y2)]
+    rx, ry, phi = abs(rx), abs(ry), math.radians(turn)
+    c, s = math.cos(phi), math.sin(phi)
+    dx, dy = (x1 - x2) / 2, (y1 - y2) / 2
+    x, y = c * dx + s * dy, c * dy - s * dx
+    grow = (x / rx) ** 2 + (y / ry) ** 2
+    if grow > 1:
+        rx, ry = rx * math.sqrt(grow), ry * math.sqrt(grow)
+    part = (rx * ry) ** 2 - (rx * y) ** 2 - (ry * x) ** 2
+    k = math.sqrt(max(0, part / ((rx * y) ** 2 + (ry * x) ** 2))) * (-1 if large == sweep else 1)
+    mx, my = k * rx * y / ry, -k * ry * x / rx
+    cx, cy = c * mx - s * my + (x1 + x2) / 2, s * mx + c * my + (y1 + y2) / 2
+    a = math.atan2((y - my) / ry, (x - mx) / rx)
+    d = math.atan2((-y - my) / ry, (-x - mx) / rx) - a
+    if sweep and d < 0:
+        d += 2 * math.pi
+    if not sweep and d > 0:
+        d -= 2 * math.pi
+    n = max(1, math.ceil(abs(d) / (math.pi / 2) - 1e-6))
+    d /= n
+    t = 4 / 3 * math.tan(d / 4)
+    at = lambda u, v: (cx + c * rx * u - s * ry * v, cy + s * rx * u + c * ry * v)
+    out = []
+    for i in range(n):
+        p, q = a + i * d, a + (i + 1) * d
+        out.append(('C', *at(math.cos(p) - t * math.sin(p), math.sin(p) + t * math.cos(p)),
+                    *at(math.cos(q) + t * math.sin(q), math.sin(q) - t * math.cos(q)),
+                    *at(math.cos(q), math.sin(q))))
+    return out
+
+
+def steps(text):
+    out, i, op, x, y, sx, sy, near, last = [], 0, None, 0, 0, 0, 0, None, None
+    while True:
+        while i < len(text) and text[i] in ' ,\n\t':
+            i += 1
+        if i >= len(text):
+            return out
+        if text[i].isalpha():
+            op, i = text[i], i + 1
+        kind, rel, v = op.upper(), op.islower(), []
+        for k in range(COUNT[kind]):
+            if kind == 'A' and k in (3, 4):  # flags may be written without a space
+                while text[i] in ' ,':
+                    i += 1
+                v.append(int(text[i])); i += 1
+                continue
+            m = NUMBER.match(text, i)
+            v.append(float(m[1])); i = m.end()
+        ox, oy = (x, y) if rel else (0, 0)
+        if kind == 'Z':
+            out.append(('Z',)); x, y = sx, sy
+        elif kind == 'M':
+            x, y = ox + v[0], oy + v[1]; sx, sy = x, y
+            out.append(('M', x, y)); op = 'l' if rel else 'L'
+        elif kind in 'LHV':
+            x, y = (ox + v[0] if kind != 'V' else x), (oy + v[-1] if kind != 'H' else y)
+            out.append(('L', x, y))
+        elif kind in 'CS':
+            if kind == 'S':
+                v = ([2 * x - near[0], 2 * y - near[1]] if last in ('C', 'S') else [x, y]) + [v[k] + (ox, oy)[k % 2] for k in range(4)]
+            else:
+                v = [v[k] + (ox, oy)[k % 2] for k in range(6)]
+            near, (x, y) = v[2:4], v[4:]
+            out.append(('C', *v))
+        elif kind == 'A':
+            end = ox + v[5], oy + v[6]
+            out += arc(x, y, *v[:5], *end); x, y = end
+        elif kind in 'QT':
+            v = [v[k] + (ox, oy)[k % 2] for k in range(len(v))]
+            if kind == 'T':
+                v = ([2 * x - near[0], 2 * y - near[1]] if last in ('Q', 'T') else [x, y]) + v
+            near = v[:2]
+            out.append(('C', x + (v[0] - x) * 2 / 3, y + (v[1] - y) * 2 / 3, v[2] + (v[0] - v[2]) * 2 / 3, v[3] + (v[1] - v[3]) * 2 / 3, v[2], v[3]))
+            x, y = v[2:]
+        else:
+            sys.exit(f'path step {op} is not handled')
+        last = kind
+
+
+def drawn(path):
+    parts = []
+    def walk(node):
+        for child in node:
+            if child.tag == 'path':
+                ink = child.get(A + 'fillColor')
+                if len(ink) == 4:
+                    ink = '#' + ''.join(c * 2 for c in ink[1:])
+                ink = INKS[ink] if ink in INKS else int(ink[1:].rjust(8, 'F') if len(ink) == 7 else ink[1:], 16)
+                if ink >> 24:
+                    parts.append((ink, child.get(A + 'fillType') == 'evenOdd', steps(child.get(A + 'pathData'))))
+            elif child.tag == 'group' and not child.attrib:
+                walk(child)
+            elif not (child.tag == 'clip-path'):
+                sys.exit(f'{path}: {child.tag} {child.attrib} is not handled')
+    walk(ET.parse(path).getroot())
+    return parts
+
+
+def hot(path):
+    root = ET.parse(path).getroot()
+    return tuple(float(root.get(A + k).removesuffix('dp')) for k in ('hotSpotX', 'hotSpotY'))
+
+
+def number(value):
+    text = f'{value:.3f}'.rstrip('0').rstrip('.')
+    return '0' if text in ('-0', '') else text
+
+
+def main():
+    folder = pathlib.Path(sys.argv[1]) / 'drawable'
+    out = ['// Made by tools/import-android-pointers from the pointers of the Android Open',
+           '// Source Project (frameworks/base), Apache License 2.0. Do not edit.', '',
+           "part of 'pointer_shapes.dart';", '',
+           'const Map<ShellCursorKind, PointerShape> _shapes = <ShellCursorKind, PointerShape>{']
+    for kind, name in SHAPES.items():
+        x, y = hot(folder / f'pointer_{name}_vector_icon.xml')
+        out.append(f'  ShellCursorKind.{kind}: PointerShape(Offset({number(x)}, {number(y)}), <PointerInk>[')
+        for ink, odd, path in drawn(folder / f'pointer_{name}_vector.xml'):
+            text = ' '.join(s[0] + ' '.join(number(v) for v in s[1:]) for s in path)
+            out.append(f"    PointerInk(0x{ink:08X}, '{text}'{', evenOdd: true' if odd else ''}),")
+        out.append('  ]),')
+    out += ['};', '', "/// Where the dots of Android's waiting pointer are, in tenths of a degree, a", '/// picture every 16 ms.',
+            'const List<List<int>> _waiting = <List<int>>[']
+    for frame in range(88):
+        dots, dot = [], []
+        for _, _, path in drawn(folder / f'pointer_wait_vector_{frame}.xml'):
+            for step in path + [('M', 0, 0)]:
+                if step[0] == 'M' and len(dot) > 2:
+                    xs, ys = [p[0] for p in dot], [p[1] for p in dot]
+                    x, y = (min(xs) + max(xs)) / 2 - 12, (min(ys) + max(ys)) / 2 - 12
+                    dots.append(round(math.degrees(math.atan2(y, x)) * 10) % 3600)
+                    main.rings.add(round(math.hypot(x, y), 1)); main.sizes.add(round((max(xs) - min(xs)) / 2, 1)); dot = []
+                elif step[0] == 'M':
+                    dot = []
+                if len(step) > 1:
+                    dot.append(step[-2:])
+        out.append(f'  <int>[{", ".join(map(str, sorted(set(dots))))}],')
+    out += ['];', '']
+    print('rings', sorted(main.rings), 'dots', sorted(main.sizes), file=sys.stderr)
+    target = pathlib.Path(__file__).resolve().parent.parent / 'packages/larks_flutter_sdk/lib/src/theme/pointer_shapes.g.dart'
+    target.write_text('\n'.join(out))
+    print(target, target.stat().st_size, file=sys.stderr)
+
+
+main.rings, main.sizes = set(), set()
+main()

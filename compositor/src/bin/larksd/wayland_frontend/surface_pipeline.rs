@@ -1458,15 +1458,19 @@ impl WaylandFrontend {
                     .ensure(WindowId::new(stable_id))
                     .workspace = Some(parent_location);
             }
-            // A managed leaf's layout space owns output and workspace as one
-            // value. In particular, a scrolling column may intentionally be
-            // geometrically inside another monitor while it is clipped by its
-            // own row; geometry must never become a second ownership path.
-            let layout_space = self.managed_layout_space(window);
-            let (output_id, workspace_id) = if let Some(space) = layout_space {
-                (Some(space.output), i64::from(space.workspace))
-            } else {
-                let output = self.output_for_geometry(geometry).map(|entry| entry.id);
+            let (output_id, workspace_id) = {
+                // Beside a desk, a window whose app has yet to draw its new size
+                // (one behind the lock screen, still as wide as the turned
+                // phone) is where it belongs, not where its old picture reaches.
+                #[cfg(feature = "flutter")]
+                let place = if self.phone_with_desk() {
+                    self.window_geometry_target(window)
+                } else {
+                    geometry
+                };
+                #[cfg(not(feature = "flutter"))]
+                let place = geometry;
+                let output = self.output_for_geometry(place).map(|entry| entry.id);
                 let workspace = output
                     .and_then(|output| {
                         self.reconcile_workspace_assignment(stable_id, output, minimized)
@@ -1480,6 +1484,7 @@ impl WaylandFrontend {
             let presentation = self.managed_window_presentation(window);
             let suppress_animations = protocol_facts.x11 && !presentation.server_side_decorated;
             let server_side_decorated = presentation.server_side_decorated;
+            let title_bar = presentation.title_bar;
             let window_opacity = protocol_facts.opacity;
             if window_opacity < 1.0 {
                 for layer in &mut layers {
@@ -1564,6 +1569,7 @@ impl WaylandFrontend {
                 content_height: f64::from(content.size.h),
                 suppress_animations,
                 server_side_decorated,
+                title_bar,
                 opacity: if opacity_class == WindowOpacityClass::FullyOpaque {
                     window_opacity
                 } else {
@@ -1678,6 +1684,7 @@ impl WaylandFrontend {
                 content_height: local_window.geometry.height,
                 suppress_animations: false,
                 server_side_decorated: true,
+                title_bar: false,
                 opacity: 1.0,
                 surfaces,
                 content_kind: WindowContentKind::LocalFlutter,
@@ -1861,6 +1868,7 @@ impl WaylandFrontend {
                     content_height: f64::from(layer_geometry.size.h),
                     suppress_animations: true,
                     server_side_decorated: false,
+                    title_bar: false,
                     opacity: 1.0,
                     surfaces: layers,
                     content_kind: layer_shell_content_kind(layer.layer()),
@@ -2002,6 +2010,7 @@ impl WaylandFrontend {
                     content_height: f64::from(logical_height),
                     suppress_animations: true,
                     server_side_decorated: false,
+                    title_bar: false,
                     opacity: 1.0,
                     surfaces: layers,
                     content_kind: WindowContentKind::PopupSurface,

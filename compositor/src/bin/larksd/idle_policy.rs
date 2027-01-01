@@ -510,11 +510,6 @@ impl PowerButton {
         true
     }
 
-    /// A press that cannot ask for the menu (a locked phone) stays a toggle.
-    pub(super) fn forget_hold(&mut self) {
-        self.held_since = None;
-    }
-
     pub(super) fn note_volume_down(&mut self, pressed: bool, chords: bool) -> VolumeDownRoute {
         if !pressed {
             self.volume_down_held = false;
@@ -965,11 +960,6 @@ impl IdlePolicy {
             output,
             powered: true,
         }
-    }
-
-    /// How long the user has not touched any input device.
-    pub(super) fn idle_for(&self, now: Instant) -> Duration {
-        now.saturating_duration_since(self.last_activity)
     }
 
     pub(super) fn note_activity(&mut self, now: Instant) -> Vec<IdlePowerRequest> {

@@ -4,6 +4,8 @@ import 'package:larks_flutter_sdk/glass_configuration.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:flutter/material.dart';
 
+import 'phone.dart';
+
 /// Colors and material budgets of the prompt, resolved from the shell theme.
 ///
 /// The compositor frosts the overlay per pixel, only where its alpha exceeds
@@ -36,6 +38,38 @@ class PromptPalette {
     final dark = theme.brightness == Brightness.dark;
     final colors = theme.colors;
     final accent = theme.accentPalette;
+    if (onPhone) {
+      final brightness = theme.brightness;
+      final card = phoneColor(
+        'surface_container_high',
+        brightness,
+        dark ? const Color(0xFF383734) : const Color(0xFFEEECE7),
+      );
+      final outline = phoneColor(
+        'outline_variant',
+        brightness,
+        colors.textTertiary,
+      );
+      return PromptPalette._(
+        accent: phoneColor('primary', brightness, accent.primary),
+        onAccent: phoneColor('on_primary', brightness, accent.onPrimary),
+        accentContainer: accent.container,
+        foreground: phoneColor('on_surface', brightness, colors.textPrimary),
+        secondary: phoneColor(
+          'on_surface_variant',
+          brightness,
+          colors.textSecondary,
+        ),
+        tertiary: phoneColor('outline', brightness, colors.textTertiary),
+        danger: dark ? const Color(0xFFFF8A80) : const Color(0xFFB3261E),
+        warning: colors.performanceWarning,
+        cardTop: card,
+        cardBottom: card,
+        rimTop: outline,
+        rimBottom: outline,
+        shadow: Colors.transparent,
+      );
+    }
     final glass = theme.transparencyMode == ShellTransparencyMode.glass;
     final threshold = theme.backdropBlurOpacityThreshold
         .clamp(0.0, 1.0)

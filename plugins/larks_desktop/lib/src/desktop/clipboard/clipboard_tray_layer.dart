@@ -21,6 +21,10 @@ import 'package:larks_flutter_sdk/effects.dart';
 
 import '../../core/output/phone_desk.dart';
 
+import '../desktop_calendar.dart' show DesktopPanelAnchor;
+import '../desktop_panel_overlay.dart' show panelOver;
+import '../desktop_panel_transition.dart';
+
 part 'clipboard_drag_preview.dart';
 part 'clipboard_entry_visual.dart';
 part 'clipboard_history_card.dart';
@@ -34,6 +38,10 @@ typedef _ClipboardEntryDragStart = void Function(
 typedef _ClipboardEntryDragUpdate = ValueChanged<Offset>;
 typedef _ClipboardEntryDragEnd = VoidCallback;
 
+/// Where on the bar the clipboard was asked for; zero for a shortcut.
+final desktopClipboardAnchorProvider =
+    NotifierProvider<DesktopPanelAnchor, Rect>(DesktopPanelAnchor.new);
+
 class ClipboardTrayLayer extends ConsumerStatefulWidget {
   const ClipboardTrayLayer({super.key});
 
@@ -46,6 +54,7 @@ class _ClipboardTrayLayerState extends ConsumerState<ClipboardTrayLayer>
   late final AnimationController _motion;
   late final StreamSubscription<Offset> _cursorPositionSubscription;
   _ClipboardEntryDragState? _entryDrag;
+  final FocusNode _focus = FocusNode(debugLabel: 'Clipboard history');
 
   @override
   void initState() {
@@ -63,6 +72,7 @@ class _ClipboardTrayLayerState extends ConsumerState<ClipboardTrayLayer>
       ..removeListener(_publishMotion)
       ..dispose();
     unawaited(_cursorPositionSubscription.cancel());
+    _focus.dispose();
     super.dispose();
   }
 
@@ -208,10 +218,13 @@ class _ClipboardTrayLayerState extends ConsumerState<ClipboardTrayLayer>
     );
     final displayLayout = ref.watch(deskDisplayLayoutProvider);
     final tray = ref.watch(clipboardTrayProvider);
-    ref.listen<bool>(
-      clipboardTrayProvider.select((state) => state.open),
-      (_, open) => _animateTo(open),
-    );
+    ref.listen<bool>(clipboardTrayProvider.select((state) => state.open), (
+      _,
+      open,
+    ) {
+      _animateTo(open);
+      open ? _focus.requestFocus() : _focus.unfocus();
+    });
 
     final edge = layout.clipboardTrayEdge;
     final viewSize = MediaQuery.sizeOf(context);
@@ -227,6 +240,36 @@ class _ClipboardTrayLayerState extends ConsumerState<ClipboardTrayLayer>
     final entryDrag = _entryDrag;
     final trayVisible = tray.open || tray.painted;
     final dismissActive = tray.open && entryDrag == null;
+
+    // Over a taskbar at the bottom it is a card above the button.
+    final bar = ref.watch(
+      shellSettingsProvider.select(
+        (settings) =>
+            settings.layout.systemBarAutoHide ? settings.taskbar.strip : 0.0,
+      ),
+    );
+    final floating =
+        displayLayout != null &&
+        displayLayout.systemBarActive &&
+        displayLayout.systemBarSide == SystemBarSide.bottom;
+    final empty = ref.watch(
+      clipboardHistoryProvider.select((state) => state.entries.isEmpty),
+    );
+    final anchor = ref.watch(desktopClipboardAnchorProvider);
+    final cardRect = floating
+        ? panelOver(
+            anchor.isEmpty
+                ? Rect.fromCenter(
+                    center: outputRect.center,
+                    width: 1,
+                    height: 1,
+                  )
+                : anchor,
+            outputRect,
+            math.max(displayLayout.systemBarThickness, bar) + 4,
+            Size(400, empty ? 180 : 480),
+          )
+        : Rect.zero;
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -253,48 +296,75 @@ class _ClipboardTrayLayerState extends ConsumerState<ClipboardTrayLayer>
               ),
             ),
           ),
-          Positioned.fromRect(
-            rect: outputRect,
-            child: ClipRect(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned.fromRect(
-                    rect: trayRect.shift(-outputRect.topLeft),
-                    child: AnimatedBuilder(
-                      animation: _motion,
-                      builder: (context, child) {
-                        final hiddenOffset = _hiddenOffset(edge, extent);
-                        return Transform.translate(
-                          offset: hiddenOffset * (1 - _motion.value),
-                          child: child,
-                        );
-                      },
-                      child: ShellInputRegion(
-                        debugLabel: 'Clipboard history tray',
-                        active: tray.painted,
-                        child: trayVisible
-                            ? _ClipboardTraySurface(
-                                edge: edge,
-                                onClose: _closeTray,
-                                onDragStart: _beginTrayDrag,
-                                onDragUpdate: (details) =>
-                                    _updateTrayDrag(details, edge, extent),
-                                onDragEnd: (details) =>
-                                    _endTrayDrag(details, edge, extent),
-                                draggedEntryId: entryDrag?.entry.id,
-                                onEntryDragStart: _beginEntryDrag,
-                                onEntryDragUpdate: _updateEntryDragPosition,
-                                onEntryDragEnd: _endEntryDrag,
-                              )
-                            : const SizedBox.expand(),
+          if (floating)
+            Positioned.fromRect(
+              rect: cardRect,
+              child: DesktopPanelTransition(
+                inputDebugLabel: 'Clipboard history card',
+                keyboardPolicy: ShellKeyboardPolicy.capture,
+                visible: tray.open,
+                entryRise: 48,
+                entryDirection: Offset.zero,
+                child: Focus(
+                  focusNode: _focus,
+                  child: _ClipboardTraySurface(
+                    edge: edge,
+                    floating: true,
+                    onClose: _closeTray,
+                    onDragStart: _beginTrayDrag,
+                    onDragUpdate: (_) {},
+                    onDragEnd: (_) {},
+                    draggedEntryId: entryDrag?.entry.id,
+                    onEntryDragStart: _beginEntryDrag,
+                    onEntryDragUpdate: _updateEntryDragPosition,
+                    onEntryDragEnd: _endEntryDrag,
+                  ),
+                ),
+              ),
+            )
+          else
+            Positioned.fromRect(
+              rect: outputRect,
+              child: ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned.fromRect(
+                      rect: trayRect.shift(-outputRect.topLeft),
+                      child: AnimatedBuilder(
+                        animation: _motion,
+                        builder: (context, child) {
+                          final hiddenOffset = _hiddenOffset(edge, extent);
+                          return Transform.translate(
+                            offset: hiddenOffset * (1 - _motion.value),
+                            child: child,
+                          );
+                        },
+                        child: ShellInputRegion(
+                          debugLabel: 'Clipboard history tray',
+                          active: tray.painted,
+                          child: trayVisible
+                              ? _ClipboardTraySurface(
+                                  edge: edge,
+                                  onClose: _closeTray,
+                                  onDragStart: _beginTrayDrag,
+                                  onDragUpdate: (details) =>
+                                      _updateTrayDrag(details, edge, extent),
+                                  onDragEnd: (details) =>
+                                      _endTrayDrag(details, edge, extent),
+                                  draggedEntryId: entryDrag?.entry.id,
+                                  onEntryDragStart: _beginEntryDrag,
+                                  onEntryDragUpdate: _updateEntryDragPosition,
+                                  onEntryDragEnd: _endEntryDrag,
+                                )
+                              : const SizedBox.expand(),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
           if (entryDrag != null) _DraggedClipboardEntry(state: entryDrag),
         ],
       ),

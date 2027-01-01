@@ -397,10 +397,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowOpacityClass {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_WINDOW_REQUEST_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_WINDOW_REQUEST_KIND: u8 = 11;
+pub const ENUM_MAX_WINDOW_REQUEST_KIND: u8 = 15;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_WINDOW_REQUEST_KIND: [WindowRequestKind; 12] = [
+pub const ENUM_VALUES_WINDOW_REQUEST_KIND: [WindowRequestKind; 16] = [
   WindowRequestKind::ListWindows,
   WindowRequestKind::GetDisplayLayout,
   WindowRequestKind::CloseWindow,
@@ -413,6 +413,10 @@ pub const ENUM_VALUES_WINDOW_REQUEST_KIND: [WindowRequestKind; 12] = [
   WindowRequestKind::MinimizeWindow,
   WindowRequestKind::NavigateBack,
   WindowRequestKind::MoveWindowToOutput,
+  WindowRequestKind::BeginWindowMove,
+  WindowRequestKind::ToggleMaximizeWindow,
+  WindowRequestKind::ArrangeWindow,
+  WindowRequestKind::BeginWindowResize,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -432,9 +436,13 @@ impl WindowRequestKind {
   pub const MinimizeWindow: Self = Self(9);
   pub const NavigateBack: Self = Self(10);
   pub const MoveWindowToOutput: Self = Self(11);
+  pub const BeginWindowMove: Self = Self(12);
+  pub const ToggleMaximizeWindow: Self = Self(13);
+  pub const ArrangeWindow: Self = Self(14);
+  pub const BeginWindowResize: Self = Self(15);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 11;
+  pub const ENUM_MAX: u8 = 15;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::ListWindows,
     Self::GetDisplayLayout,
@@ -448,6 +456,10 @@ impl WindowRequestKind {
     Self::MinimizeWindow,
     Self::NavigateBack,
     Self::MoveWindowToOutput,
+    Self::BeginWindowMove,
+    Self::ToggleMaximizeWindow,
+    Self::ArrangeWindow,
+    Self::BeginWindowResize,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -464,6 +476,10 @@ impl WindowRequestKind {
       Self::MinimizeWindow => Some("MinimizeWindow"),
       Self::NavigateBack => Some("NavigateBack"),
       Self::MoveWindowToOutput => Some("MoveWindowToOutput"),
+      Self::BeginWindowMove => Some("BeginWindowMove"),
+      Self::ToggleMaximizeWindow => Some("ToggleMaximizeWindow"),
+      Self::ArrangeWindow => Some("ArrangeWindow"),
+      Self::BeginWindowResize => Some("BeginWindowResize"),
       _ => None,
     }
   }
@@ -696,16 +712,20 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowEventKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_WINDOW_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_WINDOW_ACTION_KIND: u8 = 5;
+pub const ENUM_MAX_WINDOW_ACTION_KIND: u8 = 9;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_WINDOW_ACTION_KIND: [WindowActionKind; 6] = [
+pub const ENUM_VALUES_WINDOW_ACTION_KIND: [WindowActionKind; 10] = [
   WindowActionKind::Minimize,
   WindowActionKind::Maximize,
   WindowActionKind::Restore,
   WindowActionKind::ToggleMaximize,
   WindowActionKind::ToggleFullscreen,
   WindowActionKind::Fullscreen,
+  WindowActionKind::SnapPreviewLeft,
+  WindowActionKind::SnapPreviewRight,
+  WindowActionKind::SnapPreviewMaximize,
+  WindowActionKind::SnapPreviewEnd,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -719,9 +739,13 @@ impl WindowActionKind {
   pub const ToggleMaximize: Self = Self(3);
   pub const ToggleFullscreen: Self = Self(4);
   pub const Fullscreen: Self = Self(5);
+  pub const SnapPreviewLeft: Self = Self(6);
+  pub const SnapPreviewRight: Self = Self(7);
+  pub const SnapPreviewMaximize: Self = Self(8);
+  pub const SnapPreviewEnd: Self = Self(9);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 5;
+  pub const ENUM_MAX: u8 = 9;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Minimize,
     Self::Maximize,
@@ -729,6 +753,10 @@ impl WindowActionKind {
     Self::ToggleMaximize,
     Self::ToggleFullscreen,
     Self::Fullscreen,
+    Self::SnapPreviewLeft,
+    Self::SnapPreviewRight,
+    Self::SnapPreviewMaximize,
+    Self::SnapPreviewEnd,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -739,6 +767,10 @@ impl WindowActionKind {
       Self::ToggleMaximize => Some("ToggleMaximize"),
       Self::ToggleFullscreen => Some("ToggleFullscreen"),
       Self::Fullscreen => Some("Fullscreen"),
+      Self::SnapPreviewLeft => Some("SnapPreviewLeft"),
+      Self::SnapPreviewRight => Some("SnapPreviewRight"),
+      Self::SnapPreviewMaximize => Some("SnapPreviewMaximize"),
+      Self::SnapPreviewEnd => Some("SnapPreviewEnd"),
       _ => None,
     }
   }
@@ -797,10 +829,10 @@ impl flatbuffers::SimpleToVerifyInSlice for WindowActionKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_SHELL_ACTION_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 24;
+pub const ENUM_MAX_SHELL_ACTION_KIND: u8 = 27;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 25] = [
+pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 28] = [
   ShellActionKind::Applications,
   ShellActionKind::Overview,
   ShellActionKind::WindowSwitcherNext,
@@ -826,6 +858,9 @@ pub const ENUM_VALUES_SHELL_ACTION_KIND: [ShellActionKind; 25] = [
   ShellActionKind::GameMenu,
   ShellActionKind::GameGuide,
   ShellActionKind::RunAction,
+  ShellActionKind::FilesDragged,
+  ShellActionKind::FilesDropped,
+  ShellActionKind::FilesDragEnded,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -858,9 +893,12 @@ impl ShellActionKind {
   pub const GameMenu: Self = Self(22);
   pub const GameGuide: Self = Self(23);
   pub const RunAction: Self = Self(24);
+  pub const FilesDragged: Self = Self(25);
+  pub const FilesDropped: Self = Self(26);
+  pub const FilesDragEnded: Self = Self(27);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 24;
+  pub const ENUM_MAX: u8 = 27;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Applications,
     Self::Overview,
@@ -887,6 +925,9 @@ impl ShellActionKind {
     Self::GameMenu,
     Self::GameGuide,
     Self::RunAction,
+    Self::FilesDragged,
+    Self::FilesDropped,
+    Self::FilesDragEnded,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -916,6 +957,9 @@ impl ShellActionKind {
       Self::GameMenu => Some("GameMenu"),
       Self::GameGuide => Some("GameGuide"),
       Self::RunAction => Some("RunAction"),
+      Self::FilesDragged => Some("FilesDragged"),
+      Self::FilesDropped => Some("FilesDropped"),
+      Self::FilesDragEnded => Some("FilesDragEnded"),
       _ => None,
     }
   }
@@ -1300,7 +1344,7 @@ pub const ENUM_MIN_SHORTCUT_ACTION_KIND: u8 = 0;
 pub const ENUM_MAX_SHORTCUT_ACTION_KIND: u8 = 59;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_SHORTCUT_ACTION_KIND: [ShortcutActionKind; 60] = [
+pub const ENUM_VALUES_SHORTCUT_ACTION_KIND: [ShortcutActionKind; 56] = [
   ShortcutActionKind::Shutdown,
   ShortcutActionKind::OpenApplications,
   ShortcutActionKind::OpenOverview,
@@ -1328,10 +1372,6 @@ pub const ENUM_VALUES_SHORTCUT_ACTION_KIND: [ShortcutActionKind; 60] = [
   ShortcutActionKind::FocusRight,
   ShortcutActionKind::FocusUp,
   ShortcutActionKind::FocusDown,
-  ShortcutActionKind::SwapLeft,
-  ShortcutActionKind::SwapRight,
-  ShortcutActionKind::SwapUp,
-  ShortcutActionKind::SwapDown,
   ShortcutActionKind::PreviousWorkspace,
   ShortcutActionKind::NextWorkspace,
   ShortcutActionKind::MoveToPreviousWorkspace,
@@ -1395,10 +1435,6 @@ impl ShortcutActionKind {
   pub const FocusRight: Self = Self(24);
   pub const FocusUp: Self = Self(25);
   pub const FocusDown: Self = Self(26);
-  pub const SwapLeft: Self = Self(27);
-  pub const SwapRight: Self = Self(28);
-  pub const SwapUp: Self = Self(29);
-  pub const SwapDown: Self = Self(30);
   pub const PreviousWorkspace: Self = Self(31);
   pub const NextWorkspace: Self = Self(32);
   pub const MoveToPreviousWorkspace: Self = Self(33);
@@ -1459,10 +1495,6 @@ impl ShortcutActionKind {
     Self::FocusRight,
     Self::FocusUp,
     Self::FocusDown,
-    Self::SwapLeft,
-    Self::SwapRight,
-    Self::SwapUp,
-    Self::SwapDown,
     Self::PreviousWorkspace,
     Self::NextWorkspace,
     Self::MoveToPreviousWorkspace,
@@ -1523,10 +1555,6 @@ impl ShortcutActionKind {
       Self::FocusRight => Some("FocusRight"),
       Self::FocusUp => Some("FocusUp"),
       Self::FocusDown => Some("FocusDown"),
-      Self::SwapLeft => Some("SwapLeft"),
-      Self::SwapRight => Some("SwapRight"),
-      Self::SwapUp => Some("SwapUp"),
-      Self::SwapDown => Some("SwapDown"),
       Self::PreviousWorkspace => Some("PreviousWorkspace"),
       Self::NextWorkspace => Some("NextWorkspace"),
       Self::MoveToPreviousWorkspace => Some("MoveToPreviousWorkspace"),
@@ -4673,6 +4701,7 @@ impl<'a> Window<'a> {
   pub const VT_CLIENT_TEXTURE: flatbuffers::VOffsetT = 106;
   pub const VT_KEYBOARD_INSET: flatbuffers::VOffsetT = 108;
   pub const VT_HIDDEN_BARS: flatbuffers::VOffsetT = 110;
+  pub const VT_TITLE_BAR: flatbuffers::VOffsetT = 112;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -4724,6 +4753,7 @@ impl<'a> Window<'a> {
     builder.add_width(args.width);
     if let Some(x) = args.app_id { builder.add_app_id(x); }
     if let Some(x) = args.title { builder.add_title(x); }
+    builder.add_title_bar(args.title_bar);
     builder.add_keyboard_inset(args.keyboard_inset);
     builder.add_pet_dragged(args.pet_dragged);
     builder.add_pet(args.pet);
@@ -5120,6 +5150,13 @@ impl<'a> Window<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u32>(Window::VT_HIDDEN_BARS, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn title_bar(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(Window::VT_TITLE_BAR, Some(false)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for Window<'_> {
@@ -5183,6 +5220,7 @@ impl flatbuffers::Verifiable for Window<'_> {
      .visit_field::<flatbuffers::ForwardsUOffset<ClientTexture>>("client_texture", Self::VT_CLIENT_TEXTURE, false)?
      .visit_field::<bool>("keyboard_inset", Self::VT_KEYBOARD_INSET, false)?
      .visit_field::<u32>("hidden_bars", Self::VT_HIDDEN_BARS, false)?
+     .visit_field::<bool>("title_bar", Self::VT_TITLE_BAR, false)?
      .finish();
     Ok(())
   }
@@ -5242,6 +5280,7 @@ pub struct WindowArgs<'a> {
     pub client_texture: Option<flatbuffers::WIPOffset<ClientTexture<'a>>>,
     pub keyboard_inset: bool,
     pub hidden_bars: u32,
+    pub title_bar: bool,
 }
 impl<'a> Default for WindowArgs<'a> {
   #[inline]
@@ -5301,6 +5340,7 @@ impl<'a> Default for WindowArgs<'a> {
       client_texture: None,
       keyboard_inset: false,
       hidden_bars: 0,
+      title_bar: false,
     }
   }
 }
@@ -5527,6 +5567,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WindowBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<u32>(Window::VT_HIDDEN_BARS, hidden_bars, 0);
   }
   #[inline]
+  pub fn add_title_bar(&mut self, title_bar: bool) {
+    self.fbb_.push_slot::<bool>(Window::VT_TITLE_BAR, title_bar, false);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> WindowBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     WindowBuilder {
@@ -5598,6 +5642,7 @@ impl core::fmt::Debug for Window<'_> {
       ds.field("client_texture", &self.client_texture());
       ds.field("keyboard_inset", &self.keyboard_inset());
       ds.field("hidden_bars", &self.hidden_bars());
+      ds.field("title_bar", &self.title_bar());
       ds.finish()
   }
 }
@@ -6010,6 +6055,7 @@ impl<'a> DisplayLayout<'a> {
   pub const VT_SYSTEM_BAR_THICKNESS: flatbuffers::VOffsetT = 22;
   pub const VT_MAXIMIZE_PADDING: flatbuffers::VOffsetT = 24;
   pub const VT_SYSTEM_BAR_MONITOR_IDS: flatbuffers::VOffsetT = 26;
+  pub const VT_OPPOSITE_BAR_THICKNESS: flatbuffers::VOffsetT = 28;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -6021,6 +6067,7 @@ impl<'a> DisplayLayout<'a> {
     args: &'args DisplayLayoutArgs<'args>
   ) -> flatbuffers::WIPOffset<DisplayLayout<'bldr>> {
     let mut builder = DisplayLayoutBuilder::new(_fbb);
+    builder.add_opposite_bar_thickness(args.opposite_bar_thickness);
     builder.add_maximize_padding(args.maximize_padding);
     builder.add_system_bar_thickness(args.system_bar_thickness);
     builder.add_system_bar_monitor_id(args.system_bar_monitor_id);
@@ -6121,6 +6168,13 @@ impl<'a> DisplayLayout<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, i64>>>(DisplayLayout::VT_SYSTEM_BAR_MONITOR_IDS, None)}
   }
+  #[inline]
+  pub fn opposite_bar_thickness(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(DisplayLayout::VT_OPPOSITE_BAR_THICKNESS, Some(0.0)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for DisplayLayout<'_> {
@@ -6142,6 +6196,7 @@ impl flatbuffers::Verifiable for DisplayLayout<'_> {
      .visit_field::<f64>("system_bar_thickness", Self::VT_SYSTEM_BAR_THICKNESS, false)?
      .visit_field::<f64>("maximize_padding", Self::VT_MAXIMIZE_PADDING, false)?
      .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, i64>>>("system_bar_monitor_ids", Self::VT_SYSTEM_BAR_MONITOR_IDS, false)?
+     .visit_field::<f64>("opposite_bar_thickness", Self::VT_OPPOSITE_BAR_THICKNESS, false)?
      .finish();
     Ok(())
   }
@@ -6159,6 +6214,7 @@ pub struct DisplayLayoutArgs<'a> {
     pub system_bar_thickness: f64,
     pub maximize_padding: f64,
     pub system_bar_monitor_ids: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, i64>>>,
+    pub opposite_bar_thickness: f64,
 }
 impl<'a> Default for DisplayLayoutArgs<'a> {
   #[inline]
@@ -6176,6 +6232,7 @@ impl<'a> Default for DisplayLayoutArgs<'a> {
       system_bar_thickness: 0.0,
       maximize_padding: 0.0,
       system_bar_monitor_ids: None,
+      opposite_bar_thickness: 0.0,
     }
   }
 }
@@ -6234,6 +6291,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DisplayLayoutBuilder<'a, 'b, A>
     self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(DisplayLayout::VT_SYSTEM_BAR_MONITOR_IDS, system_bar_monitor_ids);
   }
   #[inline]
+  pub fn add_opposite_bar_thickness(&mut self, opposite_bar_thickness: f64) {
+    self.fbb_.push_slot::<f64>(DisplayLayout::VT_OPPOSITE_BAR_THICKNESS, opposite_bar_thickness, 0.0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> DisplayLayoutBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DisplayLayoutBuilder {
@@ -6263,6 +6324,7 @@ impl core::fmt::Debug for DisplayLayout<'_> {
       ds.field("system_bar_thickness", &self.system_bar_thickness());
       ds.field("maximize_padding", &self.maximize_padding());
       ds.field("system_bar_monitor_ids", &self.system_bar_monitor_ids());
+      ds.field("opposite_bar_thickness", &self.opposite_bar_thickness());
       ds.finish()
   }
 }
@@ -6295,6 +6357,7 @@ impl<'a> WindowRequest<'a> {
   pub const VT_SYSTEM_BAR_THICKNESS: flatbuffers::VOffsetT = 24;
   pub const VT_MAXIMIZE_PADDING: flatbuffers::VOffsetT = 26;
   pub const VT_WINDOW_DELTAS: flatbuffers::VOffsetT = 28;
+  pub const VT_OPPOSITE_BAR_THICKNESS: flatbuffers::VOffsetT = 30;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -6306,6 +6369,7 @@ impl<'a> WindowRequest<'a> {
     args: &'args WindowRequestArgs<'args>
   ) -> flatbuffers::WIPOffset<WindowRequest<'bldr>> {
     let mut builder = WindowRequestBuilder::new(_fbb);
+    builder.add_opposite_bar_thickness(args.opposite_bar_thickness);
     builder.add_maximize_padding(args.maximize_padding);
     builder.add_system_bar_thickness(args.system_bar_thickness);
     builder.add_monitor_id(args.monitor_id);
@@ -6414,6 +6478,13 @@ impl<'a> WindowRequest<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(WindowRequest::VT_WINDOW_DELTAS, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn opposite_bar_thickness(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(WindowRequest::VT_OPPOSITE_BAR_THICKNESS, Some(0.0)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for WindowRequest<'_> {
@@ -6436,6 +6507,7 @@ impl flatbuffers::Verifiable for WindowRequest<'_> {
      .visit_field::<f64>("system_bar_thickness", Self::VT_SYSTEM_BAR_THICKNESS, false)?
      .visit_field::<f64>("maximize_padding", Self::VT_MAXIMIZE_PADDING, false)?
      .visit_field::<bool>("window_deltas", Self::VT_WINDOW_DELTAS, false)?
+     .visit_field::<f64>("opposite_bar_thickness", Self::VT_OPPOSITE_BAR_THICKNESS, false)?
      .finish();
     Ok(())
   }
@@ -6454,6 +6526,7 @@ pub struct WindowRequestArgs<'a> {
     pub system_bar_thickness: f64,
     pub maximize_padding: f64,
     pub window_deltas: bool,
+    pub opposite_bar_thickness: f64,
 }
 impl<'a> Default for WindowRequestArgs<'a> {
   #[inline]
@@ -6472,6 +6545,7 @@ impl<'a> Default for WindowRequestArgs<'a> {
       system_bar_thickness: -1.0,
       maximize_padding: -1.0,
       window_deltas: false,
+      opposite_bar_thickness: 0.0,
     }
   }
 }
@@ -6534,6 +6608,10 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WindowRequestBuilder<'a, 'b, A>
     self.fbb_.push_slot::<bool>(WindowRequest::VT_WINDOW_DELTAS, window_deltas, false);
   }
   #[inline]
+  pub fn add_opposite_bar_thickness(&mut self, opposite_bar_thickness: f64) {
+    self.fbb_.push_slot::<f64>(WindowRequest::VT_OPPOSITE_BAR_THICKNESS, opposite_bar_thickness, 0.0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> WindowRequestBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     WindowRequestBuilder {
@@ -6564,6 +6642,7 @@ impl core::fmt::Debug for WindowRequest<'_> {
       ds.field("system_bar_thickness", &self.system_bar_thickness());
       ds.field("maximize_padding", &self.maximize_padding());
       ds.field("window_deltas", &self.window_deltas());
+      ds.field("opposite_bar_thickness", &self.opposite_bar_thickness());
       ds.finish()
   }
 }
@@ -6887,6 +6966,9 @@ impl<'a> ShellAction<'a> {
   pub const VT_QUARTER_TURNS: flatbuffers::VOffsetT = 14;
   pub const VT_BACK_LUMA: flatbuffers::VOffsetT = 16;
   pub const VT_RUN_ACTION: flatbuffers::VOffsetT = 18;
+  pub const VT_PATHS: flatbuffers::VOffsetT = 20;
+  pub const VT_X: flatbuffers::VOffsetT = 22;
+  pub const VT_Y: flatbuffers::VOffsetT = 24;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -6895,11 +6977,14 @@ impl<'a> ShellAction<'a> {
   #[allow(unused_mut)]
   pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: flatbuffers::Allocator + 'bldr>(
     _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
-    args: &'args ShellActionArgs
+    args: &'args ShellActionArgs<'args>
   ) -> flatbuffers::WIPOffset<ShellAction<'bldr>> {
     let mut builder = ShellActionBuilder::new(_fbb);
+    builder.add_y(args.y);
+    builder.add_x(args.x);
     builder.add_texture_id(args.texture_id);
     builder.add_monitor_id(args.monitor_id);
+    if let Some(x) = args.paths { builder.add_paths(x); }
     builder.add_workspace_id(args.workspace_id);
     builder.add_run_action(args.run_action);
     builder.add_back_luma(args.back_luma);
@@ -6966,6 +7051,27 @@ impl<'a> ShellAction<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u8>(ShellAction::VT_RUN_ACTION, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn paths(&self) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>(ShellAction::VT_PATHS, None)}
+  }
+  #[inline]
+  pub fn x(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(ShellAction::VT_X, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn y(&self) -> f64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f64>(ShellAction::VT_Y, Some(0.0)).unwrap()}
+  }
 }
 
 impl flatbuffers::Verifiable for ShellAction<'_> {
@@ -6983,11 +7089,14 @@ impl flatbuffers::Verifiable for ShellAction<'_> {
      .visit_field::<i8>("quarter_turns", Self::VT_QUARTER_TURNS, false)?
      .visit_field::<u8>("back_luma", Self::VT_BACK_LUMA, false)?
      .visit_field::<u8>("run_action", Self::VT_RUN_ACTION, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>>>("paths", Self::VT_PATHS, false)?
+     .visit_field::<f64>("x", Self::VT_X, false)?
+     .visit_field::<f64>("y", Self::VT_Y, false)?
      .finish();
     Ok(())
   }
 }
-pub struct ShellActionArgs {
+pub struct ShellActionArgs<'a> {
     pub action: ShellActionKind,
     pub monitor_id: i64,
     pub has_monitor_id: bool,
@@ -6996,8 +7105,11 @@ pub struct ShellActionArgs {
     pub quarter_turns: i8,
     pub back_luma: u8,
     pub run_action: u8,
+    pub paths: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub x: f64,
+    pub y: f64,
 }
-impl<'a> Default for ShellActionArgs {
+impl<'a> Default for ShellActionArgs<'a> {
   #[inline]
   fn default() -> Self {
     ShellActionArgs {
@@ -7009,6 +7121,9 @@ impl<'a> Default for ShellActionArgs {
       quarter_turns: 0,
       back_luma: 0,
       run_action: 0,
+      paths: None,
+      x: 0.0,
+      y: 0.0,
     }
   }
 }
@@ -7051,6 +7166,18 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ShellActionBuilder<'a, 'b, A> {
     self.fbb_.push_slot::<u8>(ShellAction::VT_RUN_ACTION, run_action, 0);
   }
   #[inline]
+  pub fn add_paths(&mut self, paths: flatbuffers::WIPOffset<flatbuffers::Vector<'b , flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(ShellAction::VT_PATHS, paths);
+  }
+  #[inline]
+  pub fn add_x(&mut self, x: f64) {
+    self.fbb_.push_slot::<f64>(ShellAction::VT_X, x, 0.0);
+  }
+  #[inline]
+  pub fn add_y(&mut self, y: f64) {
+    self.fbb_.push_slot::<f64>(ShellAction::VT_Y, y, 0.0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> ShellActionBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ShellActionBuilder {
@@ -7076,6 +7203,9 @@ impl core::fmt::Debug for ShellAction<'_> {
       ds.field("quarter_turns", &self.quarter_turns());
       ds.field("back_luma", &self.back_luma());
       ds.field("run_action", &self.run_action());
+      ds.field("paths", &self.paths());
+      ds.field("x", &self.x());
+      ds.field("y", &self.y());
       ds.finish()
   }
 }
@@ -9913,7 +10043,6 @@ impl<'a> TouchpadConfiguration<'a> {
   pub const VT_TAP_TO_CLICK_ENABLED: flatbuffers::VOffsetT = 4;
   pub const VT_NATURAL_SCROLL_ENABLED: flatbuffers::VOffsetT = 6;
   pub const VT_SCROLL_SPEED_FACTOR: flatbuffers::VOffsetT = 8;
-  pub const VT_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR: flatbuffers::VOffsetT = 10;
 
   #[inline]
   pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -9925,7 +10054,6 @@ impl<'a> TouchpadConfiguration<'a> {
     args: &'args TouchpadConfigurationArgs
   ) -> flatbuffers::WIPOffset<TouchpadConfiguration<'bldr>> {
     let mut builder = TouchpadConfigurationBuilder::new(_fbb);
-    builder.add_scrolling_layout_swipe_speed_factor(args.scrolling_layout_swipe_speed_factor);
     builder.add_scroll_speed_factor(args.scroll_speed_factor);
     builder.add_natural_scroll_enabled(args.natural_scroll_enabled);
     builder.add_tap_to_click_enabled(args.tap_to_click_enabled);
@@ -9954,13 +10082,6 @@ impl<'a> TouchpadConfiguration<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<f64>(TouchpadConfiguration::VT_SCROLL_SPEED_FACTOR, Some(1.0)).unwrap()}
   }
-  #[inline]
-  pub fn scrolling_layout_swipe_speed_factor(&self) -> f64 {
-    // Safety:
-    // Created from valid Table for this object
-    // which contains a valid value in this slot
-    unsafe { self._tab.get::<f64>(TouchpadConfiguration::VT_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR, Some(1.0)).unwrap()}
-  }
 }
 
 impl flatbuffers::Verifiable for TouchpadConfiguration<'_> {
@@ -9973,7 +10094,6 @@ impl flatbuffers::Verifiable for TouchpadConfiguration<'_> {
      .visit_field::<bool>("tap_to_click_enabled", Self::VT_TAP_TO_CLICK_ENABLED, false)?
      .visit_field::<bool>("natural_scroll_enabled", Self::VT_NATURAL_SCROLL_ENABLED, false)?
      .visit_field::<f64>("scroll_speed_factor", Self::VT_SCROLL_SPEED_FACTOR, false)?
-     .visit_field::<f64>("scrolling_layout_swipe_speed_factor", Self::VT_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR, false)?
      .finish();
     Ok(())
   }
@@ -9982,7 +10102,6 @@ pub struct TouchpadConfigurationArgs {
     pub tap_to_click_enabled: bool,
     pub natural_scroll_enabled: bool,
     pub scroll_speed_factor: f64,
-    pub scrolling_layout_swipe_speed_factor: f64,
 }
 impl<'a> Default for TouchpadConfigurationArgs {
   #[inline]
@@ -9991,7 +10110,6 @@ impl<'a> Default for TouchpadConfigurationArgs {
       tap_to_click_enabled: true,
       natural_scroll_enabled: false,
       scroll_speed_factor: 1.0,
-      scrolling_layout_swipe_speed_factor: 1.0,
     }
   }
 }
@@ -10014,10 +10132,6 @@ impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> TouchpadConfigurationBuilder<'a
     self.fbb_.push_slot::<f64>(TouchpadConfiguration::VT_SCROLL_SPEED_FACTOR, scroll_speed_factor, 1.0);
   }
   #[inline]
-  pub fn add_scrolling_layout_swipe_speed_factor(&mut self, scrolling_layout_swipe_speed_factor: f64) {
-    self.fbb_.push_slot::<f64>(TouchpadConfiguration::VT_SCROLLING_LAYOUT_SWIPE_SPEED_FACTOR, scrolling_layout_swipe_speed_factor, 1.0);
-  }
-  #[inline]
   pub fn new(_fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>) -> TouchpadConfigurationBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     TouchpadConfigurationBuilder {
@@ -10038,7 +10152,6 @@ impl core::fmt::Debug for TouchpadConfiguration<'_> {
       ds.field("tap_to_click_enabled", &self.tap_to_click_enabled());
       ds.field("natural_scroll_enabled", &self.natural_scroll_enabled());
       ds.field("scroll_speed_factor", &self.scroll_speed_factor());
-      ds.field("scrolling_layout_swipe_speed_factor", &self.scrolling_layout_swipe_speed_factor());
       ds.finish()
   }
 }

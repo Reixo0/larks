@@ -42,6 +42,7 @@ class DesktopWindowFrameLayers extends StatelessWidget {
     required this.borderColor,
     required this.child,
     this.drawFrame = true,
+    this.titleBar,
     super.key,
   });
 
@@ -53,28 +54,40 @@ class DesktopWindowFrameLayers extends StatelessWidget {
   final Widget child;
   final bool drawFrame;
 
+  /// Drawn above the frame, inside its shadow.
+  final Widget? titleBar;
+
   @override
   Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        DesktopVisibilityFade(
-          child: DesktopWindowRepaintBoundary(
-            outset: DesktopWindowShadowPainter.shadowOutset,
-            child: IgnorePointer(
-              child: CustomPaint(
-                painter: DesktopWindowShadowPainter(
-                  windowId: windowId,
-                  radius: radius,
-                  shadowColor: context.shellColors.shadow,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          top: titleBar == null
+              ? 0
+              : DesktopMetrics.frameBorder - DesktopMetrics.titleBarHeight,
+          child: DesktopVisibilityFade(
+            child: DesktopWindowRepaintBoundary(
+              outset: DesktopWindowShadowPainter.shadowOutset,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: DesktopWindowShadowPainter(
+                    windowId: windowId,
+                    radius: radius,
+                    shadowColor: context.shellColors.shadow,
+                  ),
+                  isComplex: true,
+                  willChange: false,
                 ),
-                isComplex: true,
-                willChange: false,
               ),
             ),
           ),
         ),
+        ?titleBar,
         child,
         if (drawFrame)
           DesktopVisibilityFade(

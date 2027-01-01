@@ -620,17 +620,6 @@ class _KeyguardBouncerState extends State<_KeyguardBouncer>
     }
   }
 
-  void _startAppear() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _appear.value = 1;
-      } else {
-        _appear.forward(from: 0);
-      }
-    });
-  }
-
   @override
   void dispose() {
     widget.reveal.removeStatusListener(_onRevealStatus);
@@ -642,7 +631,7 @@ class _KeyguardBouncerState extends State<_KeyguardBouncer>
   Widget build(BuildContext context) {
     final scheme = phoneSchemeOf(context);
     final size = MediaQuery.sizeOf(context);
-    final dp = androidDp(size.width);
+    final dp = androidDp(size.shortestSide);
     return Positioned.fill(
       child: Stack(
         fit: StackFit.expand,

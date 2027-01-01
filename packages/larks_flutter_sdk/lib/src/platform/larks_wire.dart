@@ -324,6 +324,7 @@ class LarksWireCodec {
     required List<int> monitorIds,
     required double systemBarThickness,
     required double maximizePadding,
+    double oppositeBarThickness = 0,
   }) {
     final hidden = side == SystemBarSide.hidden;
     if (requestId <= 0 ||
@@ -336,7 +337,11 @@ class LarksWireCodec {
         systemBarThickness > larksWireMaxSystemBarThickness ||
         !maximizePadding.isFinite ||
         maximizePadding < 0 ||
-        maximizePadding > larksWireMaxMaximizePadding) {
+        maximizePadding > larksWireMaxMaximizePadding ||
+        !oppositeBarThickness.isFinite ||
+        oppositeBarThickness < 0 ||
+        (hidden && oppositeBarThickness != 0) ||
+        oppositeBarThickness > larksWireMaxSystemBarThickness) {
       return null;
     }
     final wireSide = switch (side) {
@@ -353,6 +358,7 @@ class LarksWireCodec {
         monitorIds: List<int>.unmodifiable(monitorIds),
         systemBarThickness: systemBarThickness,
         maximizePadding: maximizePadding,
+        oppositeBarThickness: oppositeBarThickness,
       ),
       requestId: requestId,
     );
@@ -578,12 +584,7 @@ class LarksWireCodec {
         capabilities.revision <= 0 ||
         !capabilities.scrollSpeedFactor.isFinite ||
         capabilities.scrollSpeedFactor < touchpadScrollSpeedFactorMinimum ||
-        capabilities.scrollSpeedFactor > touchpadScrollSpeedFactorMaximum ||
-        !capabilities.scrollingLayoutSwipeSpeedFactor.isFinite ||
-        capabilities.scrollingLayoutSwipeSpeedFactor <
-            touchpadScrollingLayoutSwipeSpeedFactorMinimum ||
-        capabilities.scrollingLayoutSwipeSpeedFactor >
-            touchpadScrollingLayoutSwipeSpeedFactorMaximum) {
+        capabilities.scrollSpeedFactor > touchpadScrollSpeedFactorMaximum) {
       return null;
     }
     return _encodeEnvelope(
@@ -595,8 +596,6 @@ class LarksWireCodec {
           tapToClickEnabled: capabilities.tapToClickEnabled,
           naturalScrollEnabled: capabilities.naturalScrollEnabled,
           scrollSpeedFactor: capabilities.scrollSpeedFactor,
-          scrollingLayoutSwipeSpeedFactor:
-              capabilities.scrollingLayoutSwipeSpeedFactor,
         ),
       ),
       requestId: requestId,
@@ -709,8 +708,6 @@ class LarksWireCodec {
     final touchpad = inputDevices?.touchpad;
     final mouse = inputDevices?.mouse;
     final scrollSpeedFactor = touchpad?.scrollSpeedFactor;
-    final scrollingLayoutSwipeSpeedFactor =
-        touchpad?.scrollingLayoutSwipeSpeedFactor;
     final mouseSpeed = mouse?.speed;
     if (!response.success ||
         response.kind != generated.SettingsResponseKind.InputDevices ||
@@ -719,16 +716,10 @@ class LarksWireCodec {
         touchpad == null ||
         mouse == null ||
         scrollSpeedFactor == null ||
-        scrollingLayoutSwipeSpeedFactor == null ||
         mouseSpeed == null ||
         !scrollSpeedFactor.isFinite ||
         scrollSpeedFactor < touchpadScrollSpeedFactorMinimum ||
         scrollSpeedFactor > touchpadScrollSpeedFactorMaximum ||
-        !scrollingLayoutSwipeSpeedFactor.isFinite ||
-        scrollingLayoutSwipeSpeedFactor <
-            touchpadScrollingLayoutSwipeSpeedFactorMinimum ||
-        scrollingLayoutSwipeSpeedFactor >
-            touchpadScrollingLayoutSwipeSpeedFactorMaximum ||
         !mouseSpeed.isFinite ||
         mouseSpeed < mouseSpeedMinimum ||
         mouseSpeed > mouseSpeedMaximum) {
@@ -744,7 +735,6 @@ class LarksWireCodec {
       tapToClickEnabled: touchpad.tapToClickEnabled,
       naturalScrollEnabled: touchpad.naturalScrollEnabled,
       scrollSpeedFactor: scrollSpeedFactor,
-      scrollingLayoutSwipeSpeedFactor: scrollingLayoutSwipeSpeedFactor,
     );
   }
 
@@ -1761,6 +1751,7 @@ class LarksWireCodec {
         suppressAnimations: window.suppressAnimations,
         restoredAcrossFlutterRestart: restoredWindowIds.contains(windowId),
         serverSideDecorated: window.serverSideDecorated,
+        titleBar: window.titleBar,
         opacity: window.opacity,
         statusColorArgb: window.hasStatusColor ? window.statusColorArgb : null,
         contentX: window.contentX,
@@ -1862,7 +1853,9 @@ class LarksWireCodec {
         !layout.systemBarThickness.isFinite ||
         layout.systemBarThickness < 0.0 ||
         !layout.maximizePadding.isFinite ||
-        layout.maximizePadding < 0.0) {
+        layout.maximizePadding < 0.0 ||
+        !layout.oppositeBarThickness.isFinite ||
+        layout.oppositeBarThickness < 0.0) {
       rejectedStructuredMessages += 1;
       return null;
     }
@@ -1946,6 +1939,7 @@ class LarksWireCodec {
       },
       systemBarThickness: layout.systemBarThickness,
       maximizePadding: layout.maximizePadding,
+      oppositeBarThickness: layout.oppositeBarThickness,
       outputs: List<DisplayOutput>.unmodifiable(outputs),
     );
   }

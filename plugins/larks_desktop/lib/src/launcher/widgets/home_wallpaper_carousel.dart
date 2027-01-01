@@ -12,53 +12,41 @@ import '../launcher_tones.dart';
 const int homeCarouselWallpaperCount = 4;
 
 /// The wallpaper in use, then the newest others.
-List<WallpaperCandidate> homeCarouselOrder(
+List<WallpaperResource> homeCarouselOrder(
   WallpaperResource current,
-  Iterable<({WallpaperCandidate wallpaper, DateTime added})> all,
+  Iterable<({WallpaperResource wallpaper, DateTime added})> all,
 ) {
   final others = [
     for (final entry in all)
-      if (entry.wallpaper.resource != current) entry,
+      if (entry.wallpaper != current) entry,
   ]..sort((a, b) => b.added.compareTo(a.added));
   return [
     for (final entry in all)
-      if (entry.wallpaper.resource == current) entry.wallpaper,
+      if (entry.wallpaper == current) entry.wallpaper,
     for (final entry in others) entry.wallpaper,
   ].take(homeCarouselWallpaperCount).toList(growable: false);
 }
 
 /// The wallpapers above the home options. Home reads them again as a press
 /// on its background begins, so they are there when the options open.
-final homeCarouselWallpapersProvider = FutureProvider<List<WallpaperCandidate>>(
-  (ref) async {
-    final page = await ref
-        .watch(localWallpaperSourceProvider)
-        .search(
-          const WallpaperQuery(
-            text: '',
-            page: 1,
-            limit: 500,
-            targetPixelSize: Size.zero,
-          ),
-        );
-    final all = <({WallpaperCandidate wallpaper, DateTime added})>[];
-    for (final wallpaper in page.items) {
-      final resource = wallpaper.resource;
-      if (resource == null) continue;
-      var added = DateTime.fromMillisecondsSinceEpoch(0);
-      if (resource.kind == WallpaperResourceKind.file) {
-        final stat = await FileStat.stat(resource.path);
-        if (stat.type == FileSystemEntityType.notFound) continue;
-        added = stat.modified;
-      }
-      all.add((wallpaper: wallpaper, added: added));
+final homeCarouselWallpapersProvider = FutureProvider<List<WallpaperResource>>((
+  ref,
+) async {
+  final all = <({WallpaperResource wallpaper, DateTime added})>[];
+  for (final wallpaper in await ref.watch(localWallpapersProvider).list()) {
+    var added = DateTime.fromMillisecondsSinceEpoch(0);
+    if (wallpaper.kind == WallpaperResourceKind.file) {
+      final stat = await FileStat.stat(wallpaper.path);
+      if (stat.type == FileSystemEntityType.notFound) continue;
+      added = stat.modified;
     }
-    return homeCarouselOrder(
-      ref.read(wallpaperControllerProvider).assignment.all,
-      all,
-    );
-  },
-);
+    all.add((wallpaper: wallpaper, added: added));
+  }
+  return homeCarouselOrder(
+    ref.read(wallpaperControllerProvider).assignment.all,
+    all,
+  );
+});
 
 /// Lawnchair's WallpaperCarouselView: the picked wallpaper takes two fifths
 /// of the width and a tick; a tap picks another, a tap on the picked one
@@ -74,28 +62,19 @@ class HomeWallpaperCarousel extends ConsumerStatefulWidget {
 class _HomeWallpaperCarouselState extends ConsumerState<HomeWallpaperCarousel> {
   int _picked = 0;
 
-  void _tap(int index, WallpaperCandidate wallpaper) {
+  void _tap(int index, WallpaperResource wallpaper) {
     if (index != _picked) {
       setState(() => _picked = index);
       return;
     }
-    final resource = wallpaper.resource;
-    if (resource == null) return;
-    ref
-        .read(wallpaperControllerProvider.notifier)
-        .commitCandidate(
-          wallpaper,
-          resource,
-          revealOriginFraction: const Offset(0.5, 0.5),
-          target: const WallpaperTarget.all(),
-        );
+    ref.read(wallpaperControllerProvider.notifier).set(wallpaper);
   }
 
   @override
   Widget build(BuildContext context) {
     final wallpapers =
         ref.watch(homeCarouselWallpapersProvider).value ??
-        const <WallpaperCandidate>[];
+        const <WallpaperResource>[];
     if (wallpapers.isEmpty) return const SizedBox.shrink();
     final tones = LauncherTones.of(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
@@ -133,7 +112,7 @@ class _HomeWallpaperCarouselState extends ConsumerState<HomeWallpaperCarousel> {
                     children: [
                       Image(
                         image: wallpaperImageProvider(
-                          wallpapers[index].resource!,
+                          wallpapers[index],
                           targetPixelSize: pixels,
                         ),
                         fit: BoxFit.cover,

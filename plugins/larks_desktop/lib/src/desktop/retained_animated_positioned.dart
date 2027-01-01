@@ -87,8 +87,69 @@ class _RetainedAnimatedPositionedState
         retainedSize: layoutRect.size,
         visualRect: visualRect,
         globalClipRect: widget.globalClipRect,
-        child: widget.child,
+        child: RetainedStretch._(
+          animation: animation,
+          state: this,
+          child: widget.child,
+        ),
       ),
+    );
+  }
+
+  Size get _stretch {
+    final visual = (_rect?.evaluate(animation) ?? widget.rect).size;
+    final retained = (widget.layoutRect ?? widget.rect).size;
+    if (widget.layoutDuringAnimation || visual.isEmpty || retained.isEmpty) {
+      return const Size(1, 1);
+    }
+    return Size(visual.width / retained.width, visual.height / retained.height);
+  }
+}
+
+/// How far a [RetainedAnimatedPositioned] stretches what is in it right now,
+/// for the parts that have to keep their shape.
+class RetainedStretch extends InheritedWidget {
+  const RetainedStretch._({
+    required this.animation,
+    required this._state,
+    required super.child,
+  });
+
+  final Animation<double> animation;
+  final _RetainedAnimatedPositionedState _state;
+
+  Size get value => _state._stretch;
+
+  static RetainedStretch? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RetainedStretch>();
+
+  @override
+  bool updateShouldNotify(RetainedStretch oldWidget) =>
+      animation != oldWidget.animation || _state != oldWidget._state;
+}
+
+/// Keeps an icon round, and its size, while the window around it is
+/// stretched.
+class Unstretched extends StatelessWidget {
+  const Unstretched({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final stretch = RetainedStretch.maybeOf(context);
+    if (stretch == null) return child;
+    return AnimatedBuilder(
+      animation: stretch.animation,
+      child: child,
+      builder: (context, child) {
+        final value = stretch.value;
+        return Transform.scale(
+          scaleX: 1 / value.width,
+          scaleY: 1 / value.height,
+          child: child,
+        );
+      },
     );
   }
 }

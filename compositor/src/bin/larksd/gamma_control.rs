@@ -509,6 +509,9 @@ pub(super) fn synchronize_gamma_control(
 }
 
 fn probe_output(drm: &DrmDevice, scanout: &Scanout) -> Result<OutputGamma, Box<dyn Error>> {
+    if scanout.surface.is_virtual() {
+        return Err("a virtual display has no gamma LUT".into());
+    }
     let mut gamma_lut = None;
     let mut gamma_lut_size = None;
     let mut matrix = None;

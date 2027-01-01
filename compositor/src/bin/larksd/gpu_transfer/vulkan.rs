@@ -699,14 +699,6 @@ impl VulkanTransfer {
         ))
     }
 
-    /// Synchronous worker-side copy. Source ownership is acquired from EXTERNAL
-    /// (same physical device GLES); bridge ownership from FOREIGN. Both are
-    /// released before fence completion. The worker then samples on destination
-    /// GLES and exports that final writer's fence for KMS.
-    pub fn copy(&mut self, pair: &TransferPair) -> Result<()> {
-        self.copy_timed(pair, None)
-    }
-
     pub(super) fn copy_timed(
         &mut self,
         pair: &TransferPair,

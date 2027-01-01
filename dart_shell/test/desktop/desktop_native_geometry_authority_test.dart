@@ -215,60 +215,6 @@ void main() {
     );
   });
 
-  test('scrolling maximize keeps native off-screen strip geometry', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final workspace = container.read(desktopWorkspaceProvider.notifier);
-    const viewSize = Size(1920, 1080);
-    const maximizedFrame = Rect.fromLTWH(8, 40, 1904, 1032);
-    const maximizedContent = Rect.fromLTWH(9, 41, 1902, 1030);
-    final maximized = nativeWindow(
-      objectKind: 'xdg',
-      geometry: maximizedContent,
-      fullscreen: false,
-      maximized: true,
-    );
-
-    workspace.syncWindows(
-      <LarksWindow>[maximized],
-      viewSize,
-      1,
-      snapshotSequence: 20,
-      windowLayout: DesktopWindowLayout.scrolling,
-    );
-    workspace.syncWorkAreas(const <int, Rect>{
-      1: Rect.fromLTWH(8, 40, 1904, 1032),
-    });
-    expect(
-      container.read(desktopWorkspaceProvider).placements[7]!.frame,
-      maximizedFrame,
-    );
-
-    const scrolledContent = Rect.fromLTWH(-1905, 41, 1902, 1030);
-    const scrolledFrame = Rect.fromLTWH(-1906, 40, 1904, 1032);
-    expect(
-      workspace.applyNativePlacement(
-        7,
-        const LarksWindowPlacementEvent(
-          sequence: 21,
-          windowId: 27,
-          contentRect: scrolledContent,
-          monitorId: 1,
-          workspaceId: 1,
-          phase: LarksWindowPlacementPhase.update,
-          change: LarksWindowPlacementChange.move,
-        ),
-      ),
-      isTrue,
-    );
-    final placement = container.read(desktopWorkspaceProvider).placements[7]!;
-    expect(placement.maximized, isTrue);
-    expect(placement.frame, scrolledFrame);
-    expect(placement.contentRect, scrolledContent);
-    expect(placement.drawsLiveServerFrame, isTrue);
-    expect(placement.frameBorder, DesktopMetrics.frameBorder);
-  });
-
   test('stacking maximize remains frameless', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -294,76 +240,6 @@ void main() {
     expect(placement.drawsLiveServerFrame, isFalse);
     expect(placement.frameBorder, 0);
   });
-
-  test('dwindle maximize keeps the rounded server frame', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final workspace = container.read(desktopWorkspaceProvider.notifier);
-    const content = Rect.fromLTWH(9, 41, 1902, 1030);
-
-    workspace.syncWindows(
-      <LarksWindow>[
-        nativeWindow(
-          objectKind: 'xdg',
-          geometry: content,
-          fullscreen: false,
-          maximized: true,
-        ),
-      ],
-      const Size(1920, 1080),
-      1,
-      snapshotSequence: 26,
-      windowLayout: DesktopWindowLayout.dwindle,
-    );
-
-    final placement = container.read(desktopWorkspaceProvider).placements[7]!;
-    expect(placement.frame, const Rect.fromLTWH(8, 40, 1904, 1032));
-    expect(placement.contentRect, content);
-    expect(placement.drawsLiveServerFrame, isTrue);
-  });
-
-  test(
-    'late layout restore rebases a replacement runtime from native geometry',
-    () {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-      final workspace = container.read(desktopWorkspaceProvider.notifier);
-      const content = Rect.fromLTWH(9, 41, 1902, 1030);
-      final window = nativeWindow(
-        objectKind: 'xdg',
-        geometry: content,
-        fullscreen: false,
-        maximized: true,
-      );
-
-      // A replacement Dart isolate can receive the scene snapshot before the
-      // persisted tiling setting. Its initial default is stacking.
-      workspace.syncWindows(
-        <LarksWindow>[window],
-        const Size(1920, 1080),
-        1,
-        snapshotSequence: 27,
-      );
-      expect(
-        container.read(desktopWorkspaceProvider).placements[7]!.frame,
-        content,
-      );
-
-      // Loading settings does not produce another native scene revision. The
-      // same snapshot must still be reinterpreted with managed-layout framing.
-      workspace.syncWindows(
-        <LarksWindow>[window],
-        const Size(1920, 1080),
-        1,
-        snapshotSequence: 27,
-        windowLayout: DesktopWindowLayout.dwindle,
-      );
-      final placement = container.read(desktopWorkspaceProvider).placements[7]!;
-      expect(placement.frame, const Rect.fromLTWH(8, 40, 1904, 1032));
-      expect(placement.contentRect, content);
-      expect(placement.serverFrameWhileMaximized, isTrue);
-    },
-  );
 
   test('local maximize-fullscreen-maximize-restore is reversible', () {
     final container = ProviderContainer();
@@ -430,7 +306,7 @@ void main() {
     expect(placement.frame, normalFrame);
   });
 
-  test('only a begun move marks a scrolling tile as actively dragged', () {
+  test('only a begun move marks a window as actively dragged', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final workspace = container.read(desktopWorkspaceProvider.notifier);
@@ -444,7 +320,6 @@ void main() {
       viewSize,
       1,
       snapshotSequence: 30,
-      windowLayout: DesktopWindowLayout.scrolling,
     );
 
     for (final event in const <LarksWindowPlacementEvent>[

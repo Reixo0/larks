@@ -9,6 +9,7 @@ import 'package:larks_flutter_sdk/state.dart';
 
 import '../../core/android_text_scaler.dart';
 import '../../core/state/reference_shell_metrics.dart';
+import 'panel_turn.dart';
 
 /// Gives the phone the status bar of its display cutout setting. The bar's
 /// height is a plain number that geometry all over the shell reads, so
@@ -86,6 +87,17 @@ int phoneQuarterTurns(WidgetRef ref) => switch (ref.watch(
   LarksOutputTransform.rotate270 => 1,
   _ => 0,
 };
+
+/// [turnedPanelSpot] for an area.
+Rect turnedPanelRect(Rect spot, int quarterTurns) {
+  final (left, top) = turnedPanelSpot(spot.left, spot.top, quarterTurns);
+  final (right, bottom) = turnedPanelSpot(
+    spot.right,
+    spot.bottom,
+    quarterTurns,
+  );
+  return Rect.fromPoints(Offset(left, top), Offset(right, bottom));
+}
 
 /// AOSP's DisplayCutoutEmulation overlays (config_mainBuiltInDisplayCutout).
 class DisplayCutoutPainter extends CustomPainter {

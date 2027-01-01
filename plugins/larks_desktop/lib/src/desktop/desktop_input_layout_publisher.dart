@@ -70,11 +70,8 @@ class _DesktopInputLayoutPublisherState
     ref.watch(inputDeckProvider.select((deck) => deck.activeOutput != null));
     ref.watch(
       shellSettingsProvider.select(
-        (settings) => (
-          settings.layout.workspacesEnabled,
-          settings.layout.workspaceCount,
-          settings.layout.windowLayout,
-        ),
+        (settings) =>
+            (settings.layout.workspacesEnabled, settings.layout.workspaceCount),
       ),
     );
     ref.watch(deskDisplayLayoutProvider);
@@ -125,7 +122,6 @@ class _DesktopInputLayoutPublisherState
             viewSize,
             devicePixelRatio,
             snapshotSequence: shell.windowSnapshotSequence,
-            windowLayout: settings.windowLayout,
           );
       final deckActive =
           !shell.locked && ref.read(inputDeckProvider).activeOutput != null;
@@ -143,7 +139,6 @@ class _DesktopInputLayoutPublisherState
         interactions: ref.read(shellInteractionRegistryProvider),
         displayLayout: displayLayout,
         phoneRect: ref.read(phoneDeskProvider)?.phoneRect,
-        windowLayout: settings.windowLayout,
         softwareKeyboard: (
           enabled:
               widget.softwareKeyboardEnabled &&
@@ -255,6 +250,32 @@ class _DesktopInputLayoutPublisherState
         if (!visibleContentRect.isEmpty) {
           shellRegions = _subtractFromAll(shellRegions, visibleContentRect);
         }
+        // The shell's again, over the windows below. Those above still cut
+        // into it, as they come later.
+        final titleBar = desktop.isInOverview(placement.objectId)
+            ? null
+            : placement.titleBarRect?.intersect(outputClip ?? canvas);
+        if (titleBar != null && !titleBar.isEmpty) {
+          shellRegions = _subtractFromAll(shellRegions, titleBar)
+            ..addAll(
+              phoneRect == null
+                  ? <Rect>[titleBar]
+                  : _subtractFromAll(<Rect>[titleBar], phoneRect),
+            );
+        }
+        // So are the strips that take hold of its edges.
+        if (!desktop.isInOverview(placement.objectId)) {
+          for (final strip in placement.resizeStrips) {
+            final visible = strip.intersect(outputClip ?? canvas);
+            if (visible.isEmpty) continue;
+            shellRegions = _subtractFromAll(shellRegions, visible)
+              ..addAll(
+                phoneRect == null
+                    ? <Rect>[visible]
+                    : _subtractFromAll(<Rect>[visible], phoneRect),
+              );
+          }
+        }
         final window = windowsById[placement.objectId]!;
         for (final popup in window.popupRoots) {
           final popupRect = window.mapSurfaceRect(popup, visualContentRect);
@@ -266,8 +287,7 @@ class _DesktopInputLayoutPublisherState
           }
         }
         for (final layer
-            in heldLayerSurfaces[placement.objectId] ??
-                const <LarksWindow>[]) {
+            in heldLayerSurfaces[placement.objectId] ?? const <LarksWindow>[]) {
           final heldRect = desktopHeldLayerRect(
             layer: layer,
             window: window,
@@ -661,7 +681,6 @@ class _DesktopInputLayoutSource {
     required this.interactions,
     required this.displayLayout,
     required this.phoneRect,
-    required this.windowLayout,
     required this.softwareKeyboard,
   });
 
@@ -678,7 +697,6 @@ class _DesktopInputLayoutSource {
   final ShellInteractionSnapshot interactions;
   final DisplayLayout? displayLayout;
   final Rect? phoneRect;
-  final DesktopWindowLayout windowLayout;
   final ({bool enabled, bool visible, double progress}) softwareKeyboard;
 
   bool hasSameInputsAs(_DesktopInputLayoutSource other) {
@@ -693,7 +711,6 @@ class _DesktopInputLayoutSource {
         identical(interactions, other.interactions) &&
         identical(displayLayout, other.displayLayout) &&
         phoneRect == other.phoneRect &&
-        windowLayout == other.windowLayout &&
         softwareKeyboard == other.softwareKeyboard;
   }
 }

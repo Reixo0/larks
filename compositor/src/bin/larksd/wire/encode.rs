@@ -284,6 +284,51 @@ impl WireBridge {
         Ok(self.outbound_builder.finished_data())
     }
 
+    /// An application drags files (ShellAction::FilesDragged and the two
+    /// after it).
+    pub fn encode_files_action(
+        &mut self,
+        action: ShellAction,
+        paths: &[String],
+        (x, y): (f64, f64),
+    ) -> Result<&[u8], WireError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Err(WireError::Geometry);
+        }
+        let sequence = self.take_sequence();
+        self.outbound_builder.reset();
+        let builder = &mut self.outbound_builder;
+        let paths: Vec<_> = paths
+            .iter()
+            .map(|path| builder.create_string(path))
+            .collect();
+        let paths = builder.create_vector(&paths);
+        let action = fb::ShellAction::create(
+            builder,
+            &fb::ShellActionArgs {
+                action: action.wire(),
+                monitor_id: -1,
+                paths: Some(paths),
+                x,
+                y,
+                ..Default::default()
+            },
+        );
+        let envelope = fb::Envelope::create(
+            builder,
+            &fb::EnvelopeArgs {
+                protocol_version: PROTOCOL_VERSION,
+                sequence,
+                request_id: 0,
+                payload_type: fb::Payload::ShellAction,
+                payload: Some(action.as_union_value()),
+            },
+        );
+        fb::finish_envelope_buffer(builder, envelope);
+        validate_finished_message(builder)?;
+        Ok(self.outbound_builder.finished_data())
+    }
+
     pub fn encode_screenshot_action(
         &mut self,
         action: ShellAction,
@@ -510,7 +555,6 @@ impl WireBridge {
                 tap_to_click_enabled: touchpad.tap_to_click_enabled,
                 natural_scroll_enabled: touchpad.natural_scroll_enabled,
                 scroll_speed_factor: touchpad.scroll_speed_factor,
-                scrolling_layout_swipe_speed_factor: touchpad.scrolling_layout_swipe_speed_factor,
             },
         );
         let mouse = fb::MouseConfiguration::create(
@@ -774,6 +818,7 @@ fn create_window_snapshot<'a>(
                 surfaces: Some(surface_layers),
                 suppress_animations: description.suppress_animations,
                 server_side_decorated: description.server_side_decorated,
+                title_bar: description.title_bar,
                 opacity: description.opacity,
                 content_kind: description.content_kind.wire(),
                 opacity_class: description.opacity_class.wire(),
@@ -940,6 +985,7 @@ fn encode_shell_action(
                 ShellAction::Run(number) => number,
                 _ => 0,
             },
+            ..Default::default()
         },
     );
     let envelope = fb::Envelope::create(
@@ -1195,8 +1241,12 @@ fn encode_text_input_state(
             text_before,
             text_after,
             surrounding: surrounding.is_some(),
-            selection: surrounding.as_ref().is_some_and(|surrounding| surrounding.selection),
-            text_start: surrounding.as_ref().is_some_and(|surrounding| surrounding.start),
+            selection: surrounding
+                .as_ref()
+                .is_some_and(|surrounding| surrounding.selection),
+            text_start: surrounding
+                .as_ref()
+                .is_some_and(|surrounding| surrounding.start),
         },
     );
     let envelope = fb::Envelope::create(
@@ -1533,10 +1583,6 @@ fn shortcut_action_to_wire(action: ShortcutAction) -> fb::ShortcutActionKind {
         ShortcutAction::FocusRight => fb::ShortcutActionKind::FocusRight,
         ShortcutAction::FocusUp => fb::ShortcutActionKind::FocusUp,
         ShortcutAction::FocusDown => fb::ShortcutActionKind::FocusDown,
-        ShortcutAction::SwapLeft => fb::ShortcutActionKind::SwapLeft,
-        ShortcutAction::SwapRight => fb::ShortcutActionKind::SwapRight,
-        ShortcutAction::SwapUp => fb::ShortcutActionKind::SwapUp,
-        ShortcutAction::SwapDown => fb::ShortcutActionKind::SwapDown,
         ShortcutAction::PreviousWorkspace => fb::ShortcutActionKind::PreviousWorkspace,
         ShortcutAction::NextWorkspace => fb::ShortcutActionKind::NextWorkspace,
         ShortcutAction::MoveToPreviousWorkspace => fb::ShortcutActionKind::MoveToPreviousWorkspace,
@@ -1972,6 +2018,11 @@ pub(super) fn encode_display_layout(
             system_bar_side,
             system_bar_thickness,
             maximize_padding,
+            opposite_bar_thickness: if system_bar_thickness > 0.0 {
+                work_area.system_bar.opposite_thickness
+            } else {
+                0.0
+            },
             system_bar_monitor_ids: Some(system_bar_monitor_ids),
             outputs: Some(outputs),
         },

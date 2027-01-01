@@ -18,8 +18,8 @@ import '../theme/phone_scheme.dart';
 import 'quick_settings_tiles.dart';
 
 /// AOSP's TileCategory, in its order, for the editor's available tiles.
-/// The game menu's own come first.
-enum QsTileCategory { game, connectivity, utilities, display }
+/// The game menu's own and the touchpad bar's come first.
+enum QsTileCategory { game, stats, connectivity, utilities, display }
 
 /// One tile this phone can show: how the editor names it, and how the
 /// grid builds it, large ([wide]) or as an icon.
@@ -829,6 +829,7 @@ class _AvailableTiles extends StatelessWidget {
 
   static IconData _icon(QsTileCategory category) => switch (category) {
     QsTileCategory.game => Icons.sports_esports_rounded,
+    QsTileCategory.stats => Icons.monitor_heart_rounded,
     QsTileCategory.connectivity => Icons.wifi_rounded,
     QsTileCategory.utilities => Icons.settings_rounded,
     QsTileCategory.display => Icons.brightness_medium_rounded,
@@ -837,6 +838,7 @@ class _AvailableTiles extends StatelessWidget {
   static String _label(QsTileCategory category, AppLocalizations l10n) =>
       switch (category) {
         QsTileCategory.game => l10n.gameMenuThisGame,
+        QsTileCategory.stats => l10n.touchpadStats,
         QsTileCategory.connectivity => l10n.qsCategoryConnectivity,
         QsTileCategory.utilities => l10n.qsCategoryUtilities,
         QsTileCategory.display => l10n.qsCategoryDisplay,

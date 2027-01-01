@@ -9,6 +9,7 @@ import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/rendering.dart';
 
 import 'desktop_visibility_transition.dart';
+import '../desktop_resize_veil.dart' show DesktopWindowMotion;
 
 /// Plays a desktop window's terminal visual without retaining native input.
 ///
@@ -157,7 +158,7 @@ Duration _durationFor(DesktopWindowCloseEffect effect) {
   return switch (effect) {
     DesktopWindowCloseEffect.explosion => Motion.desktopWindowCloseExplosion,
     DesktopWindowCloseEffect.implode => Motion.desktopWindowCloseImplode,
-    DesktopWindowCloseEffect.fade => Motion.desktopWindowCloseFade,
+    DesktopWindowCloseEffect.fade => DesktopWindowMotion.leave,
     DesktopWindowCloseEffect.none => Duration.zero,
   };
 }
@@ -184,8 +185,12 @@ Duration _durationFor(DesktopWindowCloseEffect effect) {
         scale: math.max(0.02, 1.0 - 0.98 * eased),
       );
     case DesktopWindowCloseEffect.fade:
-      final eased = Motion.md3EmphasizedAccelerate.transform(progress);
-      return (opacity: 1.0 - eased, rotation: 0.0, scale: 1.0 - 0.045 * eased);
+      final eased = DesktopWindowMotion.leaveCurve.transform(progress);
+      return (
+        opacity: 1.0 - interval(progress, 0.0, 0.5),
+        rotation: 0.0,
+        scale: 1.0 - (1 - DesktopWindowMotion.scale) * eased,
+      );
     case DesktopWindowCloseEffect.none:
       return (opacity: 0.0, rotation: 0.0, scale: 1.0);
   }

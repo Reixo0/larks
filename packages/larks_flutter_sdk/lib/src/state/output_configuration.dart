@@ -226,14 +226,6 @@ class OutputConfigurationController extends Notifier<OutputConfigurationState> {
     _replace(name, (output) => output.copyWith(transform: transform));
   }
 
-  void setScrollingLayoutAxis(String name, LarksScrollingLayoutAxis axis) {
-    final capabilities = state.configuration?.capabilities;
-    if (capabilities == null || !capabilities.scrollingLayoutAxis) {
-      return;
-    }
-    _replace(name, (output) => output.copyWith(scrollingLayoutAxis: axis));
-  }
-
   void setAdaptiveSync(String name, bool enabled) {
     final capabilities = state.configuration?.capabilities;
     if (capabilities == null || !capabilities.adaptiveSync) {
@@ -341,10 +333,7 @@ class OutputConfigurationController extends Notifier<OutputConfigurationState> {
     }
   }
 
-  void _replace(
-    String name,
-    LarksOutput Function(LarksOutput output) update,
-  ) {
+  void _replace(String name, LarksOutput Function(LarksOutput output) update) {
     var found = false;
     final outputs = state.draftOutputs
         .map((output) {

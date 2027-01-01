@@ -8,24 +8,21 @@ use smithay::utils::{Logical, Rectangle, Size};
 use smithay::utils::{Point, SERIAL_COUNTER};
 #[cfg(feature = "flutter")]
 use smithay::wayland::seat::WaylandFocus;
-use tracing::warn;
+use tracing::{info, warn};
 
 #[cfg(feature = "flutter")]
 use super::super::PendingWindowEvent;
 use super::super::RuntimeState;
-#[cfg(feature = "flutter")]
-use super::super::window_grab::LayoutPreviewSet;
 use super::super::window_grab::constrain_dimension;
 #[cfg(feature = "flutter")]
-use super::super::window_layout::{LayoutDirection, LayoutSpace};
+use super::super::native_shortcut::Direction;
 #[cfg(feature = "flutter")]
 use super::super::window_placement_store::RestoredWindowPlacement;
 #[cfg(feature = "flutter")]
 use super::super::wire::{
-    WindowAction, WindowCommand, WindowGeometry, WindowPlacementChange, WindowPlacementPhase,
+    SnapSide, SnapZone, WindowAction, WindowArrangement, WindowCommand, WindowGeometry,
+    WindowPlacementChange, WindowPlacementPhase,
 };
-#[cfg(feature = "flutter")]
-use super::LayoutDropTarget;
 use super::WindowGeometryAuthority;
 #[cfg(feature = "flutter")]
 use super::clamp_window_geometry;
@@ -68,32 +65,82 @@ fn configured_window_size(
 // Must match DesktopMetrics.frameBorder in the embedded shell.
 pub(super) const SHELL_FRAME_BORDER: i32 = 1;
 
-pub(super) fn shell_draws_server_frame(window: &Window) -> bool {
-    ManagedWindow::new(window).is_some_and(|window| window.facts().server_side_decorated)
+/// The height of the title bar the shell draws above a window on a desk. Must
+/// match DesktopMetrics.titleBarHeight in the embedded shell.
+pub(super) const SHELL_TITLE_BAR: i32 = 40;
+
+/// What the shell draws around a window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ShellFrame {
+    None,
+    /// A border, around apps that bring their own title bar.
+    Border,
+    /// The border with a title bar on top.
+    TitleBar,
+}
+
+impl ShellFrame {
+    /// The room it takes on the left and right, on top, and at the bottom.
+    pub(super) const fn insets(self) -> (i32, i32, i32) {
+        match self {
+            Self::None => (0, 0, 0),
+            Self::Border => (SHELL_FRAME_BORDER, SHELL_FRAME_BORDER, SHELL_FRAME_BORDER),
+            Self::TitleBar => (SHELL_FRAME_BORDER, SHELL_TITLE_BAR, SHELL_FRAME_BORDER),
+        }
+    }
+
+    /// Without the title bar, for a window on the phone or in full screen.
+    pub(super) const fn without_title_bar(self) -> Self {
+        match self {
+            Self::TitleBar => Self::Border,
+            frame => frame,
+        }
+    }
+}
+
+pub(super) fn shell_draws_server_frame(window: &Window) -> ShellFrame {
+    ManagedWindow::new(window).map_or(ShellFrame::None, |window| {
+        let facts = window.facts();
+        match (facts.server_side_decorated, facts.title_bar) {
+            (false, _) => ShellFrame::None,
+            (true, false) => ShellFrame::Border,
+            (true, true) => ShellFrame::TitleBar,
+        }
+    })
 }
 
 pub(super) fn shell_content_geometry(
-    mut frame: Rectangle<i32, Logical>,
-    server_side_decorated: bool,
+    frame: Rectangle<i32, Logical>,
+    shell: ShellFrame,
 ) -> Rectangle<i32, Logical> {
-    if server_side_decorated
-        && frame.size.w > SHELL_FRAME_BORDER * 2
-        && frame.size.h > SHELL_FRAME_BORDER * 2
-    {
-        frame.loc.x += SHELL_FRAME_BORDER;
-        frame.loc.y += SHELL_FRAME_BORDER;
-        frame.size.w -= SHELL_FRAME_BORDER * 2;
-        frame.size.h -= SHELL_FRAME_BORDER * 2;
+    let (side, top, bottom) = shell.insets();
+    inset_geometry(frame, side, top, bottom)
+}
+
+fn inset_geometry(
+    mut frame: Rectangle<i32, Logical>,
+    side: i32,
+    top: i32,
+    bottom: i32,
+) -> Rectangle<i32, Logical> {
+    if frame.size.w > side * 2 && frame.size.h > top + bottom {
+        frame.loc.x += side;
+        frame.loc.y += top;
+        frame.size.w -= side * 2;
+        frame.size.h -= top + bottom;
     }
     frame
 }
 
 pub(super) fn maximized_shell_content_geometry(
     frame: Rectangle<i32, Logical>,
-    server_side_decorated: bool,
-    managed_layout: bool,
+    shell: ShellFrame,
 ) -> Rectangle<i32, Logical> {
-    shell_content_geometry(frame, server_side_decorated && managed_layout)
+    match shell {
+        // The border goes, the title bar with its buttons stays.
+        ShellFrame::TitleBar => inset_geometry(frame, 0, SHELL_TITLE_BAR, 0),
+        ShellFrame::None | ShellFrame::Border => frame,
+    }
 }
 
 /// Drop client-protocol fullscreen/maximize state before a shell-owned
@@ -119,8 +166,10 @@ fn configure_shell_owned_geometry(
     target: Rectangle<i32, Logical>,
     authority: WindowGeometryAuthority,
 ) {
+    let maximized = state.frontend().shell_maximized_on_desk(window);
     clear_client_geometry_constraints(window);
     if let Some(window) = ManagedWindow::new(window) {
+        window.tell_maximized(maximized);
         window.prepare_shell_geometry(target);
     }
     state
@@ -138,8 +187,7 @@ fn shell_maximized_geometry(
     let output_geometry = frontend.space.output_geometry(&output)?;
     Some(maximized_shell_content_geometry(
         frontend.maximize_work_area(Some(&output), output_geometry),
-        shell_draws_server_frame(window),
-        frontend.window_layout_manages_geometry(),
+        frontend.shell_frame_in_place(window),
     ))
 }
 
@@ -235,9 +283,6 @@ pub(super) fn activate_window(
             if resumed && let Some(managed) = ManagedWindow::new(window) {
                 managed.prepare_minimized(false, frontend.window_covered(window));
             }
-            if resumed {
-                frontend.reconcile_window_layout(window);
-            }
         }
         #[cfg(not(feature = "flutter"))]
         let resumed = false;
@@ -287,7 +332,11 @@ pub(crate) fn hand_over_focus(state: &mut RuntimeState, app_id: &str, asker: i32
             .map(|credentials| credentials.pid);
         let rings = app_id == frontend.settings.calls_app() && is_calls_ringer(asker);
         if focused != Some(asker) && !rings {
-            tracing::debug!(app_id, asker, "refused a focus hand-over from an app not in front");
+            tracing::debug!(
+                app_id,
+                asker,
+                "refused a focus hand-over from an app not in front"
+            );
             return false;
         }
         frontend.newest_window_of(app_id)
@@ -430,22 +479,6 @@ fn apply_window_command(state: &mut RuntimeState, command: WindowCommand) {
         } => {
             move_window_between_phone_and_desk(state, window_id, monitor_id, true);
         }
-        WindowCommand::DropOnWorkspace {
-            window_id,
-            monitor_id,
-            workspace_id,
-            geometry,
-        } => {
-            drop_window_on_workspace(state, window_id, monitor_id, workspace_id, geometry);
-        }
-        WindowCommand::PreviewWorkspaceDrop {
-            window_id,
-            monitor_id,
-            workspace_id,
-            geometry,
-        } => {
-            preview_window_drop_on_workspace(state, window_id, monitor_id, workspace_id, geometry);
-        }
         WindowCommand::HoldPet { pet_id, hold } => {
             if let Some(frontend) = state.wayland.as_mut()
                 && frontend.hold_pet(pet_id, hold)
@@ -534,7 +567,17 @@ fn apply_local_window_command(state: &mut RuntimeState, window_id: u64, command:
         }
         // In-bundle Flutter windows live in the shell's own isolate, which
         // routes Back to them itself.
-        WindowCommand::NavigateBack { .. } => {}
+        WindowCommand::NavigateBack { .. }
+        | WindowCommand::BeginMove { .. }
+        | WindowCommand::BeginResize { .. } => {}
+        WindowCommand::ToggleMaximize { .. } => {
+            queue_local_window_action(state, window_id, WindowAction::ToggleMaximize);
+        }
+        WindowCommand::Arrange { arrangement, .. } => {
+            if arrangement == WindowArrangement::Fullscreen {
+                queue_local_window_action(state, window_id, WindowAction::ToggleFullscreen);
+            }
+        }
         WindowCommand::Configure { geometry, .. } => {
             let changed = state
                 .frontend_mut()
@@ -548,8 +591,6 @@ fn apply_local_window_command(state: &mut RuntimeState, window_id: u64, command:
         | WindowCommand::SwitchWorkspace { .. }
         | WindowCommand::MoveToWorkspace { .. }
         | WindowCommand::MoveToOutput { .. }
-        | WindowCommand::DropOnWorkspace { .. }
-        | WindowCommand::PreviewWorkspaceDrop { .. }
         | WindowCommand::HoldPet { .. }
         | WindowCommand::CarryPet { .. } => unreachable!(),
     }
@@ -567,6 +608,23 @@ fn apply_client_window_command(
         WindowCommand::Close { .. } => {
             close_window(window);
         }
+        WindowCommand::BeginMove { .. } => begin_title_bar_move(state, window),
+        WindowCommand::BeginResize { edges, .. } => begin_edge_resize(state, window, edges),
+        WindowCommand::ToggleMaximize { .. } => {
+            activate_window(state, window, SERIAL_COUNTER.next_serial());
+            toggle_shell_maximize(state, window);
+        }
+        WindowCommand::Arrange { arrangement, .. } => {
+            activate_window(state, window, SERIAL_COUNTER.next_serial());
+            match arrangement {
+                WindowArrangement::Half(side) => {
+                    snap_window(state, window, side, None);
+                }
+                WindowArrangement::Fullscreen => {
+                    toggle_shell_fullscreen_focused_toplevel(state);
+                }
+            }
+        }
         WindowCommand::Focus { .. } => {
             activate_window(state, window, SERIAL_COUNTER.next_serial());
         }
@@ -576,7 +634,6 @@ fn apply_client_window_command(
         WindowCommand::Configure {
             geometry,
             exact,
-            layout_drop,
             ..
         } => configure_client_window(
             state,
@@ -585,50 +642,15 @@ fn apply_client_window_command(
             root_surface,
             geometry,
             exact,
-            layout_drop,
         ),
         WindowCommand::Minimize { .. }
         | WindowCommand::CreateLocal { .. }
         | WindowCommand::SwitchWorkspace { .. }
         | WindowCommand::MoveToWorkspace { .. }
         | WindowCommand::MoveToOutput { .. }
-        | WindowCommand::DropOnWorkspace { .. }
-        | WindowCommand::PreviewWorkspaceDrop { .. }
         | WindowCommand::HoldPet { .. }
         | WindowCommand::CarryPet { .. } => unreachable!(),
     }
-}
-
-#[cfg(feature = "flutter")]
-fn apply_layout_drop_from_command(
-    state: &mut RuntimeState,
-    window: &Window,
-    geometry: WindowGeometry,
-) -> bool {
-    let scene_origin = state.frontend().atlas_origin;
-    let drop_location = Point::<i32, Logical>::from((
-        clamped_scene_coordinate(geometry.x + geometry.width / 2.0 + scene_origin.x),
-        clamped_scene_coordinate(geometry.y + geometry.height / 2.0 + scene_origin.y),
-    ));
-    let layout_geometry = {
-        let frontend = state.frontend_mut();
-        frontend
-            .apply_layout_drop(window, drop_location, None)
-            .then(|| frontend.window_geometry_target(window))
-    };
-    let Some(layout_geometry) = layout_geometry else {
-        return false;
-    };
-
-    queue_transient_window_placement(
-        state,
-        window,
-        layout_geometry,
-        WindowPlacementPhase::End,
-        WindowPlacementChange::Move,
-    );
-    state.scene_sync.mark_dirty();
-    true
 }
 
 #[cfg(feature = "flutter")]
@@ -693,12 +715,7 @@ fn configure_client_window(
     root_surface: &WlSurface,
     geometry: WindowGeometry,
     exact: bool,
-    layout_drop: bool,
 ) {
-    if layout_drop && apply_layout_drop_from_command(state, window, geometry) {
-        return;
-    }
-
     let mobile_window = state
         .wayland
         .as_ref()
@@ -709,8 +726,7 @@ fn configure_client_window(
     }
 
     let frontend = state.frontend();
-    let geometry_owned =
-        frontend.window_is_layout_managed(window) || frontend.window_geometry_authoritative(window);
+    let geometry_owned = frontend.window_geometry_authoritative(window);
     let scene_origin = frontend.atlas_origin;
     let Some(managed) = ManagedWindow::new(window) else {
         return;
@@ -784,6 +800,8 @@ fn configure_client_window(
         // already granted; clearing it would make browsers require a second
         // click.
         clear_client_geometry_constraints(window);
+        // The same goes for a window the shell maximized and echoes.
+        managed.tell_maximized(state.frontend().shell_maximized_on_desk(window));
         state
             .frontend_mut()
             .clear_restore_geometry(&root_surface.id());
@@ -794,15 +812,6 @@ fn configure_client_window(
     frontend.set_window_geometry_target_policy(window, target, exact);
     if transferred_shell_restore {
         frontend.remember_window_placement(window);
-    }
-    if layout_drop {
-        queue_window_placement(
-            state,
-            window,
-            target,
-            WindowPlacementPhase::End,
-            WindowPlacementChange::Move,
-        );
     }
     state.scene_sync.mark_dirty();
 }
@@ -904,13 +913,10 @@ pub(super) fn move_window_to_workspace(
     let location = {
         let frontend = state.frontend_mut();
         let location = frontend.move_window_to_workspace(window_id, requested_output, workspace_id);
-        if let Some(location) = location {
-            if let Some(destination) = requested_output {
-                move_window_geometry_to_output(frontend, window_id, destination);
-            }
-            if let Some(window) = frontend.window_for_id(window_id) {
-                frontend.move_window_layout_to_workspace(&window, location);
-            }
+        if location.is_some()
+            && let Some(destination) = requested_output
+        {
+            move_window_geometry_to_output(frontend, window_id, destination);
         }
         location
     };
@@ -952,174 +958,6 @@ pub(super) fn move_window_to_workspace(
     true
 }
 
-/// One overview drag's planned drop onto a workspace.
-///
-/// Rust keeps the decision between pointer samples so the edge hysteresis of
-/// native tile drags applies, and the commit lands exactly where the last
-/// preview showed.
-#[cfg(feature = "flutter")]
-pub(super) struct WorkspaceDropPreview {
-    window_id: u64,
-    planned: Option<(LayoutSpace, Option<LayoutDropTarget>)>,
-    windows: LayoutPreviewSet,
-}
-
-/// Plans an overview drop of `window_id` onto a workspace, which may be
-/// hidden, and publishes every affected tile as a LayoutPreview placement.
-/// The dragged window's own planned rectangle is included as its landing slot.
-/// A request without geometry ends the preview.
-#[cfg(feature = "flutter")]
-pub(super) fn preview_window_drop_on_workspace(
-    state: &mut RuntimeState,
-    window_id: u64,
-    monitor_id: i64,
-    workspace_id: u8,
-    geometry: Option<WindowGeometry>,
-) {
-    let request = geometry.and_then(|geometry| {
-        resolve_workspace_drop(state, window_id, monitor_id, workspace_id, geometry)
-    });
-    let Some((window, space, location)) = request else {
-        clear_workspace_drop_preview(state);
-        return;
-    };
-    let mut preview = take_workspace_drop_preview(state, window_id);
-    let frontend = state.frontend();
-    let previous = preview
-        .planned
-        .as_ref()
-        .filter(|(planned_space, _)| *planned_space == space)
-        .and_then(|(_, target)| target.as_ref());
-    let target = frontend.workspace_drop_target(&window, space, location, previous);
-    let planned = Some((space, target));
-    if preview.planned != planned {
-        let (space, target) = planned.as_ref().expect("planned drop was just resolved");
-        let placements = frontend.layout_drop_preview_in(&window, *space, target.as_ref(), true);
-        preview.windows.publish(state, placements, Some(&window));
-        preview.planned = planned;
-    }
-    state.frontend_mut().workspace_drop_preview = Some(preview);
-}
-
-/// Takes the preview of `window_id`, ending a stale preview of another window.
-#[cfg(feature = "flutter")]
-fn take_workspace_drop_preview(state: &mut RuntimeState, window_id: u64) -> WorkspaceDropPreview {
-    match state.frontend_mut().workspace_drop_preview.take() {
-        Some(preview) if preview.window_id == window_id => preview,
-        stale => {
-            if let Some(mut stale) = stale {
-                stale.windows.clear(state);
-            }
-            WorkspaceDropPreview {
-                window_id,
-                planned: None,
-                windows: LayoutPreviewSet::default(),
-            }
-        }
-    }
-}
-
-#[cfg(feature = "flutter")]
-pub(super) fn clear_workspace_drop_preview(state: &mut RuntimeState) {
-    if let Some(mut preview) = state.frontend_mut().workspace_drop_preview.take() {
-        preview.windows.clear(state);
-    }
-}
-
-/// Commits an overview drop onto a workspace without switching to it.
-///
-/// A minimized window is restored and resumed first. Tiled windows land at
-/// the previewed position; windows the layout cannot hold only change
-/// workspace. Flutter's preview ends with every affected tile's final layout
-/// rectangle.
-#[cfg(feature = "flutter")]
-pub(super) fn drop_window_on_workspace(
-    state: &mut RuntimeState,
-    window_id: u64,
-    monitor_id: i64,
-    workspace_id: u8,
-    geometry: WindowGeometry,
-) -> bool {
-    let mut preview = take_workspace_drop_preview(state, window_id);
-    let Some((window, space, location)) =
-        resolve_workspace_drop(state, window_id, monitor_id, workspace_id, geometry)
-    else {
-        preview.windows.clear(state);
-        return move_window_to_workspace(state, window_id, Some(monitor_id), workspace_id, false);
-    };
-    let previewed = preview
-        .planned
-        .take()
-        .filter(|(planned_space, _)| *planned_space == space)
-        .map(|(_, target)| target);
-
-    restore_minimized_window_for_move(state, window_id);
-    {
-        let frontend = state.frontend_mut();
-        let target = previewed
-            .unwrap_or_else(|| frontend.workspace_drop_target(&window, space, location, None));
-        if frontend
-            .move_window_to_workspace(window_id, Some(space.output), space.workspace)
-            .is_some()
-        {
-            move_window_geometry_to_output(frontend, window_id, space.output);
-        }
-        if !frontend.apply_workspace_drop(&window, space, target) {
-            let location = frontend.workspace_location(window_id);
-            if let Some(location) = location {
-                frontend.move_window_layout_to_workspace(&window, location);
-            }
-        }
-    }
-    preview.windows.clear(state);
-    if !state.frontend().window_is_on_active_workspace(window_id) {
-        release_window_focus(state, &window);
-    }
-    state.scene_sync.mark_dirty();
-    true
-}
-
-/// Resolves an overview drop request to a managed client window, its target
-/// layout space, and the scene point under the dragged preview's centre.
-/// Flutter-owned windows have no compositor layout leaf and return `None`.
-#[cfg(feature = "flutter")]
-fn resolve_workspace_drop(
-    state: &RuntimeState,
-    window_id: u64,
-    monitor_id: i64,
-    workspace_id: u8,
-    geometry: WindowGeometry,
-) -> Option<(Window, LayoutSpace, Point<i32, Logical>)> {
-    let frontend = state.wayland.as_ref()?;
-    if frontend.is_local_flutter_window(window_id)
-        || !(1..=frontend.layout_workspace_count()).contains(&workspace_id)
-    {
-        return None;
-    }
-    let window = frontend.window_for_id(window_id)?;
-    let output = u64::try_from(monitor_id)
-        .ok()
-        .map(larks_core::topology::OutputId)
-        .filter(|output| {
-            frontend
-                .outputs
-                .iter()
-                .any(|candidate| candidate.id == *output)
-        })?;
-    let origin = frontend.atlas_origin;
-    let location = Point::<i32, Logical>::from((
-        clamped_scene_coordinate(geometry.x + geometry.width / 2.0 + origin.x),
-        clamped_scene_coordinate(geometry.y + geometry.height / 2.0 + origin.y),
-    ));
-    Some((window, LayoutSpace::new(output, workspace_id), location))
-}
-
-/// Restores a minimized window into the workspace model before it moves.
-///
-/// Activation is not the only way back from minimization: the overview can
-/// place a minimized window directly on another workspace. Protocol clients
-/// are resumed exactly as activation resumes them, so the window never
-/// arrives suspended (XDG) or hidden (X11) on its new workspace.
 /// Moves a client window between the phone and a desk, then, with
 /// `activate`, brings it to the front there.
 #[cfg(feature = "flutter")]
@@ -1191,6 +1029,12 @@ pub(crate) fn finish_desk_window_drag(
     true
 }
 
+/// Restores a minimized window into the workspace model before it moves.
+///
+/// Activation is not the only way back from minimization: the overview can
+/// place a minimized window directly on another workspace. Protocol clients
+/// are resumed exactly as activation resumes them, so the window never
+/// arrives suspended (XDG) or hidden (X11) on its new workspace.
 #[cfg(feature = "flutter")]
 fn restore_minimized_window_for_move(state: &mut RuntimeState, window_id: u64) {
     let frontend = state.frontend_mut();
@@ -1373,44 +1217,6 @@ pub(in super::super) fn queue_window_placement(
     queue_window_placement_for_monitor(state, window, geometry, geometry, phase, change);
 }
 
-/// Publishes compositor-owned presentation geometry without treating it as a
-/// stacking placement to restore in a future session. Layout drags use this
-/// for their translated preview and their authoritative destination tile.
-#[cfg(feature = "flutter")]
-pub(in super::super) fn queue_transient_window_placement(
-    state: &mut RuntimeState,
-    window: &Window,
-    geometry: Rectangle<i32, Logical>,
-    phase: WindowPlacementPhase,
-    change: WindowPlacementChange,
-) {
-    queue_window_placement_for_monitor_with_persistence(
-        state, window, geometry, geometry, phase, change, false,
-    );
-}
-
-/// Publishes transient geometry while retaining the layout row's physical
-/// output even when a scrolling tile is mostly or completely off-screen.
-#[cfg(feature = "flutter")]
-pub(in super::super) fn queue_transient_window_placement_for_monitor(
-    state: &mut RuntimeState,
-    window: &Window,
-    geometry: Rectangle<i32, Logical>,
-    monitor_geometry: Rectangle<i32, Logical>,
-    phase: WindowPlacementPhase,
-    change: WindowPlacementChange,
-) {
-    queue_window_placement_for_monitor_with_persistence(
-        state,
-        window,
-        geometry,
-        monitor_geometry,
-        phase,
-        change,
-        false,
-    );
-}
-
 #[cfg(feature = "flutter")]
 pub(super) fn queue_window_placement_for_monitor(
     state: &mut RuntimeState,
@@ -1461,6 +1267,11 @@ fn queue_window_placement_for_monitor_with_persistence(
     change: WindowPlacementChange,
     persist: bool,
 ) {
+    // A tab pulled out of a browser is moved before its window has a size.
+    // The shell knows nothing of such a window yet, and takes no empty ones.
+    if geometry.size.w < 1 || geometry.size.h < 1 {
+        return;
+    }
     let placement = {
         let frontend = state.frontend();
         let Some(placement) =
@@ -1508,7 +1319,7 @@ pub(super) fn queue_restored_window_state(
 }
 
 #[cfg(feature = "flutter")]
-pub(super) fn queue_window_action_for_window(
+pub(crate) fn queue_window_action_for_window(
     state: &mut RuntimeState,
     window: &Window,
     action: WindowAction,
@@ -1533,6 +1344,35 @@ fn focused_window(state: &RuntimeState) -> Option<Window> {
     let surface = focused.wl_surface()?;
     let root = frontend.owning_toplevel_surface(&surface)?;
     frontend.window_for_root_surface(&root)
+}
+
+/// The user pressed on `output`. The shell sees no press inside an app: one
+/// that moves the user to a desk whose app already has the focus is told as
+/// its activation, so pop-ups come up where the user is.
+#[cfg(feature = "flutter")]
+pub(super) fn note_press(state: &mut RuntimeState, output: Option<larks_core::topology::OutputId>) {
+    if !state.frontend_mut().note_press_output(output) {
+        return;
+    }
+    let Some(window) = focused_window(state) else {
+        return;
+    };
+    let frontend = state.frontend();
+    let there = frontend
+        .output_for_geometry(frontend.window_geometry_target(&window))
+        .map(|entry| entry.id);
+    if there != output || !frontend.window_on_desk(&window) {
+        return;
+    }
+    let window_id = frontend
+        .window_root_surface(&window)
+        .and_then(|root| frontend.surface_id(&root));
+    if let Some(window_id) = window_id {
+        state
+            .window_events
+            .pending
+            .push(PendingWindowEvent::Activated(window_id));
+    }
 }
 
 #[cfg(feature = "flutter")]
@@ -1578,27 +1418,6 @@ pub(super) fn resize_focused_toplevel(
         || frontend.window_geometry_locked(&window)
     {
         return false;
-    }
-    if frontend.window_is_layout_managed(&window) {
-        let changed = state
-            .frontend_mut()
-            .resize_layout_window_from_keyboard(&window, action);
-        if changed.is_empty() {
-            return false;
-        }
-        for (affected, geometry) in changed {
-            // Publish every sibling moved by the split, keeping layout geometry
-            // out of the floating-window placement/restore store.
-            queue_transient_window_placement(
-                state,
-                &affected,
-                geometry,
-                WindowPlacementPhase::End,
-                WindowPlacementChange::Resize,
-            );
-        }
-        state.scene_sync.mark_dirty();
-        return true;
     }
     if !managed_client_grab_allowed(state, &window) {
         return false;
@@ -1700,47 +1519,6 @@ fn resize_local_toplevel(
     true
 }
 
-#[cfg(feature = "flutter")]
-pub(super) fn focus_toplevel_in_direction(
-    state: &mut RuntimeState,
-    direction: LayoutDirection,
-) -> bool {
-    let Some(focused) = focused_window(state) else {
-        return false;
-    };
-    let target = state.frontend().layout_neighbor_window(&focused, direction);
-    target.is_some_and(|target| activate_window(state, &target, SERIAL_COUNTER.next_serial()))
-}
-
-#[cfg(feature = "flutter")]
-pub(super) fn swap_toplevel_in_direction(
-    state: &mut RuntimeState,
-    direction: LayoutDirection,
-) -> bool {
-    let Some(focused) = focused_window(state) else {
-        return false;
-    };
-    let Some(target) = state.frontend().layout_neighbor_window(&focused, direction) else {
-        return false;
-    };
-    let changed = state.frontend_mut().swap_layout_windows(&focused, &target);
-    if !changed {
-        return false;
-    }
-    for window in [&focused, &target] {
-        let geometry = state.frontend().window_geometry_target(window);
-        queue_transient_window_placement(
-            state,
-            window,
-            geometry,
-            WindowPlacementPhase::End,
-            WindowPlacementChange::Move,
-        );
-    }
-    state.scene_sync.mark_dirty();
-    true
-}
-
 /// Drop keyboard/activation focus only when `window` currently owns it.
 ///
 /// Minimized clients remain mapped so Flutter can keep presenting their live
@@ -1818,14 +1596,8 @@ pub(super) fn toggle_always_on_top_focused_toplevel(state: &mut RuntimeState) ->
         record.pinned
     };
     if let Some(window) = client_window {
-        let frontend = state.frontend_mut();
-        // Pinned windows are floating overlays in every layout. Reconcile
-        // immediately so pinning collapses the vacated tile and restores the
-        // saved stacking rectangle, while unpinning enrolls the current
-        // floating rectangle as the next restore geometry.
-        frontend.reconcile_window_layout(&window);
         if pinned {
-            frontend.raise_window(&window, true);
+            state.frontend_mut().raise_window(&window, true);
         }
     }
     state.scene_sync.mark_dirty();
@@ -1953,8 +1725,8 @@ fn close_window(window: &Window) -> bool {
     if let Some(x11) = window.x11_surface() {
         let class = x11.class();
         let title = x11.title();
-        let is_steam = class.eq_ignore_ascii_case("steam")
-            || class.eq_ignore_ascii_case("steamwebhelper");
+        let is_steam =
+            class.eq_ignore_ascii_case("steam") || class.eq_ignore_ascii_case("steamwebhelper");
         if is_steam && (title.contains("Big Picture") || title.eq_ignore_ascii_case("steam")) {
             let _ = std::process::Command::new("/usr/local/bin/steam")
                 .arg("-shutdown")
@@ -1972,47 +1744,6 @@ fn close_window(window: &Window) -> bool {
 struct ShellGeometryTransition {
     target: Rectangle<i32, Logical>,
     action: WindowAction,
-    arrange_layout: bool,
-}
-
-#[cfg(feature = "flutter")]
-fn toggle_scrolling_layout_maximize(state: &mut RuntimeState, window: &Window) -> bool {
-    let presentation = state.frontend().managed_window_presentation(window);
-    if !presentation.fullscreen && state.frontend().window_geometry_locked(window) {
-        return true;
-    }
-
-    let maximized = {
-        let frontend = state.frontend_mut();
-        let Some(root) = frontend.window_root_surface(window) else {
-            return false;
-        };
-        let surface_id = root.id();
-        let maximized = presentation.fullscreen || !frontend.window_is_layout_maximized(window);
-        let layout_maximized = frontend.window_is_layout_maximized(window);
-        if layout_maximized != maximized && !frontend.set_layout_window_maximized(window, maximized)
-        {
-            return true;
-        }
-        if presentation.fullscreen {
-            frontend.take_shell_presentation(&surface_id);
-            frontend.clear_restore_geometry(&surface_id);
-            clear_client_geometry_constraints(window);
-        }
-        frontend.arrange_layout_windows();
-        maximized
-    };
-    queue_window_action_for_window(
-        state,
-        window,
-        if maximized {
-            WindowAction::Maximize
-        } else {
-            WindowAction::Restore
-        },
-    );
-    state.scene_sync.mark_dirty();
-    true
 }
 
 #[cfg(feature = "flutter")]
@@ -2043,7 +1774,6 @@ fn resolve_fixed_maximize_transition(
             ShellGeometryTransition {
                 target: bound_geometry_size(geometry),
                 action: WindowAction::Restore,
-                arrange_layout: frontend.window_is_layout_managed(window),
             }
         }
         Some(ShellFixedMaximizeTransition::SelectMaximized {
@@ -2068,7 +1798,6 @@ fn resolve_fixed_maximize_transition(
             ShellGeometryTransition {
                 target,
                 action: WindowAction::Maximize,
-                arrange_layout: false,
             }
         }
         None if client.fullscreen => {
@@ -2083,7 +1812,6 @@ fn resolve_fixed_maximize_transition(
             ShellGeometryTransition {
                 target,
                 action: WindowAction::Maximize,
-                arrange_layout: false,
             }
         }
         None if client.maximized => {
@@ -2093,7 +1821,6 @@ fn resolve_fixed_maximize_transition(
             ShellGeometryTransition {
                 target: bound_geometry_size(normal_geometry),
                 action: WindowAction::Restore,
-                arrange_layout: frontend.window_is_layout_managed(window),
             }
         }
         None => {
@@ -2106,7 +1833,6 @@ fn resolve_fixed_maximize_transition(
             ShellGeometryTransition {
                 target,
                 action: WindowAction::Maximize,
-                arrange_layout: false,
             }
         }
     };
@@ -2114,8 +1840,7 @@ fn resolve_fixed_maximize_transition(
 }
 
 #[cfg(feature = "flutter")]
-/// Applies SUPER+W maximize. Scrolling layouts own maximize in their retained
-/// node; fixed layouts own it in the window's shell presentation record.
+/// Applies SUPER+W maximize.
 pub(super) fn toggle_shell_maximize_focused_toplevel(state: &mut RuntimeState) -> bool {
     if let Some(window_id) = focused_local_window(state) {
         queue_local_window_action(state, window_id, WindowAction::ToggleMaximize);
@@ -2124,21 +1849,22 @@ pub(super) fn toggle_shell_maximize_focused_toplevel(state: &mut RuntimeState) -
     let Some(window) = focused_window(state) else {
         return false;
     };
-    let client = ManagedWindow::new(&window)
+    toggle_shell_maximize(state, &window)
+}
+
+#[cfg(feature = "flutter")]
+fn toggle_shell_maximize(state: &mut RuntimeState, window: &Window) -> bool {
+    let client = ManagedWindow::new(window)
         .map(|window| window.facts().client_state)
         .unwrap_or_default();
 
-    let scrolling_maximize = state.frontend().window_is_scrolling_layout_managed(&window);
-    if scrolling_maximize {
-        return toggle_scrolling_layout_maximize(state, &window);
-    }
     let frontend = state.frontend();
-    let presentation = frontend.managed_window_presentation(&window);
-    if !presentation.fullscreen && frontend.window_geometry_locked(&window) {
+    let presentation = frontend.managed_window_presentation(window);
+    if !presentation.fullscreen && frontend.window_geometry_locked(window) {
         return true;
     }
 
-    let transition = resolve_fixed_maximize_transition(state.frontend_mut(), &window, client);
+    let transition = resolve_fixed_maximize_transition(state.frontend_mut(), window, client);
     let Some(transition) = transition else {
         return false;
     };
@@ -2147,17 +1873,514 @@ pub(super) fn toggle_shell_maximize_focused_toplevel(state: &mut RuntimeState) -
     } else {
         WindowGeometryAuthority::Pending
     };
-    configure_shell_owned_geometry(state, &window, transition.target, authority);
-    if transition.arrange_layout {
-        state.frontend_mut().arrange_layout_windows();
-    }
-    state.frontend_mut().remember_window_placement(&window);
+    configure_shell_owned_geometry(state, window, transition.target, authority);
+    state.frontend_mut().remember_window_placement(window);
     // State-setting actions are deliberate here. If Flutter is still
     // reconciling a fresh window snapshot, an idempotent Restore/Maximize
     // cannot invert the shell state the compositor just applied.
-    queue_window_action_for_window(state, &window, transition.action);
+    queue_window_action_for_window(state, window, transition.action);
     state.scene_sync.mark_dirty();
     true
+}
+
+/// Where a maximized window goes when its title bar is dragged off: its own
+/// size back, with the pointer at the same share of the bar.
+#[cfg(feature = "flutter")]
+fn dragged_off_maximized(
+    maximized: Rectangle<i32, Logical>,
+    normal: Size<i32, Logical>,
+    pointer: Point<f64, Logical>,
+) -> Rectangle<i32, Logical> {
+    let share = ((pointer.x - f64::from(maximized.loc.x)) / f64::from(maximized.size.w.max(1)))
+        .clamp(0.0, 1.0);
+    Rectangle::new(
+        Point::from((
+            (pointer.x - share * f64::from(normal.w)).round() as i32,
+            maximized.loc.y,
+        )),
+        normal,
+    )
+}
+
+/// A window put on a half of its output.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SnappedWindow {
+    side: SnapSide,
+    /// Where it was put. Anywhere else, it was moved or resized since.
+    target: Rectangle<i32, Logical>,
+    restore: Rectangle<i32, Logical>,
+}
+
+/// One half of the room windows have.
+#[cfg(feature = "flutter")]
+fn half_of(area: Rectangle<i32, Logical>, side: SnapSide) -> Rectangle<i32, Logical> {
+    let left = area.size.w / 2;
+    match side {
+        SnapSide::Left => Rectangle::new(area.loc, (left, area.size.h).into()),
+        SnapSide::Right => Rectangle::new(
+            (area.loc.x + left, area.loc.y).into(),
+            (area.size.w - left, area.size.h).into(),
+        ),
+    }
+}
+
+/// Where a snapped window goes back to. One that opened as large as the half,
+/// where it was closed, gets a size of its own in the middle.
+#[cfg(feature = "flutter")]
+fn restore_beside_half(
+    restore: Rectangle<i32, Logical>,
+    half: Rectangle<i32, Logical>,
+    area: Rectangle<i32, Logical>,
+) -> Rectangle<i32, Logical> {
+    const NEAR: i32 = 8;
+    if (restore.size.w - half.size.w).abs() > NEAR || (restore.size.h - half.size.h).abs() > NEAR {
+        return restore;
+    }
+    let size = Size::from((area.size.w * 11 / 20, area.size.h * 7 / 10));
+    Rectangle::new(
+        Point::from((
+            area.loc.x + (area.size.w - size.w) / 2,
+            area.loc.y + (area.size.h - size.h) / 2,
+        )),
+        size,
+    )
+}
+
+/// The edge a pointer dragging a window has reached.
+#[cfg(feature = "flutter")]
+fn snap_zone_at(output: Rectangle<i32, Logical>, pointer: Point<f64, Logical>) -> Option<SnapZone> {
+    const SIDE: f64 = 24.0;
+    const TOP: f64 = 8.0;
+    let output = output.to_f64();
+    if !output.contains(pointer) {
+        return None;
+    }
+    if pointer.x < output.loc.x + SIDE {
+        Some(SnapZone::Half(SnapSide::Left))
+    } else if pointer.x >= output.loc.x + output.size.w - SIDE {
+        Some(SnapZone::Half(SnapSide::Right))
+    } else if pointer.y < output.loc.y + TOP {
+        Some(SnapZone::Maximize)
+    } else {
+        None
+    }
+}
+
+/// Where a window being dragged goes if it is let go at `pointer`. Only on a
+/// desk, and only where windows are placed freely.
+#[cfg(feature = "flutter")]
+pub(crate) fn drag_snap_zone(
+    state: &RuntimeState,
+    window: &Window,
+    pointer: Point<f64, Logical>,
+) -> Option<SnapZone> {
+    let frontend = state.frontend();
+    if frontend.window_geometry_locked(window) {
+        return None;
+    }
+    let under = Rectangle::new(
+        Point::from((pointer.x.floor() as i32, pointer.y.floor() as i32)),
+        Size::from((1, 1)),
+    );
+    let output = frontend.output_for_geometry(under)?;
+    if !frontend.output_is_desk(output) {
+        return None;
+    }
+    snap_zone_at(frontend.space.output_geometry(&output.output)?, pointer)
+}
+
+/// The dragged window was let go on an edge; `from` is where it was before.
+#[cfg(feature = "flutter")]
+pub(crate) fn finish_snap_drag(
+    state: &mut RuntimeState,
+    window: &Window,
+    zone: SnapZone,
+    from: Rectangle<i32, Logical>,
+) {
+    match zone {
+        SnapZone::Half(side) => {
+            snap_window(state, window, side, Some(from));
+        }
+        SnapZone::Maximize => {
+            state
+                .frontend_mut()
+                .set_window_geometry_target(window, from);
+            toggle_shell_maximize(state, window);
+        }
+    }
+}
+
+#[cfg(feature = "flutter")]
+fn snapped_window(frontend: &WaylandFrontend, window: &Window) -> Option<SnappedWindow> {
+    let root = frontend.window_root_surface(window)?;
+    let snapped = frontend.window_record_for_surface(&root.id())?.snapped?;
+    (snapped.target == frontend.window_geometry_target(window)).then_some(snapped)
+}
+
+/// Puts a window on a half of its output, and remembers where it was.
+#[cfg(feature = "flutter")]
+fn snap_window(
+    state: &mut RuntimeState,
+    window: &Window,
+    side: SnapSide,
+    from: Option<Rectangle<i32, Logical>>,
+) -> bool {
+    let presentation = state.frontend().managed_window_presentation(window);
+    {
+        let frontend = state.frontend();
+        if presentation.fullscreen
+            || (!presentation.maximized && frontend.window_geometry_locked(window))
+            || frontend.window_on_phone(window)
+        {
+            return false;
+        }
+    }
+    let before = snapped_window(state.frontend(), window);
+    if presentation.maximized && !toggle_shell_maximize(state, window) {
+        return false;
+    }
+    let frontend = state.frontend_mut();
+    let current = frontend.window_geometry_target(window);
+    let restore = from
+        .or_else(|| before.map(|snapped| snapped.restore))
+        .or_else(|| snapped_window(frontend, window).map(|snapped| snapped.restore))
+        .unwrap_or(current);
+    let Some(output) = frontend
+        .output_for_geometry(current)
+        .map(|entry| entry.output.clone())
+    else {
+        return false;
+    };
+    let Some(output_geometry) = frontend.space.output_geometry(&output) else {
+        return false;
+    };
+    let area = frontend.maximize_work_area(Some(&output), output_geometry);
+    let target = shell_content_geometry(half_of(area, side), frontend.shell_frame_in_place(window));
+    let restore = restore_beside_half(restore, target, area);
+    place_window(state, window, target);
+    let frontend = state.frontend_mut();
+    if let Some(surface_id) = frontend.window_root_surface(window).map(|root| root.id())
+        && let Some(record) = frontend.ensure_window_record_for_surface(&surface_id)
+    {
+        record.snapped = Some(SnappedWindow {
+            side,
+            target,
+            restore,
+        });
+    }
+    true
+}
+
+/// Gives a window a new place at once, and tells the shell.
+#[cfg(feature = "flutter")]
+fn place_window(state: &mut RuntimeState, window: &Window, target: Rectangle<i32, Logical>) {
+    configure_shell_owned_geometry(state, window, target, WindowGeometryAuthority::Pending);
+    state.frontend_mut().remember_window_placement(window);
+    queue_window_placement(
+        state,
+        window,
+        target,
+        WindowPlacementPhase::End,
+        WindowPlacementChange::Resize,
+    );
+    state.scene_sync.mark_dirty();
+}
+
+/// Fits maximized windows and halves to a work area that changed, on a desk
+/// where windows are placed freely.
+#[cfg(feature = "flutter")]
+pub(crate) fn refit_desk_windows(state: &mut RuntimeState) {
+    let frontend = state.frontend();
+    let refits = frontend
+        .space
+        .elements()
+        .filter_map(|window| {
+            if frontend.window_on_phone(window) {
+                return None;
+            }
+            let current = frontend.window_geometry_target(window);
+            let presentation = frontend.managed_window_presentation(window);
+            if presentation.fullscreen {
+                return None;
+            }
+            if presentation.maximized {
+                let target = shell_maximized_geometry(frontend, window, current)?;
+                return (target != current).then(|| (window.clone(), target, None));
+            }
+            let snapped = snapped_window(frontend, window)?;
+            let output = frontend.output_for_geometry(current)?;
+            let area = frontend.maximize_work_area(Some(&output.output), output.logical_geometry);
+            let target = shell_content_geometry(
+                half_of(area, snapped.side),
+                frontend.shell_frame_in_place(window),
+            );
+            (target != current).then(|| {
+                (
+                    window.clone(),
+                    target,
+                    Some(SnappedWindow { target, ..snapped }),
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+    for (window, target, snapped) in refits {
+        let Some(snapped) = snapped else {
+            // The shell fits its own picture of a maximized window.
+            configure_shell_owned_geometry(
+                state,
+                &window,
+                target,
+                WindowGeometryAuthority::Pending,
+            );
+            continue;
+        };
+        place_window(state, &window, target);
+        let frontend = state.frontend_mut();
+        if let Some(surface_id) = frontend.window_root_surface(&window).map(|root| root.id())
+            && let Some(record) = frontend.ensure_window_record_for_surface(&surface_id)
+        {
+            record.snapped = Some(snapped);
+        }
+    }
+}
+
+/// Super with an arrow, on a desk where windows are placed freely: to a half,
+/// larger, or smaller. False leaves the keys to moving the focus.
+#[cfg(feature = "flutter")]
+pub(super) fn arrange_focused_toplevel(
+    state: &mut RuntimeState,
+    direction: Direction,
+) -> bool {
+    let Some(window) = focused_window(state) else {
+        return false;
+    };
+    let (presentation, snapped) = {
+        let frontend = state.frontend();
+        if !frontend.phone_with_desk()
+            || frontend.window_on_phone(&window)
+        {
+            return false;
+        }
+        (
+            frontend.managed_window_presentation(&window),
+            snapped_window(frontend, &window),
+        )
+    };
+    if presentation.fullscreen {
+        return true;
+    }
+    match direction {
+        Direction::Left | Direction::Right => {
+            let side = if direction == Direction::Left {
+                SnapSide::Left
+            } else {
+                SnapSide::Right
+            };
+            match snapped {
+                Some(snapped) if snapped.side == side => {}
+                Some(snapped) if !presentation.maximized => {
+                    place_window(state, &window, snapped.restore);
+                }
+                _ => {
+                    snap_window(state, &window, side, None);
+                }
+            }
+        }
+        Direction::Up => {
+            if !presentation.maximized {
+                toggle_shell_maximize(state, &window);
+            }
+        }
+        Direction::Down => {
+            if presentation.maximized {
+                toggle_shell_maximize(state, &window);
+            } else if let Some(snapped) = snapped {
+                place_window(state, &window, snapped.restore);
+            } else {
+                minimize_focused_toplevel(state);
+            }
+        }
+    }
+    true
+}
+
+/// The user started dragging a window by the title bar the shell draws. The
+/// press went to Flutter; from here the compositor moves the window with the
+/// pointer until the button is let go.
+#[cfg(feature = "flutter")]
+fn begin_title_bar_move(state: &mut RuntimeState, window: &Window) {
+    move_desk_window(state, window, None);
+}
+
+/// The shell's title bar and edges under a finger: it carries the window
+/// from here as the pointer would.
+#[cfg(feature = "flutter")]
+fn adopt_shell_touch(state: &mut RuntimeState, window: &Window) {
+    if state.flutter_input.pointer_captured() || !state.frontend().window_on_desk(window) {
+        return;
+    }
+    if let Some((slot, position)) = super::input::single_shell_touch(state) {
+        super::input::adopt_touch_drag(state, slot, position);
+    }
+}
+
+/// Whether the shell has the mouse button down, or a finger was adopted.
+#[cfg(feature = "flutter")]
+fn window_hold_captured(state: &RuntimeState) -> bool {
+    state.flutter_input.pointer_captured() || state.frontend().touch_pointer.dragging()
+}
+
+/// Moves a window on a monitor with the pointer. `client_button` is the
+/// button held on the app's own title bar, if the press went to the app.
+#[cfg(feature = "flutter")]
+pub(super) fn move_desk_window(
+    state: &mut RuntimeState,
+    window: &Window,
+    client_button: Option<u32>,
+) {
+    const BTN_LEFT: u32 = 0x110;
+    if client_button.is_none() {
+        adopt_shell_touch(state, window);
+    }
+    let (pointer, position, on_phone, fullscreen, maximized) = {
+        let frontend = state.frontend();
+        let presentation = frontend.managed_window_presentation(window);
+        (
+            frontend.seat.get_pointer().expect("seat has no pointer"),
+            frontend.pointer_location,
+            frontend.window_on_phone(window),
+            presentation.fullscreen,
+            presentation.maximized,
+        )
+    };
+    // Let go before the request arrived, or not a pointer: nothing to follow.
+    // The press on an app's own bar holds the pointer for the app until now.
+    let held = client_button.is_some() || (window_hold_captured(state) && !pointer.is_grabbed());
+    info!(
+        held,
+        on_phone, fullscreen, maximized, "window asked to be moved"
+    );
+    if !held || on_phone || fullscreen {
+        return;
+    }
+    let serial = SERIAL_COUNTER.next_serial();
+    activate_window(state, window, serial);
+    if maximized {
+        let from = state.frontend().window_geometry_target(window);
+        if !toggle_shell_maximize(state, window) {
+            return;
+        }
+        let normal = state.frontend().window_geometry_target(window).size;
+        configure_shell_owned_geometry(
+            state,
+            window,
+            dragged_off_maximized(from, normal, position),
+            WindowGeometryAuthority::Pending,
+        );
+    }
+    if let Some(snapped) = snapped_window(state.frontend(), window) {
+        configure_shell_owned_geometry(
+            state,
+            window,
+            dragged_off_maximized(snapped.target, snapped.restore.size, position),
+            WindowGeometryAuthority::Pending,
+        );
+    }
+    if client_button.is_none() {
+        state.flutter_input.cancel_device_lifecycles(true, false);
+    }
+    let geometry = state.frontend().window_geometry_target(window);
+    state
+        .frontend_mut()
+        .set_compositor_pointer_grab_active(true);
+    queue_window_placement(
+        state,
+        window,
+        geometry,
+        WindowPlacementPhase::Begin,
+        WindowPlacementChange::Move,
+    );
+    let start_data = smithay::input::pointer::GrabStartData {
+        focus: None,
+        button: client_button.unwrap_or(BTN_LEFT),
+        location: position,
+    };
+    pointer.set_grab(
+        state,
+        super::super::window_grab::MoveSurfaceGrab::new_compositor(
+            start_data,
+            window.clone(),
+            geometry.loc,
+        ),
+        serial,
+        smithay::input::pointer::Focus::Clear,
+    );
+    state.scene_sync.mark_dirty();
+}
+
+/// The user holds a window by an edge the shell offers. As with the title bar,
+/// the press went to Flutter, and the compositor follows the pointer from here.
+#[cfg(feature = "flutter")]
+fn begin_edge_resize(
+    state: &mut RuntimeState,
+    window: &Window,
+    edges: super::super::window_grab::ResizeEdges,
+) {
+    const BTN_LEFT: u32 = 0x110;
+    adopt_shell_touch(state, window);
+    let (pointer, position, on_phone, presentation) = {
+        let frontend = state.frontend();
+        (
+            frontend.seat.get_pointer().expect("seat has no pointer"),
+            frontend.pointer_location,
+            frontend.window_on_phone(window),
+            frontend.managed_window_presentation(window),
+        )
+    };
+    if !window_hold_captured(state)
+        || pointer.is_grabbed()
+        || on_phone
+        || presentation.fullscreen
+        || presentation.maximized
+        || !state.frontend().window_accepts_grab_updates(window)
+    {
+        return;
+    }
+    let serial = SERIAL_COUNTER.next_serial();
+    activate_window(state, window, serial);
+    state.flutter_input.cancel_device_lifecycles(true, false);
+    let geometry = state.frontend().window_geometry_target(window);
+    state
+        .frontend_mut()
+        .set_compositor_pointer_grab_active(true);
+    queue_window_placement(
+        state,
+        window,
+        geometry,
+        WindowPlacementPhase::Begin,
+        WindowPlacementChange::Resize,
+    );
+    state
+        .frontend()
+        .prepare_window_interactive_resize(window, geometry.size, false);
+    let start_data = smithay::input::pointer::GrabStartData {
+        focus: None,
+        button: BTN_LEFT,
+        location: position,
+    };
+    pointer.set_grab(
+        state,
+        super::super::window_grab::ResizeSurfaceGrab::new_compositor(
+            start_data,
+            window.clone(),
+            edges,
+            geometry.loc,
+            geometry.size,
+        ),
+        serial,
+        smithay::input::pointer::Focus::Clear,
+    );
+    state.scene_sync.mark_dirty();
 }
 
 #[cfg(feature = "flutter")]
@@ -2332,42 +2555,19 @@ fn resolve_shell_fullscreen_exit(
         Some(ShellFullscreenExit::Normal { geometry }) => ShellGeometryTransition {
             target: bound_geometry_size(geometry),
             action: WindowAction::Restore,
-            arrange_layout: frontend.window_is_layout_managed(window),
         },
         Some(ShellFullscreenExit::Maximized {
             normal_geometry,
             geometry,
-            layout_owned,
         }) => {
-            if layout_owned && frontend.window_is_scrolling_layout_managed(window) {
-                frontend.set_layout_window_maximized(window, true);
-                ShellGeometryTransition {
-                    target: bound_geometry_size(geometry),
-                    action: WindowAction::Maximize,
-                    arrange_layout: true,
-                }
-            } else {
-                let target = if layout_owned {
-                    let Some(target) = shell_maximized_geometry(frontend, window, normal_geometry)
-                    else {
-                        if let Some(presentation) = shell_presentation {
-                            frontend.set_shell_presentation(&surface_id, presentation);
-                        }
-                        return None;
-                    };
-                    target
-                } else {
-                    bound_geometry_size(geometry)
-                };
-                frontend.set_shell_presentation(
-                    &surface_id,
-                    ShellWindowPresentation::Maximized { normal_geometry },
-                );
-                ShellGeometryTransition {
-                    target,
-                    action: WindowAction::Maximize,
-                    arrange_layout: false,
-                }
+            let target = bound_geometry_size(geometry);
+            frontend.set_shell_presentation(
+                &surface_id,
+                ShellWindowPresentation::Maximized { normal_geometry },
+            );
+            ShellGeometryTransition {
+                target,
+                action: WindowAction::Maximize,
             }
         }
         None if let Some(ShellWindowPresentation::Maximized { normal_geometry }) =
@@ -2387,22 +2587,15 @@ fn resolve_shell_fullscreen_exit(
             ShellGeometryTransition {
                 target,
                 action: WindowAction::Maximize,
-                arrange_layout: false,
             }
         }
         None => {
             let target = frontend
                 .take_restore_geometry(&surface_id)
                 .unwrap_or(current);
-            let layout_maximized = frontend.window_is_layout_maximized(window);
             ShellGeometryTransition {
                 target: bound_geometry_size(target),
-                action: if layout_maximized {
-                    WindowAction::Maximize
-                } else {
-                    WindowAction::Restore
-                },
-                arrange_layout: frontend.window_is_layout_managed(window),
+                action: WindowAction::Restore,
             }
         }
     };
@@ -2412,27 +2605,13 @@ fn resolve_shell_fullscreen_exit(
 #[cfg(feature = "flutter")]
 fn resolve_shell_fullscreen_entry(
     frontend: &mut WaylandFrontend,
-    window: &Window,
     root: &WlSurface,
     current: Rectangle<i32, Logical>,
     client: ClientWindowState,
 ) -> Option<ShellGeometryTransition> {
-    let assigned_output = frontend
-        .managed_layout_space(window)
-        .map(|space| space.output);
-    let target = assigned_output
-        .and_then(|output| {
-            frontend
-                .outputs
-                .iter()
-                .find(|entry| entry.id == output)
-                .map(|entry| entry.logical_geometry)
-        })
-        .or_else(|| {
-            frontend
-                .output_for_geometry(current)
-                .map(|entry| entry.logical_geometry)
-        })?;
+    let target = frontend
+        .output_for_geometry(current)
+        .map(|entry| entry.logical_geometry)?;
 
     let surface_id = root.id();
     let previous = frontend.take_shell_presentation(&surface_id).or_else(|| {
@@ -2444,20 +2623,13 @@ fn resolve_shell_fullscreen_entry(
                     .unwrap_or(current),
             })
     });
-    let layout_normal_geometry = frontend.window_is_layout_maximized(window).then(|| {
-        frontend
-            .window_record_for_surface(&surface_id)
-            .and_then(|record| record.layout_restore_geometry)
-            .unwrap_or(current)
-    });
     frontend.set_shell_presentation(
         &surface_id,
-        ShellWindowPresentation::fullscreen(current, previous, layout_normal_geometry),
+        ShellWindowPresentation::fullscreen(current, previous),
     );
     Some(ShellGeometryTransition {
         target,
         action: WindowAction::Fullscreen,
-        arrange_layout: false,
     })
 }
 
@@ -2501,27 +2673,22 @@ pub(super) fn toggle_shell_fullscreen_focused_toplevel(state: &mut RuntimeState)
         if presentation.fullscreen {
             resolve_shell_fullscreen_exit(frontend, &window, &root, current)
         } else {
-            resolve_shell_fullscreen_entry(frontend, &window, &root, current, client)
+            resolve_shell_fullscreen_entry(frontend, &root, current, client)
         }
     };
     let Some(transition) = transition else {
         return false;
     };
 
-    if transition.arrange_layout {
-        clear_client_geometry_constraints(&window);
-        state.frontend_mut().arrange_layout_windows();
+    let authority = if matches!(
+        transition.action,
+        WindowAction::Fullscreen | WindowAction::Maximize
+    ) {
+        WindowGeometryAuthority::Shell
     } else {
-        let authority = if matches!(
-            transition.action,
-            WindowAction::Fullscreen | WindowAction::Maximize
-        ) {
-            WindowGeometryAuthority::Shell
-        } else {
-            WindowGeometryAuthority::Pending
-        };
-        configure_shell_owned_geometry(state, &window, transition.target, authority);
-    }
+        WindowGeometryAuthority::Pending
+    };
+    configure_shell_owned_geometry(state, &window, transition.target, authority);
     state.frontend_mut().remember_window_placement(&window);
     queue_window_action_for_window(state, &window, transition.action);
     state.scene_sync.mark_dirty();
@@ -2582,7 +2749,6 @@ fn resolve_entering_client_state_target(
     request: &ManagedClientStateRequest,
     kind: ClientStateRequestKind,
     current: Rectangle<i32, Logical>,
-    scrolling_layout_maximize: bool,
 ) -> Option<(Rectangle<i32, Logical>, Option<wl_output::WlOutput>)> {
     let requested_output_resource = request.fullscreen_output();
     let (output, monitor, fullscreen_output) = {
@@ -2600,15 +2766,6 @@ fn resolve_entering_client_state_target(
             .and_then(|_| requested_output_resource.cloned());
         let output = requested_output
             .or_else(|| {
-                frontend.managed_layout_space(window).and_then(|space| {
-                    frontend
-                        .outputs
-                        .iter()
-                        .find(|entry| entry.id == space.output)
-                        .map(|entry| entry.output.clone())
-                })
-            })
-            .or_else(|| {
                 frontend
                     .output_for_geometry(current)
                     .map(|entry| entry.output.clone())
@@ -2622,17 +2779,10 @@ fn resolve_entering_client_state_target(
     }
 
     debug_assert_eq!(kind, ClientStateRequestKind::Maximize);
-    if scrolling_layout_maximize
-        && let Some(target) = state.frontend_mut().layout_target_for_window(window)
-    {
-        return Some((target, fullscreen_output));
-    }
-
     let frontend = state.frontend();
     let target = maximized_shell_content_geometry(
         frontend.maximize_work_area(Some(&output), monitor),
-        shell_draws_server_frame(window),
-        frontend.window_layout_manages_geometry(),
+        frontend.shell_frame_in_place(window),
     );
     Some((target, fullscreen_output))
 }
@@ -2683,10 +2833,7 @@ fn apply_client_state_geometry(
         return;
     }
 
-    let layout_managed = state.frontend().window_is_layout_managed(window);
-    if layout_managed {
-        state.frontend_mut().arrange_layout_windows();
-    } else if let Some(restore) = restore {
+    if let Some(restore) = restore {
         state
             .frontend_mut()
             .set_window_geometry_target(window, restore);
@@ -2738,6 +2885,31 @@ pub(super) fn apply_managed_client_state_request(
         return true;
     }
 
+    // On a monitor an app that maximizes itself takes the way of the shell's
+    // own button, which remembers the size to go back to.
+    #[cfg(feature = "flutter")]
+    if let ManagedClientStateRequest::Maximize | ManagedClientStateRequest::Unmaximize = request
+        && window.toplevel().is_some()
+        && state.frontend().window_on_desk(window)
+    {
+        let frontend = state.frontend();
+        let presentation = frontend.managed_window_presentation(window);
+        let size = frontend.window_geometry_target(window).size;
+        let wanted = matches!(request, ManagedClientStateRequest::Maximize);
+        if !presentation.fullscreen && size.w > 0 && size.h > 0 {
+            if presentation.maximized == wanted {
+                // The app still waits for an answer.
+                if let Some(toplevel) = window.toplevel()
+                    && toplevel.is_initial_configure_sent()
+                {
+                    toplevel.send_configure();
+                }
+                return true;
+            }
+            return toggle_shell_maximize(state, window);
+        }
+    }
+
     #[cfg(feature = "flutter")]
     if let Some(exact) = state
         .wayland
@@ -2745,26 +2917,6 @@ pub(super) fn apply_managed_client_state_request(
         .and_then(|frontend| frontend.exact_window_geometry(window))
     {
         configure_shell_owned_geometry(state, window, exact, WindowGeometryAuthority::Exact);
-        state.scene_sync.mark_dirty();
-        return true;
-    }
-
-    let scrolling_layout_maximize =
-        matches!(
-            request,
-            ManagedClientStateRequest::Maximize | ManagedClientStateRequest::Unmaximize
-        ) && state.frontend().window_is_scrolling_layout_managed(window);
-    if scrolling_layout_maximize {
-        let maximized = matches!(request, ManagedClientStateRequest::Maximize);
-        state
-            .frontend_mut()
-            .set_layout_window_maximized(window, maximized);
-    } else if matches!(request, ManagedClientStateRequest::Maximize)
-        && state.frontend().window_is_layout_managed(window)
-    {
-        // Fixed managed layouts continue rejecting client maximize rather
-        // than letting a screen-sized overlay obscure their remaining tiles.
-        state.frontend_mut().arrange_layout_windows();
         state.scene_sync.mark_dirty();
         return true;
     }
@@ -2805,7 +2957,6 @@ pub(super) fn apply_managed_client_state_request(
             &request,
             kind,
             current,
-            scrolling_layout_maximize,
         ) else {
             return false;
         };
@@ -2838,9 +2989,6 @@ pub(super) fn apply_managed_client_state_request(
     }
 
     apply_client_state_geometry(state, window, target, restore, unconstrained_after);
-    if scrolling_layout_maximize {
-        state.frontend_mut().arrange_layout_windows();
-    }
     #[cfg(feature = "flutter")]
     publish_client_state_to_shell(state, window);
     state.scene_sync.mark_dirty();
@@ -2855,10 +3003,6 @@ pub(super) fn managed_client_grab_allowed(state: &RuntimeState, window: &Window)
     if facts.override_redirect
         || facts.client_state.fullscreen
         || facts.client_state.maximized
-        || state
-            .wayland
-            .as_ref()
-            .is_some_and(|frontend| frontend.window_is_layout_managed(window))
     {
         return false;
     }
@@ -2894,13 +3038,9 @@ pub(super) fn apply_managed_minimize(
         .frontend_mut()
         .set_surface_minimized(root.id(), minimized);
     if minimized {
-        state
-            .frontend_mut()
-            .remove_window_from_layout(window, false);
         release_window_focus(state, window);
         queue_window_action_for_window(state, window, WindowAction::Minimize);
     } else {
-        state.frontend_mut().reconcile_window_layout(window);
         queue_window_action_for_window(state, window, WindowAction::Restore);
     }
     state.scene_sync.mark_dirty();
@@ -2961,14 +3101,13 @@ pub(crate) fn finalize_topology_window_reconciliation(
         }
         let frontend = state.frontend_mut();
         changed |= frontend.set_surface_minimized(root.id(), true);
-        changed |= frontend.detach_window_from_layout(&window, false);
         release_window_focus(state, &window);
     }
 
     changed |= state
         .wayland
         .as_mut()
-        .is_some_and(WaylandFrontend::arrange_layout_windows);
+        .is_some_and(WaylandFrontend::arrange_phone_windows);
     if changed {
         state.scene_sync.mark_dirty();
     }
@@ -2979,8 +3118,8 @@ mod tests {
     use smithay::utils::{Logical, Point, Rectangle, Size};
 
     use super::{
-        authoritative_geometry_rejects_configure, configured_window_size,
-        maximized_shell_content_geometry,
+        ShellFrame, authoritative_geometry_rejects_configure, configured_window_size,
+        maximized_shell_content_geometry, shell_content_geometry,
     };
 
     #[cfg(feature = "flutter")]
@@ -3043,14 +3182,84 @@ mod tests {
     }
 
     #[test]
-    fn managed_layout_maximize_reserves_the_shell_frame() {
+    fn a_maximized_window_takes_the_room_of_its_border() {
         let frame = rect(8, 40, 1904, 1032);
 
         assert_eq!(
-            maximized_shell_content_geometry(frame, true, true),
-            rect(9, 41, 1902, 1030),
+            maximized_shell_content_geometry(frame, ShellFrame::Border),
+            frame
         );
-        assert_eq!(maximized_shell_content_geometry(frame, true, false), frame,);
-        assert_eq!(maximized_shell_content_geometry(frame, false, true), frame,);
+        assert_eq!(
+            maximized_shell_content_geometry(frame, ShellFrame::None),
+            frame
+        );
+    }
+
+    #[test]
+    fn a_title_bar_keeps_its_room_above_the_window() {
+        let frame = rect(0, 0, 1920, 1012);
+        assert_eq!(
+            shell_content_geometry(frame, ShellFrame::TitleBar),
+            rect(1, 40, 1918, 971),
+        );
+        // Maximized, only the bar stays.
+        assert_eq!(
+            maximized_shell_content_geometry(frame, ShellFrame::TitleBar),
+            rect(0, 40, 1920, 972),
+        );
+        assert_eq!(
+            shell_content_geometry(frame, ShellFrame::TitleBar.without_title_bar()),
+            rect(1, 1, 1918, 1010),
+        );
+    }
+
+    #[test]
+    fn two_halves_fill_the_room_windows_have() {
+        use super::{SnapSide, half_of};
+        let area = rect(608, 0, 1921, 1012);
+        assert_eq!(half_of(area, SnapSide::Left), rect(608, 0, 960, 1012));
+        assert_eq!(half_of(area, SnapSide::Right), rect(1568, 0, 961, 1012));
+    }
+
+    #[test]
+    fn a_window_that_opened_snapped_gets_a_size_of_its_own() {
+        use super::restore_beside_half;
+        let area = rect(608, 0, 1920, 1012);
+        let half = rect(609, 40, 958, 971);
+        let own = rect(900, 100, 600, 700);
+        assert_eq!(restore_beside_half(own, half, area), own);
+        assert_eq!(
+            restore_beside_half(half, half, area),
+            rect(1040, 152, 1056, 708)
+        );
+    }
+
+    #[test]
+    fn a_dragged_window_snaps_at_the_sides_and_the_top_edge() {
+        use super::{SnapSide, SnapZone, snap_zone_at};
+        let desk = rect(608, 0, 1920, 1080);
+        let at = |x: f64, y: f64| snap_zone_at(desk, (x, y).into());
+        assert_eq!(at(610.0, 500.0), Some(SnapZone::Half(SnapSide::Left)));
+        assert_eq!(at(2527.0, 2.0), Some(SnapZone::Half(SnapSide::Right)));
+        assert_eq!(at(1500.0, 3.0), Some(SnapZone::Maximize));
+        // Holding a title bar at the top is not dropping on the edge.
+        assert_eq!(at(1500.0, 20.0), None);
+        // Past the edge is the phone.
+        assert_eq!(at(600.0, 500.0), None);
+    }
+
+    #[test]
+    fn a_maximized_window_dragged_off_stays_under_the_pointer() {
+        let maximized = rect(608, 40, 1920, 972);
+        let normal = Size::from((800, 600));
+        // Three quarters along the bar, three quarters along the smaller one.
+        assert_eq!(
+            super::dragged_off_maximized(maximized, normal, (2048.0, 20.0).into()),
+            rect(1448, 40, 800, 600),
+        );
+        assert_eq!(
+            super::dragged_off_maximized(maximized, normal, (608.0, 20.0).into()),
+            rect(608, 40, 800, 600),
+        );
     }
 }

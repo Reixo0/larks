@@ -96,7 +96,6 @@ void main() {
       tapToClickEnabled: true,
       naturalScrollEnabled: false,
       scrollSpeedFactor: 1,
-      scrollingLayoutSwipeSpeedFactor: 1,
     );
 
     final bytes = codec.encodeMouseConfiguration(
@@ -129,7 +128,7 @@ void main() {
     );
   });
 
-  test('touchpad request carries and bounds scrolling layout swipe speed', () {
+  test('touchpad request carries and bounds the scrolling speed', () {
     final codec = LarksWireCodec();
     const capabilities = LarksInputDeviceCapabilities(
       revision: 7,
@@ -140,7 +139,6 @@ void main() {
       tapToClickEnabled: true,
       naturalScrollEnabled: false,
       scrollSpeedFactor: 1.5,
-      scrollingLayoutSwipeSpeedFactor: 2.25,
     );
 
     final bytes = codec.encodeTouchpadConfiguration(
@@ -155,26 +153,18 @@ void main() {
     expect(request.kind, SettingsRequestKind.ConfigureTouchpad);
     expect(request.expectedRevision, 7);
     expect(request.touchpad!.scrollSpeedFactor, closeTo(1.5, 0.0001));
-    expect(
-      request.touchpad!.scrollingLayoutSwipeSpeedFactor,
-      closeTo(2.25, 0.0001),
-    );
     expect(request.mouse, isNull);
     expect(
       codec.encodeTouchpadConfiguration(
         requestId: 23,
-        capabilities: capabilities.copyWith(
-          scrollingLayoutSwipeSpeedFactor: 4.001,
-        ),
+        capabilities: capabilities.copyWith(scrollSpeedFactor: 1000),
       ),
       isNull,
     );
     expect(
       codec.encodeTouchpadConfiguration(
         requestId: 24,
-        capabilities: capabilities.copyWith(
-          scrollingLayoutSwipeSpeedFactor: double.nan,
-        ),
+        capabilities: capabilities.copyWith(scrollSpeedFactor: double.nan),
       ),
       isNull,
     );
@@ -201,7 +191,6 @@ void main() {
             tapToClickEnabled: false,
             naturalScrollEnabled: true,
             scrollSpeedFactor: 2.25,
-            scrollingLayoutSwipeSpeedFactor: 1.75,
           ),
         ),
       ),
@@ -222,7 +211,6 @@ void main() {
     expect(capabilities.tapToClickEnabled, isFalse);
     expect(capabilities.naturalScrollEnabled, isTrue);
     expect(capabilities.scrollSpeedFactor, closeTo(2.25, 0.0001));
-    expect(capabilities.scrollingLayoutSwipeSpeedFactor, closeTo(1.75, 0.0001));
   });
 
   test('theme accent is encoded as opaque packed sRGB', () {
@@ -1094,14 +1082,6 @@ void main() {
       ..setUint64(12, 10, Endian.little)
       ..setFloat64(64, double.nan, Endian.little);
     expect(codec.decodePlacement(nanWidth), isNull);
-    final preview = codec.decodePlacement(
-      _placementPacket(
-        sequence: 10,
-        phase: LarksWindowPlacementPhase.begin,
-        change: LarksWindowPlacementChange.layoutPreview,
-      ),
-    );
-    expect(preview?.change, LarksWindowPlacementChange.layoutPreview);
     expect(codec.decodePlacement(ByteData(79)), isNull);
   });
 

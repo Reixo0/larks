@@ -443,7 +443,7 @@ fn adaptive_output(
     minimum_millihz: i32,
 ) -> Result<Option<AdaptiveOutput>, Eligibility> {
     let high = scanout.output.mode;
-    if refresh_millihz(high) <= minimum_millihz + 500 {
+    if scanout.surface.is_virtual() || refresh_millihz(high) <= minimum_millihz + 500 {
         return Ok(None);
     }
     // A mode change on a CRTC that is off needs a modeset: test only once

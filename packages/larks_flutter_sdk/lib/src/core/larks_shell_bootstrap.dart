@@ -1,6 +1,11 @@
 import 'dart:typed_data' show ByteData;
 
-import 'package:flutter/gestures.dart' show GestureBinding;
+import 'package:flutter/gestures.dart'
+    show
+        GestureBinding,
+        PointerDownEvent,
+        PointerPanZoomStartEvent,
+        PointerScrollEvent;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart' show ServicesBinding;
 import 'package:flutter/widgets.dart';
@@ -10,6 +15,7 @@ import '../config/startup_environment.dart';
 import '../desktop/desktop_window_render_telemetry.dart';
 import '../launcher/runtime_paths.dart';
 import '../local_apps/local_flutter_application.dart';
+import 'wheel_glide.dart';
 
 import 'package:larks_flutter_sdk/motion.dart';
 
@@ -68,6 +74,36 @@ class LarksWidgetsBinding extends WidgetsFlutterBinding {
 
   @override
   bool get disableAnimations => animationsRemoved || super.disableAnimations;
+
+  final WheelGlide _wheel = WheelGlide();
+  final Stopwatch _wheelClock = Stopwatch()..start();
+
+  @override
+  void handlePointerEvent(PointerEvent event) {
+    if (event is PointerScrollEvent && !animationsRemoved) {
+      final scheduled = _wheel.going;
+      _wheel.turn(event, _wheelClock.elapsed);
+      super.handlePointerEvent(_wheel.step(_wheelClock.elapsed)!);
+      if (!scheduled) scheduleFrameCallback(_stepWheel);
+      return;
+    }
+    if (event is PointerDownEvent || event is PointerPanZoomStartEvent) {
+      _wheel.stop();
+    }
+    super.handlePointerEvent(event);
+  }
+
+  void _stepWheel(Duration _) {
+    final step = _wheel.step(_wheelClock.elapsed);
+    if (step == null) return;
+    WheelGlide.carrying = true;
+    try {
+      super.handlePointerEvent(step);
+    } finally {
+      WheelGlide.carrying = false;
+    }
+    if (_wheel.going) scheduleFrameCallback(_stepWheel);
+  }
 }
 
 /// Starts a Larks shell with the complete required process configuration.

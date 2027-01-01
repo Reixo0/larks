@@ -249,6 +249,21 @@ impl FlutterRuntime {
         Ok(())
     }
 
+    pub fn send_files_action(
+        &mut self,
+        action: wire::ShellAction,
+        paths: &[String],
+        at: (f64, f64),
+    ) -> Result<(), Box<dyn Error>> {
+        let event = self.wire.encode_files_action(action, paths, at)?;
+        self.host
+            .as_ref()
+            .expect("Flutter runtime is shutting down")
+            .engine()
+            .send_platform_message(wire::TO_FLUTTER_CHANNEL, event)?;
+        Ok(())
+    }
+
     pub fn send_shell_action(
         &mut self,
         action: wire::ShellAction,

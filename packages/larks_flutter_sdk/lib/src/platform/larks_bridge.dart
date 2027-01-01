@@ -211,11 +211,13 @@ class LarksBridge {
     required List<int> monitorIds,
     required double systemBarThickness,
     required double maximizePadding,
+    double oppositeBarThickness = 0,
   }) => _displays.configureSystemBar(
     side: side,
     monitorIds: monitorIds,
     systemBarThickness: systemBarThickness,
     maximizePadding: maximizePadding,
+    oppositeBarThickness: oppositeBarThickness,
   );
 
   /// Publishes the shell's fully resolved accent to larksd. Standalone
@@ -224,8 +226,6 @@ class LarksBridge {
 
   Future<LarksSettingsDocument> readSettingsDocument() =>
       _settingsDocument.readSettingsDocument();
-
-  Future<void> openWallpaperSelector() => _session.openWallpaperSelector();
 
   Future<LarksSettingsDocument> writeSettingsDocument({
     required int expectedRevision,
@@ -329,6 +329,32 @@ class LarksBridge {
 
   void minimizeWindow(LarksWindow window) => _windows.minimizeWindow(window);
 
+  void beginWindowMove(LarksWindow window) => _windows.beginWindowMove(window);
+
+  void beginWindowResize(
+    LarksWindow window, {
+    bool top = false,
+    bool bottom = false,
+    bool left = false,
+    bool right = false,
+  }) => _windows.beginWindowResize(
+    window,
+    top: top,
+    bottom: bottom,
+    left: left,
+    right: right,
+  );
+
+  /// Puts a window on the left or the right half of its output.
+  void snapWindow(LarksWindow window, {required bool left}) =>
+      _windows.snapWindow(window, left: left);
+
+  void toggleFullscreenWindow(LarksWindow window) =>
+      _windows.toggleFullscreenWindow(window);
+
+  void toggleMaximizeWindow(LarksWindow window) =>
+      _windows.toggleMaximizeWindow(window);
+
   void switchWorkspace({required int monitorId, required int workspaceId}) =>
       _windows.switchWorkspace(monitorId: monitorId, workspaceId: workspaceId);
 
@@ -357,44 +383,11 @@ class LarksBridge {
   void moveWindowToOutput(LarksWindow window, {required int monitorId}) =>
       _windows.moveWindowToOutput(window, monitorId: monitorId);
 
-  /// Commits an overview drop onto a possibly hidden workspace. [point] is
-  /// in that workspace's own scene coordinates.
-  void dropWindowOnWorkspace(
-    LarksWindow window, {
-    required int monitorId,
-    required int workspaceId,
-    required Offset point,
-  }) => _windows.dropWindowOnWorkspace(
-    window,
-    monitorId: monitorId,
-    workspaceId: workspaceId,
-    point: point,
-  );
-
-  /// Plans [dropWindowOnWorkspace]; a null [point] ends the preview.
-  void previewWindowDropOnWorkspace(
-    LarksWindow window, {
-    required int monitorId,
-    required int workspaceId,
-    Offset? point,
-  }) => _windows.previewWindowDropOnWorkspace(
-    window,
-    monitorId: monitorId,
-    workspaceId: workspaceId,
-    point: point,
-  );
-
   void configureWindow(
     LarksWindow window,
     Rect contentRect, {
     bool exact = false,
-    bool layoutDrop = false,
-  }) => _windows.configureWindow(
-    window,
-    contentRect,
-    exact: exact,
-    layoutDrop: layoutDrop,
-  );
+  }) => _windows.configureWindow(window, contentRect, exact: exact);
 
   Stream<InputDeckSnapshot> get inputDeckStates => _inputDeck.states;
   void readInputDeck() => unawaited(_inputDeck.read());

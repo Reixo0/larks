@@ -9,7 +9,7 @@ records status.
 Flutter partial repaint is per output buffer. Any damage, such as an animated
 wallpaper texture or a client buffer under glass, re-rasterizes everything
 intersecting it through Impeller, whose per-frame CPU is O(scene)
-(`docs/benchmarks`, render bench 2026-10-14). Shell content that did not change
+(measured 2026-10-14). Shell content that did not change
 is redrawn every frame.
 
 ## Model
@@ -143,8 +143,7 @@ cleared and drawn; `rendered_slice_pixels` is the slices' own rounded extent,
 so the difference is the cost of storage kept larger than the slice.
 `slice_pool_reuses` counts storage a slot took over from another slice in the
 same build instead of allocating. Times are
-raster-thread CPU before the present callback, not GPU time. `tools/larks-benchmark --capture-audit` summarizes
-these lines per phase.
+raster-thread CPU before the present callback, not GPU time.
 
 ## Phases
 
@@ -155,8 +154,7 @@ these lines per phase.
 | 3 | Texture-only frames: recompose the retained entry list without Preroll or Paint; animated frames stay direct | implemented (2026-10-16) |
 | 4 | Occlusion culling, move-only slice reuse, KMS overlay planes (`docs/direct_scanout.md`) | planned |
 
-Test device: OnePlus Pad 4 (`/mnt/development/onepluspad4`). Benchmarks:
-`tools/larks-benchmark`, records in `docs/benchmarks/desktop`.
+Test device: OnePlus Pad 4 (`/mnt/development/onepluspad4`).
 
 ## Known costs
 

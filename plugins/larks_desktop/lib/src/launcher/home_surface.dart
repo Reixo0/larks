@@ -247,7 +247,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _locator.attach(_iconFor);
     _widgets
       ..visible = widget.active
-      ..onGone = _widgetGone;
+      ..onGone.add(_widgetGone);
     FocusManager.instance.addListener(_focusChanged);
     _pages.addListener(_pagesMoved);
     _homeMotion.addListener(_homeMoved);
@@ -300,7 +300,7 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
     _picture.dispose();
     _widgets
       ..visible = false
-      ..onGone = null;
+      ..onGone.remove(_widgetGone);
     FocusManager.instance.removeListener(_focusChanged);
     _menuTimer?.cancel();
     _cancelOptionsHold();

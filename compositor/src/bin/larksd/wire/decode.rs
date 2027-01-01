@@ -238,6 +238,13 @@ impl WireBridge {
                 {
                     return Err(WireError::Payload);
                 }
+                let opposite = request.opposite_bar_thickness();
+                if !opposite.is_finite()
+                    || !(0.0..=MAX_SYSTEM_BAR_THICKNESS).contains(&opposite)
+                    || (hidden && opposite != 0.0)
+                {
+                    return Err(WireError::Payload);
+                }
                 let mut unique_ids = HashSet::with_capacity(monitor_ids.len());
                 let mut outputs = Vec::with_capacity(monitor_ids.len());
                 for requested_monitor_id in monitor_ids {
@@ -254,6 +261,7 @@ impl WireBridge {
                 }
                 self.work_area.system_bar.outputs = outputs;
                 self.work_area.system_bar.side = side;
+                self.work_area.system_bar.opposite_thickness = opposite;
                 if thickness >= 0.0 {
                     self.work_area.system_bar.thickness = thickness;
                 }
@@ -305,8 +313,6 @@ impl WireBridge {
                     return Err(WireError::Count);
                 }
                 const FOLLOW: u32 = 1 << 0;
-                const LAYOUT_DROP: u32 = 1 << 1;
-                const PREVIEW: u32 = 1 << 2;
                 let window_id = request.window_id();
                 let workspace_id = u8::try_from(request.workspace_id())
                     .ok()
@@ -316,43 +322,17 @@ impl WireBridge {
                 if window_id == 0 {
                     return Err(WireError::Identity);
                 }
-                if flags & !(FOLLOW | LAYOUT_DROP | PREVIEW) != 0
-                    || (flags & (FOLLOW | LAYOUT_DROP | PREVIEW)).count_ones() > 1
-                {
+                if flags & !FOLLOW != 0 {
                     return Err(WireError::Flags);
                 }
                 let monitor_id = (request.monitor_id() >= 0).then(|| request.monitor_id());
-                let geometry = request
-                    .geometry()
-                    .map(decode_workspace_drop_geometry)
-                    .transpose()?;
-                let command = if flags & (LAYOUT_DROP | PREVIEW) == 0 {
-                    WindowCommand::MoveToWorkspace {
+                self.pending_window_commands
+                    .push_back(WindowCommand::MoveToWorkspace {
                         window_id,
                         monitor_id,
                         workspace_id,
                         follow: flags & FOLLOW != 0,
-                    }
-                } else {
-                    // A drop resolves against one output's layout space.
-                    let monitor_id = monitor_id.ok_or(WireError::Identity)?;
-                    if flags & PREVIEW != 0 {
-                        WindowCommand::PreviewWorkspaceDrop {
-                            window_id,
-                            monitor_id,
-                            workspace_id,
-                            geometry,
-                        }
-                    } else {
-                        WindowCommand::DropOnWorkspace {
-                            window_id,
-                            monitor_id,
-                            workspace_id,
-                            geometry: geometry.ok_or(WireError::Geometry)?,
-                        }
-                    }
-                };
-                self.pending_window_commands.push_back(command);
+                    });
                 Ok(None)
             }
             fb::WindowRequestKind::MoveWindowToOutput => {
@@ -381,6 +361,10 @@ impl WireBridge {
             | fb::WindowRequestKind::FocusWindow
             | fb::WindowRequestKind::MinimizeWindow
             | fb::WindowRequestKind::NavigateBack
+            | fb::WindowRequestKind::BeginWindowMove
+            | fb::WindowRequestKind::ToggleMaximizeWindow
+            | fb::WindowRequestKind::ArrangeWindow
+            | fb::WindowRequestKind::BeginWindowResize
             | fb::WindowRequestKind::ConfigureWindow) => {
                 if self.pending_window_commands.len() >= MAX_PENDING_WINDOW_COMMANDS {
                     return Err(WireError::Count);
@@ -398,6 +382,30 @@ impl WireBridge {
                         }
                         WindowCommand::Minimize { window_id }
                     }
+                    fb::WindowRequestKind::BeginWindowMove
+                    | fb::WindowRequestKind::ToggleMaximizeWindow => {
+                        if request.flags() != 0 {
+                            return Err(WireError::Flags);
+                        }
+                        if kind == fb::WindowRequestKind::BeginWindowMove {
+                            WindowCommand::BeginMove { window_id }
+                        } else {
+                            WindowCommand::ToggleMaximize { window_id }
+                        }
+                    }
+                    fb::WindowRequestKind::BeginWindowResize => WindowCommand::BeginResize {
+                        window_id,
+                        edges: ResizeEdges::from_bits(request.flags()).ok_or(WireError::Flags)?,
+                    },
+                    fb::WindowRequestKind::ArrangeWindow => WindowCommand::Arrange {
+                        window_id,
+                        arrangement: match request.flags() {
+                            0 => WindowArrangement::Half(SnapSide::Left),
+                            1 => WindowArrangement::Half(SnapSide::Right),
+                            2 => WindowArrangement::Fullscreen,
+                            _ => return Err(WireError::Flags),
+                        },
+                    },
                     fb::WindowRequestKind::NavigateBack => {
                         if request.flags() != 0 {
                             return Err(WireError::Flags);
@@ -406,10 +414,8 @@ impl WireBridge {
                     }
                     fb::WindowRequestKind::ConfigureWindow => {
                         const EXACT: u32 = 1 << 0;
-                        const LAYOUT_DROP: u32 = 1 << 1;
-                        const FLAGS_MASK: u32 = EXACT | LAYOUT_DROP;
                         let flags = request.flags();
-                        if flags & !FLAGS_MASK != 0 || flags & FLAGS_MASK == FLAGS_MASK {
+                        if flags & !EXACT != 0 {
                             return Err(WireError::Flags);
                         }
                         let geometry =
@@ -418,7 +424,6 @@ impl WireBridge {
                             window_id,
                             geometry,
                             exact: flags & EXACT != 0,
-                            layout_drop: flags & LAYOUT_DROP != 0,
                         }
                     }
                     _ => unreachable!(),
@@ -457,28 +462,6 @@ impl WireBridge {
             kind => Err(WireError::Request(kind)),
         }
     }
-}
-
-/// Overview drops locate one point in a workspace's own coordinates. A
-/// scrolling strip extends beyond its output, so the point may be negative;
-/// only its centre is used.
-fn decode_workspace_drop_geometry(rect: &fb::WireRect) -> Result<WindowGeometry, WireError> {
-    let geometry = WindowGeometry {
-        x: rect.x(),
-        y: rect.y(),
-        width: rect.width(),
-        height: rect.height(),
-    };
-    let coordinate = |value: f64| value.is_finite() && value.abs() <= 32_768.0;
-    let extent = |value: f64| value.is_finite() && value > 0.0 && value <= 16_384.0;
-    if !coordinate(geometry.x)
-        || !coordinate(geometry.y)
-        || !extent(geometry.width)
-        || !extent(geometry.height)
-    {
-        return Err(WireError::Geometry);
-    }
-    Ok(geometry)
 }
 
 fn decode_window_geometry(rect: &fb::WireRect) -> Result<WindowGeometry, WireError> {
@@ -862,8 +845,6 @@ fn decode_settings_request(
                     tap_to_click_enabled: touchpad.tap_to_click_enabled(),
                     natural_scroll_enabled: touchpad.natural_scroll_enabled(),
                     scroll_speed_factor: touchpad.scroll_speed_factor(),
-                    scrolling_layout_swipe_speed_factor: touchpad
-                        .scrolling_layout_swipe_speed_factor(),
                 },
             })
         }
@@ -1007,10 +988,6 @@ fn shortcut_action_from_wire(action: fb::ShortcutActionKind) -> Result<ShortcutA
         fb::ShortcutActionKind::FocusRight => Ok(ShortcutAction::FocusRight),
         fb::ShortcutActionKind::FocusUp => Ok(ShortcutAction::FocusUp),
         fb::ShortcutActionKind::FocusDown => Ok(ShortcutAction::FocusDown),
-        fb::ShortcutActionKind::SwapLeft => Ok(ShortcutAction::SwapLeft),
-        fb::ShortcutActionKind::SwapRight => Ok(ShortcutAction::SwapRight),
-        fb::ShortcutActionKind::SwapUp => Ok(ShortcutAction::SwapUp),
-        fb::ShortcutActionKind::SwapDown => Ok(ShortcutAction::SwapDown),
         fb::ShortcutActionKind::PreviousWorkspace => Ok(ShortcutAction::PreviousWorkspace),
         fb::ShortcutActionKind::NextWorkspace => Ok(ShortcutAction::NextWorkspace),
         fb::ShortcutActionKind::MoveToPreviousWorkspace => {

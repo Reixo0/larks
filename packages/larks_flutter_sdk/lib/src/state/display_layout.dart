@@ -54,6 +54,7 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
     _configuredOutputNames = const <String>[];
     _configuredThickness = null;
     _configuredMaximizePadding = null;
+    _configuredOpposite = null;
     _buildGeneration = beginBuildGeneration();
     final generation = _buildGeneration;
     cancelOnDispose(
@@ -101,6 +102,7 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
   List<String> _configuredOutputNames = const <String>[];
   double? _configuredThickness;
   double? _configuredMaximizePadding;
+  double? _configuredOpposite;
 
   Future<DisplayLayout?> ensureLoaded() {
     final current = state;
@@ -198,6 +200,7 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
         side: side,
         monitorIds: ordered,
         systemBarThickness: previous.systemBarThickness,
+        oppositeBarThickness: previous.oppositeBarThickness,
         maximizePadding: previous.maximizePadding,
       );
     } on Object {
@@ -236,7 +239,9 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
     required Iterable<String> outputNames,
     required double systemBarThickness,
     required double maximizePadding,
+    double oppositeBarThickness = 0,
   }) {
+    _configuredOpposite = oppositeBarThickness;
     _configuredSide = side;
     _configuredOutputNames = List<String>.unmodifiable(outputNames);
     _configuredThickness = systemBarThickness;
@@ -274,6 +279,9 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
           ? 0
           : _configuredThickness ?? layout.systemBarThickness,
       windowPadding: _configuredMaximizePadding ?? layout.maximizePadding,
+      oppositeThickness: side == SystemBarSide.hidden
+          ? 0
+          : _configuredOpposite ?? layout.oppositeBarThickness,
     );
   }
 
@@ -281,6 +289,7 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
     return left.systemBarSide == right.systemBarSide &&
         left.systemBarThickness == right.systemBarThickness &&
         left.maximizePadding == right.maximizePadding &&
+        left.oppositeBarThickness == right.oppositeBarThickness &&
         listEquals(
           left.effectiveSystemBarMonitorIds,
           right.effectiveSystemBarMonitorIds,
@@ -306,6 +315,7 @@ class DisplayLayoutController extends Notifier<DisplayLayout?>
         monitorIds: configured.effectiveSystemBarMonitorIds,
         systemBarThickness: configured.systemBarThickness,
         maximizePadding: configured.maximizePadding,
+        oppositeBarThickness: configured.oppositeBarThickness,
       );
     } on Object {
       // Persisted policy is applied locally even when the native bridge is

@@ -14,6 +14,7 @@ import 'package:larks_flutter_sdk/state.dart';
 import 'desktop_workspace.dart';
 import 'desktop_live_window_placements.dart';
 import '../core/output/phone_desk.dart';
+import 'desktop_window_snapping.dart';
 
 export 'desktop_live_window_placements.dart';
 
@@ -176,6 +177,26 @@ final desktopWindowCoordinatorProvider = Provider<void>((ref) {
           processPlacementUpdate(pending);
         }
         processPlacementBoundary(event);
+      case LarksWindowActionEvent(
+        action: LarksWindowAction.snapPreviewLeft ||
+            LarksWindowAction.snapPreviewRight ||
+            LarksWindowAction.snapPreviewMaximize ||
+            LarksWindowAction.snapPreviewEnd,
+      ):
+        final target = ref
+            .read(referenceShellProvider)
+            .desk
+            .windowByWindowId(event.windowId);
+        ref
+            .read(desktopSnapPreviewProvider.notifier)
+            .show(
+              target == null
+                  ? null
+                  : desktopSnapArea(
+                      _outputBounds(ref, target.objectId, workArea: true),
+                      event.action,
+                    ),
+            );
       case LarksWindowActionEvent():
         // Preserve per-window ordering when an action follows a placement in
         // the same event-loop turn.
@@ -231,9 +252,20 @@ bool _reduceWindowEvent(Ref ref, LarksWindowEvent event) {
   final workspace = ref.read(desktopWorkspaceProvider.notifier);
   switch (event) {
     case LarksWindowPlacementEvent():
-      if (event.phase == LarksWindowPlacementPhase.begin &&
-          event.change != LarksWindowPlacementChange.layoutPreview) {
+      if (event.phase == LarksWindowPlacementPhase.begin) {
         ref.read(referenceShellProvider.notifier).focusWindow(target);
+      }
+      if (event.phase == LarksWindowPlacementPhase.end &&
+          event.change == LarksWindowPlacementChange.resize &&
+          !(ref
+                  .read(desktopWorkspaceProvider)
+                  .placements[target.objectId]
+                  ?.resizing ??
+              true)) {
+        // Resized at once, not by dragging an edge: it was snapped.
+        ref
+            .read(desktopArrangedWindowsProvider.notifier)
+            .arranged(target.objectId);
       }
       return workspace.applyNativePlacement(target.objectId, event);
     case LarksWindowActionEvent():

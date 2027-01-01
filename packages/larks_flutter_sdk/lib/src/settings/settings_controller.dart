@@ -16,9 +16,10 @@ import '../models/suspend_mode.dart';
 import '../platform/larks_bridge.dart';
 import '../platform/larks_bridge_provider.dart';
 import '../state/desktop_window_close_effect.dart';
-import '../theme/cursor_themes.dart';
+import '../theme/pointer_shapes.dart';
 import 'settings_store.dart';
 import 'shell_settings.dart';
+import 'taskbar_settings.dart';
 
 final settingsStoreProvider = Provider<SettingsStore>((ref) {
   return NativeSettingsStore(
@@ -317,14 +318,6 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     );
   }
 
-  void setCursorThemeId(String value) {
-    final id = value.trim();
-    if (id.isEmpty || id.length > 128 || id.contains('\u0000')) {
-      return;
-    }
-    _updateAppearance(cursorThemeId: id);
-  }
-
   void setAllowClientCursorSurfaces(bool value) {
     _updateAppearance(allowClientCursorSurfaces: value);
   }
@@ -343,46 +336,13 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     );
   }
 
+  void setTaskbar(ShellTaskbarSettings value) {
+    _update(state.copyWith(taskbar: value));
+  }
+
   void setInputDeck(InputDeckSettings value) {
     _update(
       state.copyWith(inputDeck: InputDeckSettings.fromJson(value.toJson())),
-    );
-  }
-
-  void setDesktopWindowLayout(DesktopWindowLayout value) {
-    _update(state.copyWith(layout: state.layout.copyWith(windowLayout: value)));
-  }
-
-  void setScrollingLayoutPreserveSwapSizes(bool value) {
-    _update(
-      state.copyWith(
-        layout: state.layout.copyWith(scrollingLayoutPreserveSwapSizes: value),
-      ),
-    );
-  }
-
-  void setScrollingLayoutWheelSpeed(double value) {
-    _update(
-      state.copyWith(
-        layout: state.layout.copyWith(
-          scrollingLayoutWheelSpeed: value
-              .clamp(
-                scrollingLayoutWheelSpeedMinimum,
-                scrollingLayoutWheelSpeedMaximum,
-              )
-              .toDouble(),
-        ),
-      ),
-    );
-  }
-
-  void setScrollingLayoutWheelUpDirection(
-    ScrollingLayoutWheelUpDirection value,
-  ) {
-    _update(
-      state.copyWith(
-        layout: state.layout.copyWith(scrollingLayoutWheelUpDirection: value),
-      ),
     );
   }
 
@@ -824,7 +784,6 @@ class ShellSettingsController extends Notifier<ShellSettings> {
     double? focusedWindowOpacity,
     double? unfocusedWindowOpacity,
     double? cursorSize,
-    String? cursorThemeId,
     bool? allowClientCursorSurfaces,
   }) {
     _update(
@@ -843,7 +802,6 @@ class ShellSettingsController extends Notifier<ShellSettings> {
           focusedWindowOpacity: focusedWindowOpacity,
           unfocusedWindowOpacity: unfocusedWindowOpacity,
           cursorSize: cursorSize,
-          cursorThemeId: cursorThemeId,
           allowClientCursorSurfaces: allowClientCursorSurfaces,
         ),
       ),

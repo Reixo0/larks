@@ -6,16 +6,21 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:larks_flutter_sdk/models.dart';
-import 'package:larks_flutter_sdk/settings.dart';
 
 import 'desktop_overview_layout.dart';
-import 'desktop_workspace_overview_layout.dart';
 import 'transient_family_order.dart';
 
 part 'desktop_workspace_controller.dart';
 
 abstract final class DesktopMetrics {
   static const double frameBorder = 1.0;
+
+  /// The title bar above a window's content. Must match SHELL_TITLE_BAR in
+  /// the compositor, which keeps the room for it.
+  static const double titleBarHeight = 40.0;
+
+  /// How far outside a window its edges can be taken hold of.
+  static const double resizeReach = 8.0;
   static const double panelGap = 12.0;
   static const double panelMargin = 14.0;
   // Meet the panel at its resting edge so crossing from trigger to surface
@@ -129,62 +134,7 @@ Rect? desktopOutputClip({
   required Rect? outputRect,
 }) => activelyDragging ? null : outputRect;
 
-enum DesktopPanel { none, launcher, dashboard }
-
-/// The per-workspace miniature presentation used by managed layouts.
-///
-/// Stacking keeps the free-form spread in [DesktopOverviewState.frames].
-/// Dwindle and scrolling instead present every workspace of the overview's
-/// monitor as a true-to-layout card, so these fields retain the inputs needed
-/// to re-arrange them as windows open, close, and move.
-@immutable
-class DesktopWorkspaceOverview {
-  DesktopWorkspaceOverview({
-    required this.viewport,
-    required this.orientation,
-    required List<DesktopWorkspaceOverviewCard> cards,
-    required this.shelf,
-    this.dropSlot,
-  }) : cards = List.unmodifiable(cards);
-
-  /// The output work area the cards miniaturize, in scene coordinates.
-  final Rect viewport;
-  final WorkspaceSwitchingOrientation orientation;
-  final List<DesktopWorkspaceOverviewCard> cards;
-
-  /// Background of the minimized-window shelf, or [Rect.zero] when empty.
-  final Rect shelf;
-
-  /// Where the dragged window will land, as planned by the compositor's
-  /// layout for the card under it.
-  final Rect? dropSlot;
-
-  DesktopWorkspaceOverviewCard? cardFor(int workspaceId) {
-    for (final card in cards) {
-      if (card.workspaceId == workspaceId) {
-        return card;
-      }
-    }
-    return null;
-  }
-
-  DesktopWorkspaceOverviewCard? cardAt(Offset position) {
-    for (final card in cards) {
-      if (card.rect.contains(position)) {
-        return card;
-      }
-    }
-    return null;
-  }
-
-  /// Maps an overview rectangle to the scene as if [workspaceId]'s card were
-  /// zoomed back to fill its output. Its windows return to their real frames,
-  /// while every other card lands beside the screen in its grid direction.
-  Rect cameraRect(Rect overviewRect, int workspaceId) {
-    final camera = cardFor(workspaceId) ?? (cards.isEmpty ? null : cards.first);
-    return camera?.unproject(overviewRect) ?? overviewRect;
-  }
-}
+enum DesktopPanel { none, launcher, dashboard, calendar, media }
 
 @immutable
 class DesktopOverviewState {
@@ -194,7 +144,6 @@ class DesktopOverviewState {
     required this.backgroundBounds,
     required this.selectedObjectId,
     required Map<int, Rect> frames,
-    this.workspaces,
   }) : frames = Map.unmodifiable(frames);
 
   const DesktopOverviewState._({
@@ -203,20 +152,15 @@ class DesktopOverviewState {
     required this.backgroundBounds,
     required this.selectedObjectId,
     required this.frames,
-    required this.workspaces,
   });
 
   final int monitorId;
   final Rect bounds;
   final Rect backgroundBounds;
 
-  /// Null only when a workspace overview has no windows to select.
+  /// Null when there is no window to select.
   final int? selectedObjectId;
   final Map<int, Rect> frames;
-
-  /// Present when the overview shows workspace miniatures instead of the
-  /// stacking spread.
-  final DesktopWorkspaceOverview? workspaces;
 
   bool contains(int objectId) => frames.containsKey(objectId);
 
@@ -232,7 +176,6 @@ class DesktopOverviewState {
       frames: frames == null || identical(frames, this.frames)
           ? this.frames
           : Map.unmodifiable(frames),
-      workspaces: workspaces,
     );
   }
 }
@@ -365,10 +308,9 @@ class DesktopWindowPlacement {
     this.maximized = false,
     this.fullscreen = false,
     this.serverSideDecorated = true,
-    this.serverFrameWhileMaximized = false,
+    this.titleBar = false,
     this.dragging = false,
     this.resizing = false,
-    this.layoutPreviewing = false,
     this.restoreFrame,
     this.fullscreenRestoreFrame,
   });
@@ -383,30 +325,71 @@ class DesktopWindowPlacement {
   final bool fullscreen;
   final bool serverSideDecorated;
 
-  /// Whether the active layout keeps the shell frame around a maximized
-  /// window. Managed layouts leave breathing room around their tiles, unlike
-  /// stacking-mode maximize and true fullscreen.
-  final bool serverFrameWhileMaximized;
+  /// Whether the shell draws the window's title bar.
+  final bool titleBar;
+
   final bool dragging;
 
-  /// Tracks native resize transactions, including tiles sharing a split.
-  /// Their geometry follows the pointer without a placement animation.
+  /// Tracks native resize transactions, whose geometry follows the pointer
+  /// without a placement animation.
   final bool resizing;
-
-  /// Whether this window is temporarily displaced by a managed layout drag.
-  final bool layoutPreviewing;
   final Rect? restoreFrame;
   final Rect? fullscreenRestoreFrame;
 
   bool get drawsLiveServerFrame =>
-      serverSideDecorated &&
-      !fullscreen &&
-      (!maximized || serverFrameWhileMaximized);
+      serverSideDecorated && !fullscreen && !maximized;
 
   double get frameBorder =>
       drawsLiveServerFrame ? DesktopMetrics.frameBorder : 0.0;
 
   Rect get contentRect => frame.deflate(frameBorder);
+
+  /// Where the title bar is, above the content. Null without one.
+  Rect? get titleBarRect {
+    if (!titleBar || fullscreen) return null;
+    final top = contentRect.top;
+    return Rect.fromLTRB(
+      frame.left,
+      top - DesktopMetrics.titleBarHeight,
+      frame.right,
+      top,
+    );
+  }
+
+  /// The strips around the window that take hold of its edges: above, below,
+  /// left and right. They lie outside it, but for a sliver of its frame and
+  /// title bar. Empty while it cannot be resized by hand.
+  List<Rect> get resizeStrips {
+    if (!serverSideDecorated || fullscreen || maximized || minimized) {
+      return const <Rect>[];
+    }
+    final bar = titleBarRect;
+    final outer = bar == null ? frame : bar.expandToInclude(frame);
+    const reach = DesktopMetrics.resizeReach;
+    final top = outer.top + (bar == null ? frameBorder : 4);
+    final bottom = outer.bottom - frameBorder;
+    return <Rect>[
+      Rect.fromLTRB(
+        outer.left - reach,
+        outer.top - reach,
+        outer.right + reach,
+        top,
+      ),
+      Rect.fromLTRB(
+        outer.left - reach,
+        bottom,
+        outer.right + reach,
+        outer.bottom + reach,
+      ),
+      Rect.fromLTRB(outer.left - reach, top, outer.left + frameBorder, bottom),
+      Rect.fromLTRB(
+        outer.right - frameBorder,
+        top,
+        outer.right + reach,
+        bottom,
+      ),
+    ];
+  }
 
   DesktopWindowPlacement copyWith({
     Rect? frame,
@@ -417,10 +400,9 @@ class DesktopWindowPlacement {
     bool? maximized,
     bool? fullscreen,
     bool? serverSideDecorated,
-    bool? serverFrameWhileMaximized,
+    bool? titleBar,
     bool? dragging,
     bool? resizing,
-    bool? layoutPreviewing,
     Rect? restoreFrame,
     bool clearRestoreFrame = false,
     Rect? fullscreenRestoreFrame,
@@ -436,11 +418,9 @@ class DesktopWindowPlacement {
       maximized: maximized ?? this.maximized,
       fullscreen: fullscreen ?? this.fullscreen,
       serverSideDecorated: serverSideDecorated ?? this.serverSideDecorated,
-      serverFrameWhileMaximized:
-          serverFrameWhileMaximized ?? this.serverFrameWhileMaximized,
+      titleBar: titleBar ?? this.titleBar,
       dragging: dragging ?? this.dragging,
       resizing: resizing ?? this.resizing,
-      layoutPreviewing: layoutPreviewing ?? this.layoutPreviewing,
       restoreFrame: clearRestoreFrame
           ? null
           : restoreFrame ?? this.restoreFrame,
@@ -700,10 +680,9 @@ bool _desktopPlacementHasSameSceneStructure(
       left.maximized == right.maximized &&
       left.fullscreen == right.fullscreen &&
       left.serverSideDecorated == right.serverSideDecorated &&
-      left.serverFrameWhileMaximized == right.serverFrameWhileMaximized &&
+      left.titleBar == right.titleBar &&
       left.dragging == right.dragging &&
       left.resizing == right.resizing &&
-      left.layoutPreviewing == right.layoutPreviewing &&
       left.restoreFrame == right.restoreFrame &&
       left.fullscreenRestoreFrame == right.fullscreenRestoreFrame;
 }

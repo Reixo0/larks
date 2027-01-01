@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Larks
-Comment=Flutter-native Wayland compositor
-Exec=/usr/bin/larks-alpine-session
-Type=Application
-DesktopNames=Larks

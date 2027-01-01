@@ -1540,6 +1540,40 @@ impl OutputScheduler {
                 frame: frame_index,
             };
 
+            // A virtual display has no commit to time: the frame is submitted
+            // once rendered, and presented at the edge it was made for.
+            if let Some(scanout) = scanouts
+                .get(pipeline.scanout_index)
+                .filter(|scanout| scanout.surface.is_virtual())
+            {
+                let tick = frame.request.tick;
+                let queued_at = frame.delivery.is_some().then(Instant::now);
+                let submitted_at = Instant::now();
+                pipeline.frames.schedule_ready(commit, queued_at)?;
+                pipeline
+                    .frames
+                    .acknowledge_submission(commit, submitted_at)?;
+                ready_fence.release_user()?;
+                events.pending.insert(scanout.output.crtc);
+                super::virtual_output::present_at_edge(
+                    events,
+                    scanout.output.crtc,
+                    presentation_target,
+                    tick.nominal_interval,
+                )?;
+                if let Some(audit) = audit.as_mut() {
+                    audit.record_real_submission(
+                        pipeline_index,
+                        fence_pool_index * audit_stride + frame_index,
+                        submitted_at,
+                    );
+                }
+                if pipeline.wake_modeset.take().is_some() {
+                    directly_submitted.push(pipeline.output_id);
+                }
+                continue;
+            }
+
             // Niri's DPMS ordering is the important model here: clear the CRTC
             // on power-off, then render a new frame and let that frame perform
             // the enabling modeset. Never wake by restoring the parked frame.

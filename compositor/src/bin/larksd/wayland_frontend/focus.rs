@@ -486,6 +486,23 @@ pub(super) fn request_keyboard_focus(
         state.frontend_mut().shell_keyboard_focus = focus;
         return;
     }
+    // A prompt on the phone keeps the keyboard while it is up: the app that
+    // opens under it, or any other, gets it afterwards.
+    #[cfg(feature = "flutter")]
+    if state
+        .wayland
+        .as_ref()
+        .is_some_and(|frontend| frontend.focused_prompt.is_some())
+        && !state.secure_session_locked()
+        && let Some(prompt) = state.frontend().phone_prompt_focus()
+        && focus.as_ref() != Some(&prompt)
+    {
+        state.frontend_mut().focus_after_prompt = focus;
+        if keyboard.current_focus().as_ref() != Some(&prompt) {
+            keyboard.set_focus(state, Some(prompt), serial);
+        }
+        return;
+    }
     keyboard.set_focus(state, focus, serial);
 }
 

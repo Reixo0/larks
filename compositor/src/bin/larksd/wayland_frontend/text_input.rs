@@ -798,9 +798,7 @@ impl TextInputManager {
         if returning {
             self.panel_before_capture = None;
             self.sessions.begin_panel_restore();
-        } else if self.panel_before_capture.take().as_ref() == Some(&surface.id())
-            || recent_touch
-        {
+        } else if self.panel_before_capture.take().as_ref() == Some(&surface.id()) || recent_touch {
             self.sessions.begin_touch_authorization();
         }
         self.focus_surface = Some(surface);
@@ -881,6 +879,12 @@ impl TextInputManager {
         self.broker.note_client_touch(protocol_available);
     }
 
+    /// The next surface to take the focus may open its panel without a touch
+    /// of its own: a prompt that came up to be typed into.
+    pub(super) fn allow_panel_on_focus(&mut self) {
+        self.last_client_touch = Some(Instant::now());
+    }
+
     /// A compositor-owned touch is outside the client editor boundary.
     pub(super) fn note_flutter_touch(&mut self) {
         if let Some(surface) = self.shown_panel_surface() {
@@ -946,9 +950,17 @@ impl TextInputManager {
             content_hint,
             content_purpose,
             activation_serial: self.keyboard_activation_serial(),
-            surrounding: instance.current.surrounding.as_ref().and_then(|surrounding| {
-                KeyboardSurrounding::of(&surrounding.text, surrounding.cursor, surrounding.anchor)
-            }),
+            surrounding: instance
+                .current
+                .surrounding
+                .as_ref()
+                .and_then(|surrounding| {
+                    KeyboardSurrounding::of(
+                        &surrounding.text,
+                        surrounding.cursor,
+                        surrounding.anchor,
+                    )
+                }),
         }
     }
 

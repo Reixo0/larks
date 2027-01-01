@@ -11,14 +11,12 @@ import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/shell.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/system_services.dart';
-import 'package:larks_flutter_sdk/wallpaper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/shell_plugin_services.dart';
+import 'desktop_calendar.dart' show desktopDashboardAnchorProvider;
 import 'default_shell/panel_composition.dart';
-import '../apps/settings/settings_application.dart';
-import '../apps/settings/widgets/settings_navigation.dart';
 import '../core/state/clipboard_tray.dart';
 import '../core/state/desktop_visibility.dart';
 import 'state/desktop_window_switcher.dart';
@@ -26,7 +24,13 @@ import '../core/state/quick_settings.dart';
 import '../dev/shell_frame_time_overlay.dart';
 import 'desktop_overview_keyboard.dart';
 import 'desktop_overview_layout.dart';
+import 'desk_strip_math.dart' show deskAfterRemoval;
+import 'desktop_desk_strip.dart';
+import 'open_elsewhere.dart';
+import 'desktop_overview_preview_interaction.dart' show overviewDragPointer;
 import 'desktop_overview_target.dart';
+import 'desktop_shortcut_list.dart';
+import '../phone/lock/desk_lock_preview.dart';
 import 'desktop_panel_hover_controller.dart';
 import 'color_tuning/color_tuning_action.dart';
 import 'color_tuning/color_tuning_controller.dart';
@@ -56,13 +60,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   Timer? _pendingWorkspaceRequestTimer;
   // The native drop preview requested for the current workspace-overview
   // drag. Rust keeps planning it until a commit or an explicit end.
-  ({LarksWindow window, int monitorId, int workspaceId, Offset point})?
-  _overviewDropPreview;
   final FocusNode _applicationSearchFocusNode = FocusNode(
     debugLabel: 'desktop-application-search',
   );
-  late final StreamSubscription<LarksShellActionEvent>
-  _shellActionSubscription;
+  late final StreamSubscription<LarksShellActionEvent> _shellActionSubscription;
 
   @override
   void initState() {
@@ -155,10 +156,15 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         // The mobile shell's flash, menus, rotation and gestures; the desktop
         // shows nothing.
         break;
+      case LarksShellAction.filesDragged:
+      case LarksShellAction.filesDropped:
+      case LarksShellAction.filesDragEnded:
+        // DeskCarrying's.
+        break;
       case LarksShellAction.clientPointerPressed:
         dismissOpenSystemTrayMenu(ref);
       case LarksShellAction.wallpaper:
-        unawaited(_showWallpaperSelector());
+        _openSettingsPage('monitor.look');
       case LarksShellAction.openSettings:
         _openSettings();
       case LarksShellAction.workspaceChanged:
@@ -417,12 +423,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         : workspaceState.viewSize;
     final displayLayout = ref.read(deskDisplayLayoutProvider);
     final shellState = ref.read(referenceShellProvider);
-    final layout = ref.read(shellSettingsProvider).layout;
-    // Stacking windows overlap, so spreading them apart is the useful view.
-    // Managed layouts already avoid overlap and their arrangement is the
-    // information, so they show true-to-layout workspace miniatures instead.
-    final workspaceOverview =
-        layout.windowLayout != DesktopWindowLayout.stacking;
     final target = DesktopOverviewTarget.resolve(
       viewSize: viewSize,
       displayLayout: displayLayout,
@@ -430,28 +430,21 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       workspace: workspaceState,
       foregroundObjectId: shellState.deskForegroundObjectId,
       preferredMonitorId: preferredMonitorId,
-      allWorkspaces: workspaceOverview,
+      allowEmpty: true,
     );
     if (target == null) {
       return;
     }
 
     workspace.closePanels();
-    if (workspaceOverview) {
-      _cancelPendingWorkspaceRequest();
-      workspace.openWorkspaceOverview(
-        monitorId: target.monitorId,
-        bounds: target.bounds,
-        backgroundBounds: target.backgroundBounds,
-        viewport: target.workArea,
-        orientation: layout.workspaceSwitchingOrientation,
-        selectedObjectId: shellState.deskForegroundObjectId,
-      );
-      return;
-    }
     workspace.toggleOverview(
       monitorId: target.monitorId,
-      bounds: target.bounds,
+      bounds: Rect.fromLTRB(
+        target.bounds.left,
+        target.bounds.top + DeskStripLayout.reserved,
+        target.bounds.right,
+        target.bounds.bottom,
+      ),
       backgroundBounds: target.backgroundBounds,
       objectIds: target.objectIds,
       selectedObjectId: shellState.deskForegroundObjectId,
@@ -495,7 +488,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   /// the compositor has made it active.
   void _selectOverviewWorkspace(int monitorId, int workspaceId) {
     final workspace = ref.read(desktopWorkspaceProvider);
-    if (workspace.overview?.workspaces == null) {
+    if (workspace.overview == null) {
       return;
     }
     if (workspace.activeWorkspaceFor(monitorId) == workspaceId) {
@@ -503,6 +496,39 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       return;
     }
     _requestWorkspace(monitorId, workspaceId);
+  }
+
+  void _addDesk() {
+    final settings = ref.read(shellSettingsProvider.notifier);
+    final layout = ref.read(shellSettingsProvider).layout;
+    if (!layout.workspacesEnabled) {
+      settings.setWorkspaceCount(2);
+      settings.setWorkspacesEnabled(true);
+    } else {
+      settings.setWorkspaceCount(layout.workspaceCount + 1);
+    }
+  }
+
+  /// Its windows move to the desk before it, on every monitor.
+  void _removeDesk(int desk) {
+    final bridge = ref.read(larksBridgeProvider);
+    final workspace = ref.read(desktopWorkspaceProvider);
+    for (final window in ref.read(referenceShellProvider).desk.openAppWindows) {
+      final at = workspace.placements[window.objectId]?.workspaceId ?? -1;
+      final next = deskAfterRemoval(at, removed: desk);
+      if (at < 1 || next == at) continue;
+      bridge.moveWindowToWorkspace(window, workspaceId: next, follow: false);
+    }
+    for (final MapEntry(key: monitor, value: at)
+        in workspace.activeWorkspaces.entries) {
+      final next = deskAfterRemoval(at, removed: desk);
+      if (next != at) {
+        bridge.switchWorkspace(monitorId: monitor, workspaceId: next);
+      }
+    }
+    ref
+        .read(shellSettingsProvider.notifier)
+        .setWorkspaceCount(workspace.workspaceCount - 1);
   }
 
   void _requestWorkspace(int monitorId, int workspaceId, {int? objectId}) {
@@ -596,6 +622,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     }
     _applicationSearchFocusNode.unfocus();
     ref
+        .read(desktopDashboardAnchorProvider.notifier)
+        .set(ref.read(deskServicesProvider).dashboardAnchor);
+    ref
         .read(desktopWorkspaceProvider.notifier)
         .showPanel(DesktopPanel.dashboard);
     // BlueZ is signal-driven and already initialized at the shell root. Power
@@ -611,55 +640,35 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     _openDashboard();
   }
 
-  void _openSettings() {
-    _openSettingsPage(null);
+  void _onCommand(DesktopCommand command, int? monitorId) {
+    switch (command) {
+      case DesktopCommand.calendar || DesktopCommand.media:
+        final panel = command == DesktopCommand.media
+            ? DesktopPanel.media
+            : DesktopPanel.calendar;
+        final open = ref.read(desktopWorkspaceProvider).panel == panel;
+        _closePanels();
+        if (open) return;
+        ref.read(clipboardTrayProvider.notifier).close();
+        ref.read(desktopWorkspaceProvider.notifier).showPanel(panel);
+      case DesktopCommand.clipboard:
+        _toggleClipboardTray(monitorId);
+      case DesktopCommand.overview:
+        _closePanels();
+        _toggleOverview(monitorId);
+    }
   }
 
-  void _openPowerSettings() {
-    _openSettingsPage(SettingsPageId.power);
-  }
+  void _openSettings() => _openSettingsPage(null);
 
-  void _openSettingsPage(SettingsPageId? page) {
-    final environment = ref.read(startupEnvironmentProvider);
+  void _openPowerSettings() => _openSettingsPage('battery');
+
+  void _openSettingsPage(String? page) {
     _closePanels();
-    for (final window in ref.read(referenceShellProvider).desk.openAppWindows) {
-      if (isLarksSettingsApplicationId(window.appId)) {
-        _activateWindow(window);
-        if (page == null) {
-          return;
-        }
-        break;
-      }
-    }
-    final binary = environment['LARKS_SETTINGS_BINARY']?.trim();
-    final executable = binary == null || binary.isEmpty
-        ? 'larks-settings'
-        : binary;
     ref.read(larksBridgeProvider).launchApplication(<String>[
-      executable,
-      if (page != null) '--page=${page.name}',
+      'larks-phone-settings',
+      ?page,
     ]);
-  }
-
-  Future<void> _showWallpaperSelector() async {
-    var displayLayout = ref.read(deskDisplayLayoutProvider);
-    displayLayout ??= await ref
-        .read(displayLayoutProvider.notifier)
-        .ensureLoaded();
-    if (!mounted) {
-      return;
-    }
-    final logicalSize = MediaQuery.sizeOf(context);
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final fallbackPixelSize = logicalSize * pixelRatio;
-    final targetPixelSize = displayLayout?.pixelSize ?? fallbackPixelSize;
-    ref
-        .read(wallpaperControllerProvider.notifier)
-        .openSelector(targetPixelSize: targetPixelSize);
-  }
-
-  void _closeWallpaperSelector() {
-    ref.read(wallpaperControllerProvider.notifier).closeSelector();
   }
 
   void _cancelPanelClose() {
@@ -685,6 +694,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         return;
       }
     }
+    if (goToOtherDesk(ref, app)) return;
     await launcher.launch(app);
   }
 
@@ -734,7 +744,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   void _handleOverviewBarrierTap(Offset position) {
     final workspace = ref.read(desktopWorkspaceProvider);
     final overview = workspace.overview;
-    if (overview == null || overview.backgroundBounds.contains(position)) {
+    if (overview == null) return;
+    if (overview.backgroundBounds.contains(position)) {
+      // Beside the freely placed windows, a click goes back to them.
+      ref.read(desktopWorkspaceProvider.notifier).closeOverview();
       return;
     }
     final windowsById = <int, LarksWindow>{
@@ -754,79 +767,37 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   void _beginOverviewDrag(LarksWindow window) {
-    _endOverviewDropPreview();
     ref
         .read(desktopWorkspaceProvider.notifier)
         .beginOverviewDrag(window.objectId);
   }
 
   void _updateOverviewDrag(LarksWindow window, Offset delta) {
+    final overview = ref.read(desktopWorkspaceProvider).overview;
+    if (overviewDragPointer case final pointer? when overview != null) {
+      ref
+          .read(desktopWorkspaceProvider.notifier)
+          .carryOverview(
+            window.objectId,
+            pointer,
+            delta,
+            shrink: (whole) => DeskStripLayout.shrink(
+              pointer.dy,
+              area: overview.bounds.shift(
+                const Offset(0, -DeskStripLayout.reserved),
+              ),
+              window: whole,
+            ),
+          );
+      return;
+    }
     ref
         .read(desktopWorkspaceProvider.notifier)
         .moveOverviewBy(window.objectId, delta);
-    _previewOverviewDrop(window);
-  }
-
-  /// Asks the compositor to plan the drop under the dragged preview, exactly
-  /// as a SUPER+drag over a tile would. Its answer arrives as layout-preview
-  /// placements, which the overview projects into the cards.
-  void _previewOverviewDrop(LarksWindow window) {
-    final overview = ref.read(desktopWorkspaceProvider).overview;
-    if (overview == null || overview.workspaces == null) {
-      return;
-    }
-    final plan = ref
-        .read(desktopWorkspaceProvider.notifier)
-        .planOverviewDrop(window.objectId);
-    if (plan == null) {
-      _endOverviewDropPreview();
-      return;
-    }
-    final point = Offset(
-      plan.point.dx.roundToDouble(),
-      plan.point.dy.roundToDouble(),
-    );
-    final previous = _overviewDropPreview;
-    if (previous != null &&
-        previous.window.objectId == window.objectId &&
-        previous.monitorId == overview.monitorId &&
-        previous.workspaceId == plan.workspaceId &&
-        previous.point == point) {
-      return;
-    }
-    _overviewDropPreview = (
-      window: window,
-      monitorId: overview.monitorId,
-      workspaceId: plan.workspaceId,
-      point: point,
-    );
-    ref
-        .read(larksBridgeProvider)
-        .previewWindowDropOnWorkspace(
-          window,
-          monitorId: overview.monitorId,
-          workspaceId: plan.workspaceId,
-          point: point,
-        );
-  }
-
-  void _endOverviewDropPreview() {
-    final preview = _overviewDropPreview;
-    if (preview == null) {
-      return;
-    }
-    _overviewDropPreview = null;
-    ref
-        .read(larksBridgeProvider)
-        .previewWindowDropOnWorkspace(
-          preview.window,
-          monitorId: preview.monitorId,
-          workspaceId: preview.workspaceId,
-        );
   }
 
   void _endOverviewDrag(LarksWindow window) {
-    if (_dropOverviewWindowOnWorkspace(window)) {
+    if (_dropOnDesk(window)) {
       return;
     }
     final layout = ref.read(deskDisplayLayoutProvider);
@@ -845,62 +816,47 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       final placement = ref
           .read(desktopWorkspaceProvider)
           .placements[window.objectId];
-      // Restore minimized windows to the native layout before submitting the
-      // drop. Otherwise Rust treats the still-detached window as floating and
-      // acknowledges the free-form rectangle instead of its final tile.
       ref.read(referenceShellProvider.notifier).focusWindow(window);
       if (placement != null) {
         ref
             .read(larksBridgeProvider)
-            .configureWindow(window, placement.contentRect, layoutDrop: true);
+            .configureWindow(window, placement.contentRect);
       }
     }
   }
 
-  /// Handles drops inside a workspace overview's own output. A drop on any
-  /// card is a native layout drop onto that workspace: it rearranges tiles on
-  /// the window's own workspace, moves it to another one, or restores it from
-  /// the shelf, all without leaving the overview. Drops outside the cards
-  /// return the preview to its tile. Returns false for drops on other outputs,
-  /// which use the ordinary cross-output transfer.
-  bool _dropOverviewWindowOnWorkspace(LarksWindow window) {
+  /// A window dropped on one of the desks at the top of the overview.
+  bool _dropOnDesk(LarksWindow window) {
     final workspace = ref.read(desktopWorkspaceProvider);
     final overview = workspace.overview;
-    final preview = overview?.frames[window.objectId];
-    if (overview == null ||
-        overview.workspaces == null ||
-        preview == null ||
-        !workspace.placements.containsKey(window.objectId) ||
-        !overview.backgroundBounds.contains(preview.center)) {
-      _endOverviewDropPreview();
+    final pointer = overviewDragPointer;
+    if (overview == null || pointer == null || !workspace.workspacesEnabled) {
       return false;
     }
+    final desk = DeskStripLayout.deskAt(
+      pointer,
+      monitor: overview.backgroundBounds,
+      area: overview.bounds.shift(const Offset(0, -DeskStripLayout.reserved)),
+      count: workspace.workspaceCount,
+    );
+    if (desk == null) return false;
     final controller = ref.read(desktopWorkspaceProvider.notifier);
-    final plan = controller.planOverviewDrop(window.objectId);
-    if (plan == null ||
-        !controller.dropOverviewWindowOnWorkspace(
-          window.objectId,
-          plan.workspaceId,
-        )) {
-      _endOverviewDropPreview();
-      controller.cancelOverviewDrag(window.objectId);
-      return true;
+    controller.cancelOverviewDrag(window.objectId);
+    if (desk != workspace.placements[window.objectId]?.workspaceId) {
+      controller.leaveOverview(window.objectId);
+      ref
+          .read(larksBridgeProvider)
+          .moveWindowToWorkspace(
+            window,
+            monitorId: overview.monitorId,
+            workspaceId: desk,
+            follow: false,
+          );
     }
-    // The commit ends the native preview with each tile's final rectangle.
-    _overviewDropPreview = null;
-    ref
-        .read(larksBridgeProvider)
-        .dropWindowOnWorkspace(
-          window,
-          monitorId: overview.monitorId,
-          workspaceId: plan.workspaceId,
-          point: plan.point,
-        );
     return true;
   }
 
   void _cancelOverviewDrag(LarksWindow window) {
-    _endOverviewDropPreview();
     ref
         .read(desktopWorkspaceProvider.notifier)
         .cancelOverviewDrag(window.objectId);
@@ -913,23 +869,26 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       desktopWorkspaceProvider.select((state) => state.activeWorkspaces),
       (_, _) => scheduleMicrotask(_completePendingWorkspaceRequest),
     );
-    ref.listen<bool>(
-      desktopWorkspaceProvider.select(
-        (state) => state.overview?.workspaces != null,
+    ref.listen<LarksWindow?>(deskWindowRequestProvider, (_, window) {
+      if (window == null) return;
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        ref.read(deskWindowRequestProvider.notifier).done();
+        _activateWindow(window);
+      });
+    });
+    ref.listen<(int?, int)>(
+      referenceShellProvider.select(
+        // An app that is asked for again is in front already, for the
+        // compositor, and comes up over the others all the same.
+        (state) =>
+            (state.deskForegroundObjectId, state.desk.activationRevision),
       ),
-      (_, open) {
-        if (!open) {
-          _endOverviewDropPreview();
-        }
-      },
-    );
-    ref.listen<int?>(
-      referenceShellProvider.select((state) => state.deskForegroundObjectId),
-      (previous, next) {
+      (_, foreground) {
+        final (next, _) = foreground;
         final desktop = ref.read(desktopWorkspaceProvider);
         final nextPlacement = next == null ? null : desktop.placements[next];
         if (next != null &&
-            next != previous &&
             !desktop.overviewActive &&
             nextPlacement?.minimized != true) {
           ref.read(desktopWorkspaceProvider.notifier).activate(next);
@@ -981,9 +940,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
             : null);
     final shellOutput = displayLayout?.systemBarOutput;
     final mainOutput = displayLayout?.mainOutput;
-    final wallpaperSelectorVisible = ref.watch(
-      wallpaperControllerProvider.select((state) => state.selectorVisible),
-    );
 
     final scene = DefaultTextStyle(
       style: context.shellTheme.text.base,
@@ -1000,7 +956,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               windows: windows,
               layerSurfaces: layerSurfaces,
               desktop: desktop,
-              closeEffect: animations.windowCloseEffect,
+              closeEffect:
+                  animations.windowCloseEffect == DesktopWindowCloseEffect.none
+                  ? DesktopWindowCloseEffect.none
+                  : DesktopWindowCloseEffect.fade,
               minimizedWindowPlacement: minimizedWindowPlacement,
               panelTravel: animations.panelTravel,
               panelDurationScale: animations.durationScale,
@@ -1009,7 +968,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               showFrameTimingOverlay: ref.watch(
                 shellFrameTimingOverlayProvider,
               ),
-              wallpaperSelectorVisible: wallpaperSelectorVisible,
               shellOutputRect: shellOutput?.logicalRect,
               mainOutputRect: mainOutput?.logicalRect,
               applicationSearchFocusNode: _applicationSearchFocusNode,
@@ -1017,7 +975,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               onDismissPanel: _closePanels,
               onOpenDashboard: _openDashboard,
               onToggleDashboard: _toggleDashboard,
-              onCloseWallpaperSelector: _closeWallpaperSelector,
+              onCommand: _onCommand,
               onOpenSettings: _openSettings,
               onOpenPowerSettings: _openPowerSettings,
               onToggleLauncher: _toggleLauncher,
@@ -1025,6 +983,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               onSchedulePanelClose: _schedulePanelClose,
               onPanelOpened: _panelHoverController.openingCompleted,
               onLaunchApp: _launchApp,
+              onOpenShortcutSettings: () =>
+                  _openSettingsPage('system.hardkeys.shortcuts'),
               onLaunchLocalApp: _launchLocalApp,
               onActivateWindow: _activateWindow,
               onCloseWindow: ref
@@ -1032,6 +992,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   .closeWindow,
               onOverviewBarrierTap: _handleOverviewBarrierTap,
               onSelectOverviewWorkspace: _selectOverviewWorkspace,
+              onAddDesk: _addDesk,
+              onRemoveDesk: _removeDesk,
               onBeginOverviewDrag: _beginOverviewDrag,
               onUpdateOverviewDrag: _updateOverviewDrag,
               onEndOverviewDrag: _endOverviewDrag,
@@ -1048,6 +1010,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       actions: <ShellAction>[
         ...ref.watch(desktopActionsProvider),
         ColorTuningAction(ref.read(colorTuningProvider.notifier).toggle),
+        ShortcutListAction(
+          ref.read(desktopShortcutListProvider.notifier).toggle,
+        ),
+        LockPreviewAction(ref.read(deskLockPreviewProvider.notifier).toggle),
       ],
       services: DesktopShellServices(
         ref: ref,
@@ -1055,6 +1021,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         onToggleLauncher: _toggleLauncher,
         onOpenDashboard: _openDashboard,
         onToggleDashboard: _toggleDashboard,
+        onCommand: _onCommand,
       ),
       child: scene,
     );

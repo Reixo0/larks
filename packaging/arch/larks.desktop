@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Larks
-Comment=Flutter-native Wayland compositor and desktop shell
-Exec=/usr/bin/larks-session
-TryExec=/usr/bin/larks-session
-Type=Application
-DesktopNames=Larks
-Keywords=wayland;compositor;flutter;rust;

@@ -58,11 +58,13 @@ class _SystemKeyboardGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // During a launch the keyboard shows only riding its own app's flight:
-    // the app reopened with its keyboard up.
+    // the app reopened with its keyboard up. A prompt over the launch is not
+    // the app's and has its keyboard at once.
     final enabled = ref.watch(
       referenceShellProvider.select(
         (state) =>
             !state.launchTransitionActive ||
+            state.systemOverlay != null ||
             (state.edgePanelVisible &&
                 riding &&
                 owner != null &&
@@ -75,7 +77,11 @@ class _SystemKeyboardGate extends ConsumerWidget {
     final showKeyboard =
         enabled &&
         (!deckActive ||
-            ref.watch(referenceShellProvider.select((state) => state.locked)));
+            ref.watch(
+              referenceShellProvider.select(
+                (state) => state.locked || state.systemOverlay != null,
+              ),
+            ));
     return Offstage(
       offstage: !showKeyboard,
       child: TickerMode(
@@ -115,10 +121,10 @@ class _KeyboardNavBar extends ConsumerWidget {
 
 /// Where the phone's keyboard is stacked. As on Android, an app's keyboard
 /// is under the shade, so pulling the shade down covers it; the keyboard of
-/// a shell editor (the shade's own fields, the lock screen's password) stays
-/// over everything. The one keyboard moves between the two places with its
+/// a shell editor (the shade's own fields, the lock screen's password) or of
+/// Larks's own prompt, which dims everything else, stays over everything. The one keyboard moves between the two places with its
 /// state.
-class SystemKeyboardSlot extends StatelessWidget {
+class SystemKeyboardSlot extends ConsumerWidget {
   const SystemKeyboardSlot({super.key, required this.underShade});
 
   final bool underShade;
@@ -127,10 +133,14 @@ class SystemKeyboardSlot extends StatelessWidget {
   static final _ShellEditorFocus _shellEditor = _ShellEditorFocus();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prompted = ref.watch(
+      referenceShellProvider.select((state) => state.systemOverlay != null),
+    );
     return ValueListenableBuilder<bool>(
       valueListenable: _shellEditor,
-      builder: (context, shellEditor, _) => shellEditor == underShade
+      builder: (context, shellEditor, _) =>
+          (shellEditor || prompted) == underShade
           ? const SizedBox.shrink()
           : MediaQuery.withNoTextScaling(
               // Gboard's keys do not follow Android's font size.
@@ -148,7 +158,9 @@ class _ShellEditorFocus extends ValueNotifier<bool> {
 
   static bool _focused() {
     final context = FocusManager.instance.primaryFocus?.context;
+    // The field may be gone while its focus still is told of.
     return context != null &&
+        context.mounted &&
         context.findAncestorStateOfType<EditableTextState>() != null;
   }
 

@@ -207,7 +207,7 @@ install -m644 "$LARKS_ARM_ENGINE_OUT/icudtl.dat" \
 cp -a "$LARKS_SHELL_ASSEMBLY/flutter_assets/." \
     "$LARKS_PAYLOAD/bundle/data/flutter_assets/"
 
-install -m644 packaging/arch/outputs.conf \
+install -m644 dev/larks-outputs.conf \
     "$LARKS_PAYLOAD/outputs.conf"
 
 Verify every native artifact:

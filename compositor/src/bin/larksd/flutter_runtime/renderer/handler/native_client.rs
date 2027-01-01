@@ -232,15 +232,15 @@ impl FlutterGlHandler {
             "disabled_texture_ids":disabled,"live_allocation_bytes":state.pool.as_ref().map_or(0,|pool|pool.live_bytes())})
     }
 
-    /// `scale` is the engine's device pixel ratio: the merged image replaces
-    /// the surface tree at the resolution Flutter draws it. A root's buffer
+    /// `scale` is that of the screen a window is on: the merged image replaces
+    /// the surface tree at the resolution it is shown in. A root's buffer
     /// scale says nothing about its subsurfaces, and is 1 for clients that
     /// size buffers through wp_viewporter.
     pub(in crate::flutter_runtime) fn update_native_window_plans(
         &self,
         windows: &mut [wire::WindowDescription],
         frames: &[ExternalTextureFrame],
-        scale: f64,
+        scale: impl Fn(&wire::WindowDescription) -> f64,
         changed: &mut Vec<i64>,
     ) {
         let scene = crate::output_color::scene_encoding();
@@ -264,7 +264,7 @@ impl FlutterGlHandler {
             let Some(plan) = NativeWindowPlan::new(
                 window.window_id,
                 canvas,
-                scale,
+                scale(window),
                 &window.surfaces,
                 crate::game_limits::is_game(window.window_id),
             ) else {

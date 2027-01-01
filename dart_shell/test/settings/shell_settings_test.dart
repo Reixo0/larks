@@ -47,11 +47,9 @@ void main() {
         focusedWindowOpacity: 0.96,
         unfocusedWindowOpacity: 0.72,
         cursorSize: 44,
-        cursorThemeId: 'imported-theme-sha256',
         allowClientCursorSurfaces: false,
       ),
       layout: ShellLayoutSettings(
-        windowLayout: DesktopWindowLayout.dwindle,
         workspacesEnabled: true,
         workspaceCount: 7,
         systemBarSide: SystemBarSide.right,
@@ -138,11 +136,9 @@ void main() {
         'windowRadius': 400,
         'panelOpacity': 0.01,
         'cursorSize': 400,
-        'cursorThemeId': '\u0000invalid',
         'allowClientCursorSurfaces': 'sometimes',
       },
       'layout': <String, dynamic>{
-        'windowLayout': 'future-layout',
         'systemBarSide': 'diagonal',
         'systemBarOutputs': <Object?>[' DP-1 ', 42, ''],
         'systemBarThickness': double.nan,
@@ -166,9 +162,7 @@ void main() {
     expect(settings.appearance.cornerRadiusScale, ShellRoundness.maximum);
     expect(settings.appearance.panelOpacity, ShellOpacity.minimumPanel);
     expect(settings.appearance.cursorSize, shellCursorMaximumSize);
-    expect(settings.appearance.cursorThemeId, 'bibata_modern_ice');
     expect(settings.appearance.allowClientCursorSurfaces, isTrue);
-    expect(settings.layout.windowLayout, DesktopWindowLayout.stacking);
     expect(settings.layout.systemBarSide, isNull);
     expect(settings.layout.systemBarOutputNames, <String>['DP-1']);
     expect(settings.layout.systemBarThickness, 33);

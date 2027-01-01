@@ -1,19 +1,16 @@
-import 'dart:math' as math;
-
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_sdk/input.dart';
 import 'package:larks_flutter_sdk/platform.dart';
 import 'package:larks_flutter_sdk/settings.dart';
-import 'package:larks_flutter_sdk/shell_theme.dart';
+import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import 'input_deck_surface.dart';
+import '../../phone/theme/phone_scheme.dart';
 
-/// A clickpad: the tracking surface above, left and right click zones along
-/// its lower edge. The zones hold their buttons independently of surface
-/// taps, so a resting thumb and a moving finger drag like on a laptop.
+/// The touchpad: one finger moves, a tap clicks, two fingers scroll or click
+/// the other button, a tap and a held touch carries things.
 class InputDeckTouchpad extends StatefulWidget {
   const InputDeckTouchpad({
     required this.bridge,
@@ -39,7 +36,10 @@ class _InputDeckTouchpadState extends State<InputDeckTouchpad>
       final direction = widget.settings.naturalScroll ? -1.0 : 1.0;
       widget.bridge.scrollInputDeck(dx * direction, dy * direction, stop: stop);
     },
-    button: (button, pressed) => widget.bridge.inputDeckButton(button, pressed),
+    button: (button, pressed) {
+      if (pressed) Haptic.click.play();
+      widget.bridge.inputDeckButton(button, pressed);
+    },
   );
 
   @override
@@ -50,61 +50,7 @@ class _InputDeckTouchpadState extends State<InputDeckTouchpad>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.shellColors;
-    return InputDeckGlass(
-      radius: 24,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final zone = (constraints.maxHeight * 0.2)
-              .clamp(44.0, 84.0)
-              .clamp(0.0, constraints.maxHeight * 0.4);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _surface(context)),
-              ColoredBox(
-                color: colors.hairlineSoft,
-                child: const SizedBox(height: 1),
-              ),
-              SizedBox(
-                height: math.max(0, zone - 1),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _ClickZone(
-                        label: l10n.inputDeckLeftClick,
-                        onTransition: (pressed) => widget.bridge
-                            .inputDeckButton(0x110, pressed, source: 1),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: zone * 0.22),
-                      child: ColoredBox(
-                        color: colors.hairlineSoft,
-                        child: const SizedBox(width: 1),
-                      ),
-                    ),
-                    Expanded(
-                      child: _ClickZone(
-                        label: l10n.inputDeckRightClick,
-                        onTransition: (pressed) => widget.bridge
-                            .inputDeckButton(0x111, pressed, source: 1),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _surface(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => Semantics(
     label: context.l10n.inputDeckTouchpadHint,
     child: Listener(
       behavior: HitTestBehavior.opaque,
@@ -124,6 +70,7 @@ class _InputDeckTouchpadState extends State<InputDeckTouchpad>
           event.pointer,
           event.localPosition.dx,
           event.localPosition.dy,
+          event.timeStamp,
         );
       },
       onPointerUp: (event) {
@@ -134,59 +81,23 @@ class _InputDeckTouchpadState extends State<InputDeckTouchpad>
         _contacts.up(event.pointer);
         _gestures.up(event.pointer, event.timeStamp, cancelled: true);
       },
-      child: ClipRect(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
         child: RepaintBoundary(
           child: CustomPaint(
-            painter: _ContactPainter(
+            foregroundPainter: _ContactPainter(
               _contacts,
-              context.shellTheme.accentPalette.primary,
+              phoneSchemeOf(context).primary,
             ),
-            child: const SizedBox.expand(),
+            child: ColoredBox(
+              color: phoneSchemeOf(context).surfaceContainer,
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       ),
     ),
   );
-}
-
-/// One click zone. A small rest mark identifies the button and lights up
-/// with the zone while it is held.
-class _ClickZone extends StatelessWidget {
-  const _ClickZone({required this.label, required this.onTransition});
-  final String label;
-  final ValueChanged<bool> onTransition;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.shellColors;
-    final accent = context.shellTheme.accentPalette;
-    return DeckKeyButton(
-      label: label,
-      onTransition: onTransition,
-      builder: (context, pressed) => AnimatedBuilder(
-        animation: pressed,
-        builder: (context, _) {
-          final t = pressed.value;
-          return ColoredBox(
-            color: accent.container.withValues(alpha: 0.55 * t),
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    colors.textTertiary.withValues(alpha: 0.35),
-                    accent.primary,
-                    t,
-                  ),
-                  borderRadius: const BorderRadius.all(Radius.circular(2)),
-                ),
-                child: const SizedBox(width: 24, height: 3),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 /// Soft light under each finger on the surface, fading after it lifts.

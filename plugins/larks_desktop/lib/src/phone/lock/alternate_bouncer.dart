@@ -185,6 +185,7 @@ class _AlternateBouncerOverlayState
         authentication.fingerprintRejectCount > _rejectionsAtShow;
     final scheme = phoneSchemeOf(context);
     final l10n = context.l10n;
+    final turns = phoneQuarterTurns(ref);
     return AnimatedBuilder(
       animation: _progress,
       builder: (context, _) {
@@ -192,9 +193,10 @@ class _AlternateBouncerOverlayState
         if (progress <= 0 && !state.showing) return const SizedBox.shrink();
         final size = MediaQuery.sizeOf(context);
         // The lock ring's dp (_LockFingerprintRing), so both sit as one.
-        final dp = androidDp(size.width);
-        final sensor = authentication.fingerprintSensor;
-        final center = sensor != null && size.height >= size.width
+        final dp = androidDp(size.shortestSide);
+        final spot = authentication.fingerprintSensor;
+        final sensor = spot == null ? null : turnedPanelRect(spot, turns);
+        final center = sensor != null
             ? Offset(
                 sensor.center.dx * size.width,
                 sensor.center.dy * size.height,

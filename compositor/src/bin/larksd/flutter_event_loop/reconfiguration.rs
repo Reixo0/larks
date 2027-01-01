@@ -74,7 +74,9 @@ impl Session<'_, '_> {
         // under a closed lid are lit or dark by policy, so they are left out: a
         // monitor which drops its connector while asleep must not light the
         // fallback in its place, and closing the lid needs no debounce.
-        let connector_decided = |name: &str| !selection.policy.overrides(name);
+        // A virtual display has no connector that could drop out for a moment.
+        let connector_decided =
+            |name: &str| !selection.policy.overrides(name) && !virtual_output::is_virtual(name);
         let observed_output_changed = output_properties_changed(
             outputs
                 .iter()

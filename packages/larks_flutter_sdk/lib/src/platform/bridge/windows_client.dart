@@ -133,6 +133,64 @@ final class BridgeWindowsClient {
     );
   }
 
+  /// The pointer is held on [window]'s title bar and drags it from here on:
+  /// native takes the press over and moves the window until it is let go.
+  void beginWindowMove(LarksWindow window) {
+    if (window.windowId <= 0) return;
+    _context.sendWire(
+      _context.codec.encodeWindowRequest(
+        wire.WindowRequestKind.BeginWindowMove,
+        windowId: window.windowId,
+      ),
+    );
+  }
+
+  /// The pointer holds [window] by an edge or a corner and resizes it from
+  /// here on, as [beginWindowMove] moves it.
+  void beginWindowResize(
+    LarksWindow window, {
+    bool top = false,
+    bool bottom = false,
+    bool left = false,
+    bool right = false,
+  }) {
+    if (window.windowId <= 0) return;
+    _context.sendWire(
+      _context.codec.encodeWindowRequest(
+        wire.WindowRequestKind.BeginWindowResize,
+        windowId: window.windowId,
+        flags:
+            (top ? 1 : 0) | (bottom ? 2 : 0) | (left ? 4 : 0) | (right ? 8 : 0),
+      ),
+    );
+  }
+
+  void toggleMaximizeWindow(LarksWindow window) {
+    if (window.windowId <= 0) return;
+    _context.sendWire(
+      _context.codec.encodeWindowRequest(
+        wire.WindowRequestKind.ToggleMaximizeWindow,
+        windowId: window.windowId,
+      ),
+    );
+  }
+
+  void snapWindow(LarksWindow window, {required bool left}) =>
+      _arrangeWindow(window, left ? 0 : 1);
+
+  void toggleFullscreenWindow(LarksWindow window) => _arrangeWindow(window, 2);
+
+  void _arrangeWindow(LarksWindow window, int arrangement) {
+    if (window.windowId <= 0) return;
+    _context.sendWire(
+      _context.codec.encodeWindowRequest(
+        wire.WindowRequestKind.ArrangeWindow,
+        windowId: window.windowId,
+        flags: arrangement,
+      ),
+    );
+  }
+
   void minimizeWindow(LarksWindow window) {
     if (window.windowId <= 0) return;
     _context.sendWire(
@@ -209,84 +267,11 @@ final class BridgeWindowsClient {
     );
   }
 
-  /// Commits an overview drop of [window] onto [workspaceId] of
-  /// [monitorId], which may be hidden. [point] is the drop position in that
-  /// workspace's own scene coordinates; native resolves it to a tile
-  /// operation and restores a minimized window on the way.
-  void dropWindowOnWorkspace(
-    LarksWindow window, {
-    required int monitorId,
-    required int workspaceId,
-    required Offset point,
-  }) {
-    _sendWorkspaceDrop(
-      window,
-      monitorId: monitorId,
-      workspaceId: workspaceId,
-      point: point,
-      flags: _workspaceLayoutDrop,
-    );
-  }
-
-  /// Plans [dropWindowOnWorkspace] without committing it. Native answers with
-  /// layout-preview placements, including the dragged window's landing slot.
-  /// A null [point] ends the preview.
-  void previewWindowDropOnWorkspace(
-    LarksWindow window, {
-    required int monitorId,
-    required int workspaceId,
-    Offset? point,
-  }) {
-    _sendWorkspaceDrop(
-      window,
-      monitorId: monitorId,
-      workspaceId: workspaceId,
-      point: point,
-      flags: _workspaceDropPreview,
-    );
-  }
-
-  static const int _workspaceLayoutDrop = 1 << 1;
-  static const int _workspaceDropPreview = 1 << 2;
-
-  void _sendWorkspaceDrop(
-    LarksWindow window, {
-    required int monitorId,
-    required int workspaceId,
-    required Offset? point,
-    required int flags,
-  }) {
-    if (window.windowId <= 0 ||
-        monitorId < 0 ||
-        workspaceId < 1 ||
-        workspaceId > 9 ||
-        (point != null && !point.isFinite)) {
-      return;
-    }
-    // Native resolves only the centre. A scrolling strip may place it left
-    // of or above its output.
-    final geometry = point == null
-        ? null
-        : Rect.fromCenter(center: point, width: 2.0, height: 2.0);
-    _context.sendWire(
-      _context.codec.encodeWindowRequest(
-        wire.WindowRequestKind.MoveWindowToWorkspace,
-        windowId: window.windowId,
-        monitorId: monitorId,
-        workspaceId: workspaceId,
-        geometry: geometry,
-        flags: flags,
-      ),
-    );
-  }
-
   void configureWindow(
     LarksWindow window,
     Rect contentRect, {
     bool exact = false,
-    bool layoutDrop = false,
   }) {
-    assert(!exact || !layoutDrop);
     if (window.windowId <= 0 ||
         contentRect.width < 1.0 ||
         contentRect.height < 1.0) {
@@ -303,7 +288,7 @@ final class BridgeWindowsClient {
         wire.WindowRequestKind.ConfigureWindow,
         windowId: window.windowId,
         geometry: geometry,
-        flags: (exact ? 1 : 0) | (layoutDrop ? 2 : 0),
+        flags: exact ? 1 : 0,
       ),
     );
   }
@@ -349,6 +334,14 @@ final class BridgeWindowsClient {
           LarksWindowAction.toggleMaximize,
         wire.WindowActionKind.ToggleFullscreen =>
           LarksWindowAction.toggleFullscreen,
+        wire.WindowActionKind.SnapPreviewLeft =>
+          LarksWindowAction.snapPreviewLeft,
+        wire.WindowActionKind.SnapPreviewRight =>
+          LarksWindowAction.snapPreviewRight,
+        wire.WindowActionKind.SnapPreviewMaximize =>
+          LarksWindowAction.snapPreviewMaximize,
+        wire.WindowActionKind.SnapPreviewEnd =>
+          LarksWindowAction.snapPreviewEnd,
       };
       _windowEvents.add(
         LarksWindowActionEvent(windowId: event.windowId, action: action),
@@ -388,9 +381,7 @@ final class BridgeWindowsClient {
   void reject(int requestId, String? error) {
     final pending = _pendingWindowRequests.remove(requestId);
     if (pending != null && !pending.isCompleted) {
-      pending.completeError(
-        StateError(error ?? 'Larks window request failed'),
-      );
+      pending.completeError(StateError(error ?? 'Larks window request failed'));
     }
   }
 

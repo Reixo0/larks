@@ -1,23 +1,6 @@
 library;
 
 export 'src/theme/backdrop_blur_level.dart' show ShellBackdropBlurLevel;
-export 'src/theme/cursor_theme_repository.dart'
-    show
-        CursorThemeException,
-        CursorThemeRepository,
-        WindowsAnimatedCursor,
-        WindowsCursorImage,
-        WindowsCursorStep;
-export 'src/theme/cursor_themes.dart'
-    show
-        ShellCursorFrameData,
-        ShellCursorKind,
-        ShellCursorRoleData,
-        ShellCursorThemeData,
-        ShellCursorThemes,
-        shellCursorDefaultSize,
-        shellCursorMaximumSize,
-        shellCursorMinimumSize;
 export 'src/theme/glass_configuration.dart'
     show ShellGlassAppearance, ShellGlassConfiguration, ShellTransparencyMode;
 export 'src/theme/motion.dart'
@@ -28,6 +11,12 @@ export 'src/theme/motion.dart'
         springSettleDuration,
         springTo,
         unit;
+export 'src/theme/pointer_shapes.dart'
+    show
+        ShellCursorKind,
+        shellCursorDefaultSize,
+        shellCursorMaximumSize,
+        shellCursorMinimumSize;
 export 'src/theme/shell_color_scheme.dart' show ShellColorScheme;
 export 'src/theme/shell_font_catalog.dart' show ShellFontCatalog;
 export 'src/theme/shell_text_theme.dart' show ShellTextTheme;

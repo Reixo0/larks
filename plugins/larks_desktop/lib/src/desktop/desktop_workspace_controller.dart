@@ -31,26 +31,10 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       <int, _NativeWindowRevisions>{};
   final Map<int, ({Rect frame, int z})> _overviewDragOrigins =
       <int, ({Rect frame, int z})>{};
-  // Workspace overview drops are presented before the compositor echoes
-  // them. A snapshot encoded before Rust received the move must not briefly
-  // return the window to its previous card.
-  final Map<int, int> _pendingWorkspaceMoves = <int, int>{};
-  // Native layout previews for a workspace-overview drag, in scene
-  // coordinates. Rust plans them on the target workspace's real layout and
-  // the cards project them. An ended preview keeps its final rectangle until
-  // a snapshot carries the same geometry.
-  final Map<int, Rect> _overviewPreviewFrames = <int, Rect>{};
-  final Set<int> _settlingOverviewFrames = <int>{};
-  // The dragged window's planned rectangle on the workspace it was planned
-  // for; presented as the landing slot.
-  ({int objectId, int workspaceId, Rect frame})? _overviewDropSlot;
-  int? _overviewDropWorkspace;
   List<LarksWindow>? _lastSyncedWindows;
   int _lastSyncedSnapshotSequence = -1;
   double _devicePixelRatio = 1.0;
   Map<int, Rect> _workAreas = const <int, Rect>{};
-  DesktopWindowLayout _windowLayout = DesktopWindowLayout.stacking;
-  Set<int> _localFlutterWindowIds = const <int>{};
   Map<int, int> _transientParentObjectIds = const <int, int>{};
   int _workspaceTransitionSerial = 0;
 
@@ -77,18 +61,14 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         mapEquals(state.activeWorkspaces, active)) {
       return;
     }
-    final structureChanged =
-        state.workspacesEnabled != enabled || state.workspaceCount != safeCount;
     state = state.copyWith(
       workspacesEnabled: enabled,
       workspaceCount: safeCount,
       activeWorkspaces: active,
       workspaceTransitions: const <int, DesktopWorkspaceTransition>{},
-      // A workspace overview already shows every workspace, so a new active
-      // workspace only moves its highlight. Changing their number does not.
+      // The desks can be added and removed while the overview is open.
       clearOverview:
-          state.overviewActive &&
-          (structureChanged || state.overview!.workspaces == null),
+          state.overviewActive && !mapEquals(state.activeWorkspaces, active),
     );
   }
 
@@ -103,22 +83,6 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     if (previous == workspaceId) return;
     final active = Map<int, int>.of(state.activeWorkspaces)
       ..[monitorId] = workspaceId;
-    final overview = state.overview;
-    if (overview?.workspaces != null) {
-      if (overview!.monitorId == monitorId) {
-        // Both workspaces are already on screen as cards. Closing the
-        // overview zooms into the new one instead of sliding it in.
-        final transitions = Map<int, DesktopWorkspaceTransition>.of(
-          state.workspaceTransitions,
-        )..remove(monitorId);
-        state = state.copyWith(
-          activeWorkspaces: active,
-          workspaceTransitions: transitions,
-          panel: DesktopPanel.none,
-        );
-        return;
-      }
-    }
     final transitions = Map<int, DesktopWorkspaceTransition>.of(
       state.workspaceTransitions,
     );
@@ -149,7 +113,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       activeWorkspaces: active,
       workspaceTransitions: transitions,
       panel: DesktopPanel.none,
-      clearOverview: state.overviewActive && overview!.workspaces == null,
+      clearOverview: state.overviewActive,
     );
   }
 
@@ -181,15 +145,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       if (!placement.maximized || placement.fullscreen) {
         continue;
       }
-      if (_windowLayout == DesktopWindowLayout.scrolling &&
-          !_localFlutterWindowIds.contains(placement.objectId)) {
-        // Native scrolling maximize remains a tile in the strip. Rust will
-        // publish its new padded-work-area placement after the work area changes;
-        // forcing the visible work-area rectangle here would turn it back into
-        // an overlay and prevent it from scrolling off-screen.
-        continue;
-      }
-      final frame = _maximizedFrame(placement.monitorId, state.viewSize);
+      final frame = _maximizedFrame(placement, state.viewSize);
       if (frame != placement.frame) {
         _pendingFlutterProposedFrames[placement.objectId] = frame;
         next[placement.objectId] = placement.copyWith(frame: frame);
@@ -201,46 +157,51 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     }
   }
 
-  Rect _maximizedFrame(int monitorId, Size viewSize) {
-    final workArea = _workAreas[monitorId]?.intersect(Offset.zero & viewSize);
-    if (workArea == null || workArea.isEmpty) {
-      return DesktopMetrics.windowWorkArea(viewSize);
-    }
-    return workArea;
+  Rect _maximizedFrame(DesktopWindowPlacement placement, Size viewSize) {
+    final workArea = _workAreas[placement.monitorId]?.intersect(
+      Offset.zero & viewSize,
+    );
+    return _belowTitleBar(
+      placement,
+      workArea == null || workArea.isEmpty
+          ? DesktopMetrics.windowWorkArea(viewSize)
+          : workArea,
+    );
   }
+
+  /// A maximized window keeps its title bar inside [area], above its frame.
+  static Rect _belowTitleBar(DesktopWindowPlacement placement, Rect area) =>
+      placement.titleBar && area.height > DesktopMetrics.titleBarHeight
+      ? Rect.fromLTRB(
+          area.left,
+          area.top + DesktopMetrics.titleBarHeight,
+          area.right,
+          area.bottom,
+        )
+      : area;
 
   void syncWindows(
     List<LarksWindow> windows,
     Size viewSize,
     double devicePixelRatio, {
     int snapshotSequence = 0,
-    DesktopWindowLayout windowLayout = DesktopWindowLayout.stacking,
   }) {
     if (viewSize.width <= 0.0 || viewSize.height <= 0.0) {
       return;
     }
 
-    final serverFrameWhileMaximized =
-        windowLayout != DesktopWindowLayout.stacking;
     final nextPixelRatio = devicePixelRatio.isFinite && devicePixelRatio > 0.0
         ? devicePixelRatio
         : 1.0;
     final pixelRatioChanged = nextPixelRatio != _devicePixelRatio;
-    final windowLayoutChanged = _windowLayout != windowLayout;
     if (identical(windows, _lastSyncedWindows) &&
         snapshotSequence == _lastSyncedSnapshotSequence &&
         !pixelRatioChanged &&
-        state.viewSize == viewSize &&
-        _windowLayout == windowLayout) {
+        state.viewSize == viewSize) {
       return;
     }
     _lastSyncedWindows = windows;
     _lastSyncedSnapshotSequence = snapshotSequence;
-    _windowLayout = windowLayout;
-    _localFlutterWindowIds = {
-      for (final window in windows)
-        if (window.isLocalFlutter) window.objectId,
-    };
     final viewMetricsChanged = pixelRatioChanged || state.viewSize != viewSize;
     if (pixelRatioChanged) {
       _devicePixelRatio = nextPixelRatio;
@@ -260,9 +221,6 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       (objectId, _) => !activeIds.contains(objectId),
     );
     _nativeRevisions.removeWhere(
-      (objectId, _) => !activeIds.contains(objectId),
-    );
-    _pendingWorkspaceMoves.removeWhere(
       (objectId, _) => !activeIds.contains(objectId),
     );
     final next = <int, DesktopWindowPlacement>{
@@ -286,7 +244,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
               : _initialFrame(
                   nativeGeometry,
                   serverSideDecorated: window.serverSideDecorated,
-                  expanded: window.maximized && !serverFrameWhileMaximized,
+                  expanded: window.maximized,
                 ),
           z: nextZ++,
           monitorId: window.monitorId,
@@ -295,7 +253,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
           maximized: window.maximized,
           fullscreen: window.fullscreen,
           serverSideDecorated: window.serverSideDecorated,
-          serverFrameWhileMaximized: serverFrameWhileMaximized,
+          titleBar: window.titleBar,
         );
         _nativeRevisions[window.objectId] = _NativeWindowRevisions(
           geometry: snapshotSequence,
@@ -313,7 +271,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       );
       final geometryIsNew = snapshotSequence > revisions.geometry;
       final metadataIsNew = snapshotSequence > revisions.metadata;
-      if (geometryIsNew || metadataIsNew || windowLayoutChanged) {
+      if (geometryIsNew || metadataIsNew) {
         var frame = existing.frame;
         var fullscreenRestoreFrame = existing.fullscreenRestoreFrame;
         var monitorId = existing.monitorId;
@@ -354,18 +312,16 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         // rectangle with the retained live-move delta and visibly apply the
         // motion twice. Placement packets remain the only geometry authority
         // until their end phase commits the final frame.
-        if ((geometryIsNew ||
-                (windowLayoutChanged && !window.isLocalFlutter)) &&
+        if (geometryIsNew &&
             !existing.dragging &&
             !revisions.placementTransactionActive &&
-            !existing.layoutPreviewing &&
             nativeGeometry != null) {
           final nativeFrame = nativeFullscreen
               ? nativeGeometry.intersect(Offset.zero & viewSize)
               : _initialFrame(
                   nativeGeometry,
                   serverSideDecorated: nativeServerSideDecorated,
-                  expanded: nativeMaximized && !serverFrameWhileMaximized,
+                  expanded: nativeMaximized,
                 );
           final pendingFrame = _pendingFlutterProposedFrames[window.objectId];
           final nativeAcknowledgedPending =
@@ -391,51 +347,38 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
           }
         } else if (!existing.dragging &&
             !revisions.placementTransactionActive &&
-            !existing.layoutPreviewing &&
             decorationChanged &&
             !nativeFullscreen) {
           frame = _initialFrame(
             existing.contentRect,
             serverSideDecorated: nativeServerSideDecorated,
-            expanded: nativeMaximized && !serverFrameWhileMaximized,
+            expanded: nativeMaximized,
           );
         }
-        final pendingWorkspace = _pendingWorkspaceMoves[window.objectId];
-        final holdsPendingWorkspace =
-            metadataIsNew &&
-            pendingWorkspace != null &&
-            (window.workspaceId != pendingWorkspace || window.minimized);
-        if (metadataIsNew &&
-            pendingWorkspace != null &&
-            !holdsPendingWorkspace) {
-          _pendingWorkspaceMoves.remove(window.objectId);
-        }
-        final adoptsNativeWorkspace = metadataIsNew && !holdsPendingWorkspace;
         current = existing.copyWith(
           frame: frame,
           monitorId: monitorId,
           serverSideDecorated: nativeServerSideDecorated,
-          workspaceId: adoptsNativeWorkspace
+          titleBar: metadataIsNew ? window.titleBar : existing.titleBar,
+          workspaceId: metadataIsNew
               ? window.workspaceId
               : existing.workspaceId,
-          minimized: adoptsNativeWorkspace
-              ? window.minimized
-              : existing.minimized,
+          minimized: metadataIsNew ? window.minimized : existing.minimized,
           maximized: nativeMaximized,
           fullscreen: nativeFullscreen,
           fullscreenRestoreFrame: fullscreenRestoreFrame,
           clearFullscreenRestoreFrame: !nativeFullscreen && existing.fullscreen,
+          // Brought back, it is in front: its activation came while it was
+          // still away.
+          z: existing.minimized && metadataIsNew && !window.minimized
+              ? nextZ++
+              : existing.z,
         );
-        // A scene snapshot can overtake frame-batched scrolling placement
-        // packets. Only advance the geometry sequence when this snapshot
-        // actually consumed its rectangle; otherwise those packets must stay
-        // eligible to move every tile with the layout viewport.
+        // A scene snapshot can overtake frame-batched placement packets. Only
+        // advance the geometry sequence when this snapshot actually consumed
+        // its rectangle; otherwise those packets must stay eligible.
         if (consumedNativeGeometry) {
           revisions.geometry = snapshotSequence;
-          if (_settlingOverviewFrames.remove(window.objectId)) {
-            _overviewPreviewFrames.remove(window.objectId);
-            changed = true;
-          }
         }
         if (metadataIsNew) {
           revisions.metadata = snapshotSequence;
@@ -443,6 +386,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         if (current.frame != existing.frame ||
             current.monitorId != existing.monitorId ||
             current.serverSideDecorated != existing.serverSideDecorated ||
+            current.titleBar != existing.titleBar ||
             current.workspaceId != existing.workspaceId ||
             current.minimized != existing.minimized ||
             current.maximized != existing.maximized ||
@@ -453,32 +397,20 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         }
       }
 
-      if (current.serverFrameWhileMaximized != serverFrameWhileMaximized) {
-        current = current.copyWith(
-          serverFrameWhileMaximized: serverFrameWhileMaximized,
-        );
-        next[window.objectId] = current;
-        changed = true;
-      }
-
       if (!viewMetricsChanged) {
         continue;
       }
 
       final frame = current.fullscreen
           ? _clampFrame(current.frame, viewSize)
-          : current.maximized &&
-                (_windowLayout != DesktopWindowLayout.scrolling ||
-                    _localFlutterWindowIds.contains(current.objectId))
-          ? _maximizedFrame(current.monitorId, viewSize)
           : current.maximized
-          ? current.frame
+          ? _maximizedFrame(current, viewSize)
           : _clampFrame(current.frame, viewSize);
       if (frame != current.frame) {
         // A metrics change reaches Flutter before the matching native scene
         // snapshot. This clamp is only a safe interim presentation of the old
         // rectangle; it was not sent to the compositor as a geometry request.
-        // Recording it as pending would reject the authoritative re-tiled
+        // Recording it as pending would reject the authoritative
         // rectangle when that snapshot arrives, leaving the client texture
         // permanently stretched into this stale frame.
         next[window.objectId] = current.copyWith(frame: frame);
@@ -488,11 +420,8 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
 
     var nextOverview = state.overview;
     if (nextOverview != null && changed) {
-      final workspaces = nextOverview.workspaces;
       if (state.viewSize != Size.zero && state.viewSize != viewSize) {
         nextOverview = null;
-      } else if (workspaces != null) {
-        nextOverview = _rearrangedWorkspaceOverview(next, nextOverview);
       } else {
         final overviewItems = <DesktopOverviewItem>[
           for (final placement in next.values)
@@ -517,7 +446,9 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
                 nextOverview.frames[placement.objectId]!;
           }
         }
-        if (frames.isEmpty) {
+        if (nextOverview.frames.isEmpty) {
+          // It was opened, or left, for its desks alone.
+        } else if (frames.isEmpty) {
           nextOverview = null;
         } else {
           nextOverview = DesktopOverviewState(
@@ -634,13 +565,13 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
           ),
     ];
     final frames = DesktopOverviewLayout.arrange(items: items, bounds: bounds);
-    if (frames.isEmpty) {
-      return;
-    }
     final fallbackSelection = items
         .where((item) => frames.containsKey(item.objectId))
-        .reduce((left, right) => left.z >= right.z ? left : right)
-        .objectId;
+        .fold<DesktopOverviewItem?>(
+          null,
+          (top, item) => top == null || item.z > top.z ? item : top,
+        )
+        ?.objectId;
 
     state = state.copyWith(
       placements: settledPlacements,
@@ -650,304 +581,11 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         bounds: bounds,
         backgroundBounds: backgroundBounds,
         selectedObjectId: frames.containsKey(selectedObjectId)
-            ? selectedObjectId!
+            ? selectedObjectId
             : fallbackSelection,
         frames: frames,
       ),
     );
-  }
-
-  /// Opens the managed-layout overview: every workspace of [monitorId] as a
-  /// true-to-layout card, with minimized windows on a shelf below.
-  ///
-  /// Unlike the stacking spread, it opens even without windows so empty
-  /// workspaces remain one click away.
-  void openWorkspaceOverview({
-    required int monitorId,
-    required Rect bounds,
-    required Rect backgroundBounds,
-    required Rect viewport,
-    required WorkspaceSwitchingOrientation orientation,
-    int? selectedObjectId,
-  }) {
-    if (state.overviewActive || bounds.isEmpty || viewport.isEmpty) {
-      return;
-    }
-    _moveRemainders.clear();
-    _overviewDragOrigins.clear();
-    _clearOverviewDropPreview();
-    final settledPlacements = <int, DesktopWindowPlacement>{
-      for (final placement in state.placements.values)
-        placement.objectId: placement.dragging
-            ? placement.copyWith(dragging: false)
-            : placement,
-    };
-    final overview = _workspaceOverviewFor(
-      placements: settledPlacements,
-      monitorId: monitorId,
-      bounds: bounds,
-      backgroundBounds: backgroundBounds,
-      viewport: viewport,
-      orientation: orientation,
-      selectedObjectId: selectedObjectId,
-    );
-    if (overview == null) {
-      return;
-    }
-    state = state.copyWith(
-      placements: settledPlacements,
-      panel: DesktopPanel.none,
-      overview: overview,
-    );
-  }
-
-  DesktopOverviewState? _workspaceOverviewFor({
-    required Map<int, DesktopWindowPlacement> placements,
-    required int monitorId,
-    required Rect bounds,
-    required Rect backgroundBounds,
-    required Rect viewport,
-    required WorkspaceSwitchingOrientation orientation,
-    required int? selectedObjectId,
-    Map<int, Rect> retainedFrames = const <int, Rect>{},
-  }) {
-    final count = state.workspacesEnabled ? state.workspaceCount : 1;
-    final activeWorkspace = state.activeWorkspaceFor(monitorId);
-    final slot = _overviewDropSlot;
-    final items = <DesktopWorkspaceOverviewItem>[
-      for (final placement in placements.values)
-        if ((placement.monitorId == monitorId ||
-                (placement.monitorId < 0 &&
-                    backgroundBounds.contains(placement.frame.center))) &&
-            DesktopOverviewLayout.isUsefulPreview(placement.frame))
-          DesktopWorkspaceOverviewItem(
-            objectId: placement.objectId,
-            frame:
-                _overviewPreviewFrames[placement.objectId] ?? placement.frame,
-            z: placement.z,
-            workspaceId: !state.workspacesEnabled
-                ? 1
-                : placement.workspaceId >= 1 && placement.workspaceId <= count
-                ? placement.workspaceId
-                : activeWorkspace,
-            minimized: placement.minimized,
-          ),
-    ];
-    final arrangement = DesktopWorkspaceOverviewLayout.arrange(
-      bounds: bounds,
-      viewport: viewport,
-      workspaceCount: count,
-      orientation: orientation,
-      items: items,
-      landing:
-          slot == null ||
-              slot.workspaceId < 1 ||
-              slot.workspaceId > count ||
-              !placements.containsKey(slot.objectId)
-          ? null
-          : (workspaceId: slot.workspaceId, frame: slot.frame),
-    );
-    if (arrangement.cards.isEmpty) {
-      return null;
-    }
-    final frames = Map<int, Rect>.of(arrangement.frames);
-    for (final entry in retainedFrames.entries) {
-      if (frames.containsKey(entry.key)) {
-        frames[entry.key] = entry.value;
-      }
-    }
-    return DesktopOverviewState(
-      monitorId: monitorId,
-      bounds: bounds,
-      backgroundBounds: backgroundBounds,
-      selectedObjectId: frames.containsKey(selectedObjectId)
-          ? selectedObjectId
-          : _preferredOverviewSelection(items, frames, activeWorkspace),
-      frames: frames,
-      workspaces: DesktopWorkspaceOverview(
-        viewport: viewport,
-        orientation: orientation,
-        cards: arrangement.cards,
-        shelf: arrangement.shelf,
-        dropSlot: arrangement.landing,
-      ),
-    );
-  }
-
-  /// Re-arranges an open workspace overview after its inputs changed while
-  /// keeping dragged previews under the pointer.
-  DesktopOverviewState? _rearrangedWorkspaceOverview(
-    Map<int, DesktopWindowPlacement> placements,
-    DesktopOverviewState previous,
-  ) {
-    final workspaces = previous.workspaces!;
-    return _workspaceOverviewFor(
-      placements: placements,
-      monitorId: previous.monitorId,
-      bounds: previous.bounds,
-      backgroundBounds: previous.backgroundBounds,
-      viewport: workspaces.viewport,
-      orientation: workspaces.orientation,
-      selectedObjectId: previous.selectedObjectId,
-      retainedFrames: <int, Rect>{
-        for (final placement in placements.values)
-          if (placement.dragging)
-            placement.objectId: ?previous.frames[placement.objectId],
-      },
-    );
-  }
-
-  /// Resolves the workspace card under [objectId]'s dragged preview and the
-  /// preview centre in that workspace's own scene coordinates. The native
-  /// layout preview answering this plan is presented on that card.
-  ({int workspaceId, Offset point})? planOverviewDrop(int objectId) {
-    final workspaces = state.overview?.workspaces;
-    final preview = state.overview?.frames[objectId];
-    final card = preview == null ? null : workspaces?.cardAt(preview.center);
-    final dragging = state.placements[objectId]?.dragging ?? false;
-    _overviewDropWorkspace = dragging ? card?.workspaceId : null;
-    if (!dragging || card == null) {
-      return null;
-    }
-    return (
-      workspaceId: card.workspaceId,
-      point: card
-          .unproject(
-            Rect.fromCenter(center: preview!.center, width: 0, height: 0),
-          )
-          .center,
-    );
-  }
-
-  /// Presents a native layout preview inside the workspace overview. The
-  /// dragged window's own planned rectangle becomes its landing slot; every
-  /// other affected tile moves within its card.
-  bool _applyOverviewLayoutPreview(
-    int objectId,
-    LarksWindowPlacementEvent event,
-  ) {
-    final overview = state.overview;
-    final placement = state.placements[objectId];
-    if (overview == null || overview.workspaces == null || placement == null) {
-      return false;
-    }
-    final frame = _initialFrame(
-      event.contentRect,
-      serverSideDecorated: placement.serverSideDecorated,
-      expanded: placement.maximized && !placement.serverFrameWhileMaximized,
-    );
-    final ending = event.phase == LarksWindowPlacementPhase.end;
-    if (placement.dragging) {
-      final workspaceId = _overviewDropWorkspace;
-      _overviewDropSlot = ending || workspaceId == null
-          ? null
-          : (objectId: objectId, workspaceId: workspaceId, frame: frame);
-    } else if (ending && _framesApproximatelyEqual(frame, placement.frame)) {
-      _overviewPreviewFrames.remove(objectId);
-      _settlingOverviewFrames.remove(objectId);
-    } else {
-      _overviewPreviewFrames[objectId] = frame;
-      if (ending) {
-        _settlingOverviewFrames.add(objectId);
-      } else {
-        _settlingOverviewFrames.remove(objectId);
-      }
-    }
-    state = state.copyWith(
-      overview:
-          _rearrangedWorkspaceOverview(state.placements, overview) ?? overview,
-    );
-    return true;
-  }
-
-  void _clearOverviewDropPreview() {
-    _overviewPreviewFrames.clear();
-    _settlingOverviewFrames.clear();
-    _overviewDropSlot = null;
-    _overviewDropWorkspace = null;
-  }
-
-  /// Prefers the topmost window on the active workspace, then any workspace,
-  /// and only then the minimized shelf.
-  int? _preferredOverviewSelection(
-    List<DesktopWorkspaceOverviewItem> items,
-    Map<int, Rect> frames,
-    int activeWorkspace,
-  ) {
-    int rank(DesktopWorkspaceOverviewItem item) => item.minimized
-        ? 0
-        : item.workspaceId == activeWorkspace
-        ? 2
-        : 1;
-    DesktopWorkspaceOverviewItem? best;
-    for (final item in items) {
-      if (!frames.containsKey(item.objectId)) {
-        continue;
-      }
-      if (best == null ||
-          rank(item) > rank(best) ||
-          (rank(item) == rank(best) && item.z > best.z)) {
-        best = item;
-      }
-    }
-    return best?.objectId;
-  }
-
-  /// Presents an overview drop on [workspaceId]'s card before the compositor
-  /// echoes it. A planned landing slot is exactly where Rust will place the
-  /// window, so it lands there directly; without one, a move to another
-  /// workspace (or a restore from the shelf) joins that card and a drop on
-  /// its own workspace returns to its tile. The caller sends the native drop.
-  bool dropOverviewWindowOnWorkspace(int objectId, int workspaceId) {
-    final overview = state.overview;
-    final placement = state.placements[objectId];
-    if (overview == null ||
-        overview.workspaces == null ||
-        placement == null ||
-        !placement.dragging) {
-      return false;
-    }
-    final slot = _overviewDropSlot;
-    final landing =
-        slot != null &&
-            slot.objectId == objectId &&
-            slot.workspaceId == workspaceId
-        ? slot.frame
-        : null;
-    _overviewDropSlot = null;
-    _overviewDropWorkspace = null;
-    final moves =
-        landing != null ||
-        placement.minimized ||
-        (state.workspacesEnabled && workspaceId != placement.workspaceId);
-    if (!moves) {
-      _restoreOverviewDrag(objectId, placement, overview);
-      return true;
-    }
-    final origin = _overviewDragOrigins.remove(objectId);
-    final next = Map<int, DesktopWindowPlacement>.of(state.placements);
-    next[objectId] = placement.copyWith(
-      z: origin?.z,
-      workspaceId: workspaceId,
-      minimized: false,
-      dragging: false,
-    );
-    _pendingWorkspaceMoves[objectId] = workspaceId;
-    if (landing != null) {
-      _overviewPreviewFrames[objectId] = landing;
-      _settlingOverviewFrames.remove(objectId);
-    }
-    final rearranged = _workspaceOverviewFor(
-      placements: next,
-      monitorId: overview.monitorId,
-      bounds: overview.bounds,
-      backgroundBounds: overview.backgroundBounds,
-      viewport: overview.workspaces!.viewport,
-      orientation: overview.workspaces!.orientation,
-      selectedObjectId: objectId,
-    );
-    state = state.copyWith(placements: next, overview: rearranged ?? overview);
-    return true;
   }
 
   bool moveOverviewSelection(DesktopOverviewDirection direction) {
@@ -997,8 +635,37 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
             : placement,
     };
     _overviewDragOrigins.clear();
-    _clearOverviewDropPreview();
     state = state.copyWith(placements: next, clearOverview: true);
+  }
+
+  /// Takes a window that goes to another desk out of the overview.
+  void leaveOverview(int objectId) {
+    final overview = state.overview;
+    if (overview == null || !overview.contains(objectId)) return;
+    final frames = DesktopOverviewLayout.arrange(
+      items: [
+        for (final placement in state.placements.values)
+          if (placement.objectId != objectId &&
+              overview.contains(placement.objectId))
+            DesktopOverviewItem(
+              objectId: placement.objectId,
+              frame: placement.frame,
+              z: placement.z,
+            ),
+      ],
+      bounds: overview.bounds,
+    );
+    state = state.copyWith(
+      overview: DesktopOverviewState(
+        monitorId: overview.monitorId,
+        bounds: overview.bounds,
+        backgroundBounds: overview.backgroundBounds,
+        selectedObjectId: frames.containsKey(overview.selectedObjectId)
+            ? overview.selectedObjectId
+            : frames.keys.firstOrNull,
+        frames: frames,
+      ),
+    );
   }
 
   void beginOverviewDrag(int objectId) {
@@ -1012,11 +679,36 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       return;
     }
     _overviewDragOrigins[objectId] = (frame: previewFrame, z: placement.z);
-    _overviewDropSlot = null;
-    _overviewDropWorkspace = null;
     final next = Map<int, DesktopWindowPlacement>.of(state.placements);
     next[objectId] = placement.copyWith(z: state.nextZ, dragging: true);
     state = state.copyWith(placements: next, nextZ: state.nextZ + 1);
+  }
+
+  /// Moves a dragged window of the overview with [pointer], [shrink]ing it
+  /// towards the pointer near the desks at the top.
+  void carryOverview(
+    int objectId,
+    Offset pointer,
+    Offset delta, {
+    required double Function(Rect whole) shrink,
+  }) {
+    final overview = state.overview;
+    final origin = _overviewDragOrigins[objectId]?.frame;
+    final frame = overview?.frames[objectId];
+    if (overview == null || origin == null || frame == null) return;
+    final from = pointer - delta;
+    final size = origin.size * shrink(origin);
+    // The same spot of the window stays under the pointer.
+    final x = (from.dx - frame.left) / frame.width;
+    final y = (from.dy - frame.top) / frame.height;
+    state = state.copyWith(
+      overview: overview.copyWith(
+        frames: {
+          ...overview.frames,
+          objectId: pointer - Offset(x * size.width, y * size.height) & size,
+        },
+      ),
+    );
   }
 
   void moveOverviewBy(int objectId, Offset delta) {
@@ -1135,18 +827,6 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     }
     final next = Map<int, DesktopWindowPlacement>.of(state.placements);
     next[objectId] = placement.copyWith(z: origin?.z, dragging: false);
-    if (overview.workspaces != null) {
-      // A landing slot already moved this window to another card in the
-      // arrangement. Re-arranging without it returns the window to its tile.
-      if (_overviewDropSlot?.objectId == objectId) {
-        _overviewDropSlot = null;
-      }
-      state = state.copyWith(
-        placements: next,
-        overview: _rearrangedWorkspaceOverview(next, overview) ?? overview,
-      );
-      return;
-    }
     state = state.copyWith(
       placements: next,
       overview: overview.copyWith(frames: frames),
@@ -1242,11 +922,8 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
 
   bool applyNativePlacement(int objectId, LarksWindowPlacementEvent event) {
     if (state.overviewActive) {
-      return event.change == LarksWindowPlacementChange.layoutPreview &&
-          _applyOverviewLayoutPreview(objectId, event);
+      return false;
     }
-    final layoutPreview =
-        event.change == LarksWindowPlacementChange.layoutPreview;
     var placement = state.placements[objectId];
     if (placement == null) {
       return false;
@@ -1260,9 +937,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     if (!geometryIsNew && !metadataIsNew) {
       return false;
     }
-    if (event.phase == LarksWindowPlacementPhase.begin &&
-        !layoutPreview &&
-        geometryIsNew) {
+    if (event.phase == LarksWindowPlacementPhase.begin && geometryIsNew) {
       activate(objectId);
       // Activation restacks the whole transient family. Writing back the
       // placement read before it would put a dialog below its parent again.
@@ -1270,27 +945,21 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
     }
     if (geometryIsNew) {
       _pendingFlutterProposedFrames.remove(objectId);
-      if (!layoutPreview) {
-        revisions.placementTransactionActive =
-            event.phase != LarksWindowPlacementPhase.end;
-      }
+      revisions.placementTransactionActive =
+          event.phase != LarksWindowPlacementPhase.end;
     }
 
     final monitorChanged =
         metadataIsNew && event.monitorId != placement.monitorId;
     final dragging = geometryIsNew
-        ? layoutPreview
-              ? placement.dragging
-              : switch (event.phase) {
-                  LarksWindowPlacementPhase.begin =>
-                    event.change == LarksWindowPlacementChange.move,
-                  LarksWindowPlacementPhase.update => placement.dragging,
-                  LarksWindowPlacementPhase.end => false,
-                }
+        ? switch (event.phase) {
+            LarksWindowPlacementPhase.begin =>
+              event.change == LarksWindowPlacementChange.move,
+            LarksWindowPlacementPhase.update => placement.dragging,
+            LarksWindowPlacementPhase.end => false,
+          }
         : placement.dragging;
-    // Sibling tiles receive resize updates without a begin packet. Every
-    // affected tile must bypass easing until its native transaction ends.
-    final resizing = geometryIsNew && !layoutPreview
+    final resizing = geometryIsNew
         ? event.change == LarksWindowPlacementChange.resize &&
               event.phase != LarksWindowPlacementPhase.end
         : placement.resizing;
@@ -1309,11 +978,6 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         workspaceId: metadataIsNew ? event.workspaceId : placement.workspaceId,
         dragging: dragging,
         resizing: resizing,
-        layoutPreviewing: geometryIsNew
-            ? layoutPreview
-                  ? event.phase != LarksWindowPlacementPhase.end
-                  : placement.layoutPreviewing
-            : placement.layoutPreviewing,
         fullscreenRestoreFrame: monitorChanged
             ? placement.fullscreenRestoreFrame?.shift(delta)
             : placement.fullscreenRestoreFrame,
@@ -1335,8 +999,7 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         ? _initialFrame(
             event.contentRect,
             serverSideDecorated: placement.serverSideDecorated,
-            expanded:
-                placement.maximized && !placement.serverFrameWhileMaximized,
+            expanded: placement.maximized,
           )
         : placement.frame;
     final updated = placement.copyWith(
@@ -1344,24 +1007,11 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       monitorId: metadataIsNew ? event.monitorId : placement.monitorId,
       workspaceId: metadataIsNew ? event.workspaceId : placement.workspaceId,
       minimized: metadataIsNew ? false : placement.minimized,
-      maximized:
-          metadataIsNew &&
-              (_windowLayout != DesktopWindowLayout.scrolling ||
-                  _localFlutterWindowIds.contains(objectId))
-          ? false
-          : placement.maximized,
+      maximized: metadataIsNew ? false : placement.maximized,
       fullscreen: metadataIsNew ? false : placement.fullscreen,
       dragging: dragging,
       resizing: resizing,
-      layoutPreviewing: geometryIsNew
-          ? layoutPreview
-                ? event.phase != LarksWindowPlacementPhase.end
-                : placement.layoutPreviewing
-          : placement.layoutPreviewing,
-      clearRestoreFrame:
-          metadataIsNew &&
-          (_windowLayout != DesktopWindowLayout.scrolling ||
-              _localFlutterWindowIds.contains(objectId)),
+      clearRestoreFrame: metadataIsNew,
       clearFullscreenRestoreFrame: metadataIsNew,
     );
     if (geometryIsNew) {
@@ -1407,6 +1057,11 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
         } else {
           _fullscreen(objectId, bounds: fullscreenBounds);
         }
+      case LarksWindowAction.snapPreviewLeft ||
+          LarksWindowAction.snapPreviewRight ||
+          LarksWindowAction.snapPreviewMaximize ||
+          LarksWindowAction.snapPreviewEnd:
+        return false;
     }
     return true;
   }
@@ -1487,8 +1142,8 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       final maximizedFrame = placement.maximized
           ? placement.fullscreenRestoreFrame ?? placement.frame
           : requestedBounds == null || requestedBounds.isEmpty
-          ? _maximizedFrame(placement.monitorId, state.viewSize)
-          : requestedBounds;
+          ? _maximizedFrame(placement, state.viewSize)
+          : _belowTitleBar(placement, requestedBounds);
       final normalFrame = placement.maximized
           ? placement.restoreFrame ?? maximizedFrame
           : placement.fullscreenRestoreFrame ?? placement.frame;
@@ -1519,8 +1174,8 @@ class DesktopWorkspaceController extends Notifier<DesktopWorkspaceState> {
       final canvas = Offset.zero & state.viewSize;
       final requestedBounds = bounds?.intersect(canvas);
       final maximizedFrame = requestedBounds == null || requestedBounds.isEmpty
-          ? _maximizedFrame(placement.monitorId, state.viewSize)
-          : requestedBounds;
+          ? _maximizedFrame(placement, state.viewSize)
+          : _belowTitleBar(placement, requestedBounds);
       final maximized = placement.copyWith(
         frame: maximizedFrame,
         maximized: true,

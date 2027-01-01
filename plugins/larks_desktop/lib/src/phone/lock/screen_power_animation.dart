@@ -10,6 +10,8 @@ import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
 import '../../core/motion/android_motion.dart';
+import '../scene/display_cutout_layer.dart'
+    show phoneQuarterTurns, turnedPanelRect;
 
 /// Plays EvolutionX's screen-off and AOSP's screen-on animations around the
 /// mobile shell when Always-On Display is off:
@@ -171,6 +173,10 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
     // collapses along the panel's upright axes. The phone's panel is upright.
     final viewSize = MediaQuery.sizeOf(context);
     final turned = viewSize.width > viewSize.height;
+    final fingerprint = turnedPanelRect(
+      Rect.fromCenter(center: _fingerprintOrigin, width: 0, height: 0),
+      phoneQuarterTurns(ref),
+    ).center;
     return ColoredBox(
       color: const Color(0xFF000000),
       child: AnimatedBuilder(
@@ -254,8 +260,8 @@ class _ScreenPowerAnimationState extends ConsumerState<ScreenPowerAnimation>
                 painter: _wakeFromFingerprint
                     ? _PowerButtonRevealPainter(
                         revealAmount: rawT,
-                        powerButtonYFraction: _fingerprintOrigin.dy,
-                        centerXFraction: _fingerprintOrigin.dx,
+                        powerButtonYFraction: fingerprint.dy,
+                        centerXFraction: fingerprint.dx,
                       )
                     : _PowerButtonRevealPainter(
                         revealAmount: rawT,

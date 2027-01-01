@@ -130,7 +130,7 @@ pub(super) fn apply_screen_gesture_update(
 }
 
 pub(super) fn cancel_screen_gestures(state: &mut RuntimeState) {
-    let update = state.input_deck.screen_gestures.cancel_all();
+    let update = state.input_deck.screen_gestures.cancel();
     input::flutter_route::cancel_captured_touch_routes(state, &update.claimed_slots);
     release(state);
     if let Some(event) = update.event {
@@ -255,6 +255,11 @@ pub(in super::super) fn synchronize_input_deck(
                             .input_deck
                             .button_transition(button, source, pressed, seat_held)
                         {
+                            if pressed {
+                                let frontend = state.frontend();
+                                let output = frontend.output_id_at(frontend.pointer_location);
+                                super::window_management::note_press(state, output);
+                            }
                             input::flutter_route::route_pointer_button(
                                 state,
                                 button,
@@ -383,7 +388,14 @@ pub(in super::super) fn synchronize_input_deck(
             })
             .collect::<Vec<_>>();
         if let Some(destination) = destination {
+            let mut step = 0;
             for (window, workspace) in windows {
+                // An app of the phone's still fills it: moved as it is, its
+                // title bar would hang above the desk.
+                let from_phone = state.frontend().window_for_id(window).filter(|window| {
+                    let frontend = state.frontend();
+                    frontend.phone_with_desk() && frontend.window_under_input_deck(window)
+                });
                 super::window_management::move_window_to_workspace(
                     state,
                     window,
@@ -391,6 +403,15 @@ pub(in super::super) fn synchronize_input_deck(
                     workspace,
                     false,
                 );
+                if let Some(from_phone) = from_phone {
+                    let moved =
+                        state
+                            .frontend_mut()
+                            .lay_out_on_desk(&from_phone, destination, Some(step));
+                    step += 1;
+                    tracing::info!(window, moved, "phone app went to the desk");
+                    state.scene_sync.mark_dirty();
+                }
             }
         }
     }

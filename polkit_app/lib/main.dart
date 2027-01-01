@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'access.dart';
 import 'agent.dart';
+import 'phone.dart';
 import 'prompt.dart';
 
 void main() {
@@ -136,6 +137,9 @@ class DialogApp extends ConsumerWidget {
         ref.watch(shellSettingsSyncStatusProvider).phase ==
         ShellSettingsSyncPhase.loading;
     final accent = ref.watch(shellAccentProvider);
+    final fontSize = ref.watch(
+      shellSettingsProvider.select((settings) => settings.display.fontSize),
+    );
     // Match the shell's own theme construction, including the opacity
     // threshold that decides where the compositor frosts the card.
     final light = appearance.transparencyMode == ShellTransparencyMode.glass
@@ -170,8 +174,15 @@ class DialogApp extends ConsumerWidget {
         themeMode: light ? ThemeMode.light : ThemeMode.dark,
         // Only the card is painted. The overlay canvas around it stays fully
         // transparent, so neither glass nor tint appears outside the card.
-        builder: (context, child) =>
-            ColoredBox(color: Colors.transparent, child: child),
+        builder: (context, child) => MediaQuery(
+          // Android's text size is the phone's.
+          data: MediaQuery.of(context).copyWith(
+            textScaler: onPhone
+                ? TextScaler.linear(fontSize.clamp(85, 130) / 100)
+                : null,
+          ),
+          child: ColoredBox(color: Colors.transparent, child: child),
+        ),
         home: builder(
           // Reveal in the final accent rather than recoloring a visible card.
           !syncing &&

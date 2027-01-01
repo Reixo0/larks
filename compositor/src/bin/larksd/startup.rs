@@ -434,7 +434,6 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
             wayland_frontend::FrontendConfig {
                 xwayland_enabled: options.xwayland,
                 work_area: options.work_area.clone(),
-                scrolling_layout_axes: output_configuration.scrolling_layout_axes.clone(),
                 settings: settings
                     .take()
                     .expect("Wayland settings were loaded before frontend startup"),
@@ -500,11 +499,9 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
                 output.mode
             }
         };
-        let surface = kms
-            .drm
-            .create_surface(output.crtc, output.mode, &[output.connector])?;
+        let (surface, plane_properties) =
+            virtual_output::DisplaySurface::create(&mut kms.drm, &output)?;
         stage_output_vrr(&surface, &output)?;
-        let plane_properties = AtlasPlaneProperties::load(&kms.drm, surface.plane())?;
         let source_rect = atlas
             .outputs
             .iter()
@@ -866,43 +863,6 @@ pub(super) fn run(options: Options) -> Result<(), Box<dyn Error>> {
                 runtime.start_startup_application(vec![binary], "dev.larks.Polkit.desktop")
             {
                 warn!(%error, "could not start authentication agent");
-            }
-        }
-        // Onboarding belongs to compositor startup, not a systemd/XDG
-        // autostart generator (which may be absent or already active).
-        // The native application checks its completion marker before opening a window.
-        // Bounded diagnostics and tests must never launch user applications.
-        #[cfg(feature = "flutter")]
-        if runtime_limit == RuntimeLimit::UntilLogout
-            && wayland.is_some()
-            && let Some(runtime) = flutter.as_mut()
-            && let Some(arguments) = welcome::launch_arguments()
-            && let Err(error) =
-                runtime.start_startup_application(arguments, "dev.larks.Welcome.desktop")
-        {
-            warn!(%error, "could not start Welcome");
-        }
-        // Larks was updated under a confirmed plugin composition. The plugin
-        // manager rebuilds it in the background, keeps the user informed and
-        // applies it at a quiet moment; the packaged shell runs meanwhile.
-        #[cfg(feature = "flutter")]
-        if runtime_limit == RuntimeLimit::UntilLogout
-            && wayland.is_some()
-            && flutter_launcher
-                .as_ref()
-                .is_some_and(FlutterLauncher::plugin_rebuild_needed)
-            && let Some(runtime) = flutter.as_mut()
-        {
-            if let Some(arguments) = plugin_bundle::resume_arguments() {
-                if let Err(error) =
-                    runtime.start_startup_application(arguments, "dev.larks.PluginManager.desktop")
-                {
-                    warn!(%error, "could not start the plugin rebuild after a Larks update");
-                }
-            } else {
-                info!(
-                    "plugins need a rebuild for this Larks version; the plugin manager is not installed"
-                );
             }
         }
         if options.flutter_bundle.is_some() {

@@ -26,7 +26,6 @@ use serde_json::{Value, json};
 use smithay::reexports::calloop::channel::{Channel, SyncSender, sync_channel};
 use tracing::{info, warn};
 
-use super::output_topology::ScrollingLayoutAxis;
 use super::ui_development::{
     CommandKind as UiDevelopmentCommandKind, UiDevelopmentCommand, UiDevelopmentState,
 };
@@ -59,7 +58,6 @@ pub(super) struct OutputControlCapabilities {
     pub(super) mode: bool,
     pub(super) scale: bool,
     pub(super) transform: bool,
-    pub(super) scrolling_layout_axis: bool,
     pub(super) adaptive_sync: bool,
     pub(super) dpms: bool,
     pub(super) mirror: bool,
@@ -76,7 +74,6 @@ impl Default for OutputControlCapabilities {
             mode: true,
             scale: true,
             transform: true,
-            scrolling_layout_axis: true,
             adaptive_sync: true,
             dpms: true,
             mirror: false,
@@ -137,7 +134,6 @@ pub(super) struct OutputControlOutput {
     pub(super) physical_height_mm: Option<u32>,
     pub(super) scale: f64,
     pub(super) transform: OutputTransformName,
-    pub(super) scrolling_layout_axis: ScrollingLayoutAxis,
     pub(super) adaptive_sync_supported: bool,
     pub(super) adaptive_sync: bool,
     pub(super) current_mode: Option<OutputControlMode>,
@@ -492,8 +488,6 @@ pub(super) struct RequestedOutput {
     pub(super) mode: RequestedOutputMode,
     pub(super) scale: f64,
     pub(super) transform: OutputTransformName,
-    #[serde(default)]
-    pub(super) scrolling_layout_axis: Option<ScrollingLayoutAxis>,
     pub(super) adaptive_sync: bool,
 }
 
@@ -737,8 +731,12 @@ pub(super) enum ControlEvent {
     SaveColor(ColorChange),
     /// The client with process `asker` hands its focus to `app_id`'s window.
     ActivateWindow { app_id: String, asker: i32 },
+    /// The virtual display came, went or changed its mode.
+    RescanOutputs,
     /// Show the color tuning editor.
     OpenColorTuning,
+    /// Shows or closes the lock screen's preview; it never locks.
+    ToggleLockPreview,
     /// Show it again once the shell restarted for the desktop look.
     ReopenColorTuning,
 }
@@ -800,6 +798,51 @@ fn hdr_state() -> Value {
         })
         .collect::<Vec<_>>();
     json!({"outputs": outputs})
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VirtualDisplayParams {
+    enabled: bool,
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
+    #[serde(default)]
+    refresh_hz: u32,
+}
+
+fn virtual_display_state() -> Value {
+    let mode = super::virtual_output::wanted();
+    json!({
+        "output": super::virtual_output::NAME,
+        "enabled": mode.is_some(),
+        "width": mode.map(|mode| mode.width),
+        "height": mode.map(|mode| mode.height),
+        "refresh_hz": mode.map(|mode| mode.refresh_hz),
+        "ready": super::virtual_output::settled(),
+    })
+}
+
+fn change_virtual_display(
+    params: &VirtualDisplayParams,
+    events: &SyncSender<ControlEvent>,
+) -> Result<(), (&'static str, String)> {
+    let mode = params
+        .enabled
+        .then(|| {
+            super::virtual_output::VirtualMode::new(params.width, params.height, params.refresh_hz)
+        })
+        .transpose()
+        .map_err(|error| ("invalid_params", error))?;
+    let previous = super::virtual_output::wanted();
+    if super::virtual_output::set_wanted(mode)
+        && events.try_send(ControlEvent::RescanOutputs).is_err()
+    {
+        super::virtual_output::set_wanted(previous);
+        return Err(("busy", "larksd is busy; try again".to_owned()));
+    }
+    Ok(())
 }
 
 fn change_hdr(
@@ -1479,6 +1522,16 @@ fn handle_connection(
             },
             Err(error) => error_response(Some(request.id), "invalid_params", error.to_string()),
         },
+        "virtual_display.get" => success_response(request.id, virtual_display_state()),
+        "virtual_display.set" => {
+            match serde_json::from_value::<VirtualDisplayParams>(request.params) {
+                Ok(params) => match change_virtual_display(&params, events) {
+                    Ok(()) => success_response(request.id, virtual_display_state()),
+                    Err((code, message)) => error_response(Some(request.id), code, message),
+                },
+                Err(error) => error_response(Some(request.id), "invalid_params", error.to_string()),
+            }
+        }
         "color.app.lut.get" => success_response(request.id, app_luts_state()),
         "color.grade.get" => match serde_json::from_value::<GradeTarget>(request.params) {
             Ok(target) => success_response(request.id, grade_state(target.app_id.as_deref())),
@@ -1529,6 +1582,10 @@ fn handle_connection(
             }
         }
         "color.tune.open" => match events.try_send(ControlEvent::OpenColorTuning) {
+            Ok(()) => success_response(request.id, json!({})),
+            Err(error) => error_response(Some(request.id), "busy", error.to_string()),
+        },
+        "lock.preview" => match events.try_send(ControlEvent::ToggleLockPreview) {
             Ok(()) => success_response(request.id, json!({})),
             Err(error) => error_response(Some(request.id), "busy", error.to_string()),
         },
@@ -2155,24 +2212,6 @@ fn handle_connection(
             false,
             events,
         ),
-        "ui.activate" => {
-            let parameters = match serde_json::from_value::<UiWorkspaceParams>(request.params) {
-                Ok(parameters) => parameters,
-                Err(error) => {
-                    return write_response(
-                        &mut stream,
-                        &error_response(Some(request.id), "invalid_params", error.to_string()),
-                    );
-                }
-            };
-            queue_ui_development(
-                request.id,
-                UiDevelopmentCommandKind::ActivatePluginBundle,
-                Some(parameters.path),
-                false,
-                events,
-            )
-        }
         "ui.workspace.set" => {
             let parameters = match serde_json::from_value::<UiWorkspaceParams>(request.params) {
                 Ok(parameters) => parameters,

@@ -11,7 +11,7 @@ sealed class LarksWindowEvent {
 
 enum LarksWindowPlacementPhase { begin, update, end }
 
-enum LarksWindowPlacementChange { move, resize, layoutPreview }
+enum LarksWindowPlacementChange { move, resize }
 
 @immutable
 class LarksWindowPlacementEvent extends LarksWindowEvent {
@@ -35,10 +35,7 @@ class LarksWindowPlacementEvent extends LarksWindowEvent {
 
 @immutable
 class LarksWindowActionEvent extends LarksWindowEvent {
-  const LarksWindowActionEvent({
-    required super.windowId,
-    required this.action,
-  });
+  const LarksWindowActionEvent({required super.windowId, required this.action});
 
   final LarksWindowAction action;
 }

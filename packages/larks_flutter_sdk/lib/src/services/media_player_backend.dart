@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dbus/dbus.dart';
 
 import '../models/mpris_playback.dart';
+import 'mpris_dismissals.dart';
 import 'mpris_playback_protocol.dart';
 import 'mpris_read_reconciliation.dart';
 
@@ -58,6 +59,10 @@ class MediaPlayerService {
   bool _refreshAgain = false;
   bool _unavailableGraceElapsed = false;
   MprisReadReconciliation? _activeRead;
+  final _dismissals = MprisDismissals();
+
+  /// Tells when a dismissed player plays again.
+  final _dismissedWatches = <String, StreamSubscription<void>>{};
 
   Stream<MprisPlaybackState> get snapshots => _snapshots.stream;
 
@@ -93,8 +98,9 @@ class MediaPlayerService {
       while (_refreshAgain && !_disposed) {
         _refreshAgain = false;
         try {
-          final names = await _listPlayerNames();
+          final names = (await _listPlayerNames()).toList();
           if (_disposed) break;
+          _dismissals.keep(names.toSet());
           final reads = await Future.wait(names.map(_readPlayer));
           if (_disposed) break;
           // Only the winner is needed. Keep the existing status/name ordering
@@ -103,12 +109,20 @@ class MediaPlayerService {
           for (final read in reads) {
             if (read == null) continue;
             final state = read.resolve();
-            if (state == null) continue;
+            if (state == null ||
+                _dismissals.hides(
+                  state.serviceName,
+                  _now(),
+                  playing: state.playing,
+                )) {
+              continue;
+            }
             final next = _MprisCandidate(object: read.object, state: state);
             if (candidate == null || _compareCandidates(next, candidate) < 0) {
               candidate = next;
             }
           }
+          _dropOldWatches();
           if (candidate == null || !candidate.state.available) {
             await _handleUnavailable();
           } else {
@@ -163,6 +177,79 @@ class MediaPlayerService {
     }
   }
 
+  /// Ends playback and puts the player out of sight until it plays again:
+  /// some go away on `Stop`, others only pause.
+  Future<void> dismiss() async {
+    final object = _activeObject;
+    final playback = _current;
+    if (object == null || !playback.available || _disposed) return;
+    final name = object.name;
+    _dismissals.close(name, _now());
+    await _dismissedWatches.remove(name)?.cancel();
+    _dismissedWatches[name] = _createPlayer(name).propertiesChanged
+        .where((signal) => signal.propertiesInterface == _playerInterface)
+        .listen((_) => _scheduleRefresh(), onError: (_) {});
+    _cancelUnavailableGrace();
+    await _selectPlayer(null);
+    _emit(MprisPlaybackState.unavailable());
+    await _call(object, 'Stop');
+    if (playback.playing) {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (_disposed) return;
+      if (await _isPlaying(object)) await _call(object, 'Pause');
+    }
+    _scheduleRefresh();
+  }
+
+  Future<bool> _isPlaying(DBusRemoteObject object) async {
+    try {
+      final status = await object
+          .getProperty(_playerInterface, 'PlaybackStatus')
+          .timeout(_readTimeout);
+      return status == const DBusString('Playing');
+    } on Object {
+      return false;
+    }
+  }
+
+  void _dropOldWatches() {
+    final names = _dismissals.names.toSet();
+    _dismissedWatches.removeWhere((name, watch) {
+      if (names.contains(name)) return false;
+      unawaited(watch.cancel());
+      return true;
+    });
+  }
+
+  Future<void> setShuffle(bool shuffle) => _set(
+    'Shuffle',
+    DBusBoolean(shuffle),
+    supported: _current.shuffle != null,
+  );
+
+  /// `None`, `Track` or `Playlist`.
+  Future<void> setLoopStatus(String loop) => _set(
+    'LoopStatus',
+    DBusString(loop),
+    supported: _current.loopStatus != null,
+  );
+
+  Future<void> _set(
+    String property,
+    DBusValue value, {
+    required bool supported,
+  }) async {
+    final object = _activeObject;
+    if (object == null || !supported || _disposed) return;
+    try {
+      await object
+          .setProperty(_playerInterface, property, value)
+          .timeout(_methodTimeout);
+    } on Object {
+      // The player can disappear, or not let this be changed.
+    }
+  }
+
   /// Presses one of the player's own buttons ([MprisCustomAction.id]).
   Future<void> invokeAction(String id) async {
     final object = _activeObject;
@@ -214,6 +301,10 @@ class MediaPlayerService {
     if (object == null || !supported || _disposed) {
       return;
     }
+    await _call(object, method);
+  }
+
+  Future<void> _call(DBusRemoteObject object, String method) async {
     try {
       await object
           .callMethod(
@@ -428,6 +519,9 @@ class MediaPlayerService {
     _refreshTimer?.cancel();
     _signalTimer?.cancel();
     _unavailableTimer?.cancel();
+    for (final watch in _dismissedWatches.values) {
+      await watch.cancel();
+    }
     await _ownerSubscription?.cancel();
     await _propertiesSubscription?.cancel();
     await _seekedSubscription?.cancel();

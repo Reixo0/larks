@@ -9,17 +9,16 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:larks_flutter_sdk/environment.dart';
 import 'package:larks_flutter_sdk/input.dart';
 
 import 'android_text_scaler.dart';
 import '../desktop/desktop_input_layout_publisher.dart';
-import '../dev/desktop_benchmark_binding.dart';
 import '../desktop/desktop_pet_holds.dart';
 import '../phone/scene/cutout_progress_ring.dart';
 import '../phone/scene/display_cutout_layer.dart';
 import '../phone/scene/mobile_system_overlay_layer.dart';
 import '../phone/theme/phone_material.dart';
+import 'output/desk_theme.dart';
 import 'output/phone_desk.dart';
 
 import 'package:larks_flutter_sdk/localization.dart';
@@ -44,6 +43,7 @@ import 'package:larks_flutter_sdk/rendering.dart';
 
 import '../phone/keyboard/system_keyboard_layer.dart';
 import 'input_deck/input_deck_layer.dart';
+import 'input_deck/touchpad_screen_off.dart';
 import '../phone/screenshot/screenshot_selection_layer.dart';
 
 import 'package:larks_flutter_sdk/shell.dart';
@@ -114,15 +114,6 @@ class LarksShell extends ConsumerWidget {
       ),
     );
     final appearance = presentation.appearance;
-    final startupCursorThemeId = ref
-        .watch(startupEnvironmentProvider)['LARKS_CURSOR_THEME']
-        ?.trim();
-    final cursorTheme = resolveShellCursorTheme(
-      ref.watch(availableShellCursorThemesProvider),
-      startupCursorThemeId?.isNotEmpty == true
-          ? startupCursorThemeId!
-          : appearance.cursorThemeId,
-    );
     final accent = ref.watch(
       shellAccentProvider.select((accent) => accent.color),
     );
@@ -184,11 +175,6 @@ class LarksShell extends ConsumerWidget {
       locked: locked,
       onLaidOut: ref.read(fingerprintSceneProvider.notifier).laidOut,
       child: ShellCursorHost(
-        theme:
-            effectivePresentation == ReferenceShellProfile.desktop ||
-                split != null
-            ? cursorTheme
-            : ShellCursorThemes.bibataModernIce,
         platformCursorShapes: bridge.cursorShapes,
         platformCursorStates: bridge.cursorStates,
         platformCursorPositions: bridge.cursorPositions,
@@ -197,9 +183,6 @@ class LarksShell extends ConsumerWidget {
         displayLayout: displayLayout,
         cursorSize: appearance.cursorSize,
         onCursorStatePresented: bridge.acknowledgeCursorPresented,
-        benchmarkSocket: ref.watch(
-          startupEnvironmentProvider,
-        )['LARKS_CURSOR_BENCHMARK_SOCKET'],
         child: ShellOverlayHost(child: scene),
       ),
     );
@@ -231,7 +214,7 @@ class LarksShell extends ConsumerWidget {
               child: RgbLightsBinding(
                 child: _ShellEnvironment(
                   profile: effectivePresentation,
-                  child: DesktopBenchmarkBinding(child: content),
+                  child: content,
                 ),
               ),
             ),
@@ -267,11 +250,6 @@ class _PhoneDeskScene extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final split = this.split;
     final active = ref.read(activeShellPartProvider.notifier);
-    final monitorCornerRadiusScale = ref.watch(
-      shellSettingsProvider.select(
-        (settings) => settings.appearance.monitorCornerRadiusScale,
-      ),
-    );
     Widget part(ShellPart part, Widget child) => Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => active.note(part),
@@ -286,12 +264,8 @@ class _PhoneDeskScene extends ConsumerWidget {
             key: const ValueKey(ShellPart.desk),
             child: part(
               ShellPart.desk,
-              // The desk keeps its own corners; the phone's are tuned for the
-              // mobile shell.
               ShellTheme(
-                data: deskTheme.copyWith(
-                  cornerRadiusScale: monitorCornerRadiusScale,
-                ),
+                data: deskShellTheme(ref, deskTheme),
                 child: _ProfileScene(
                   profile: ReferenceShellProfile.desktop,
                   policyProfile: policyProfile,
@@ -318,10 +292,17 @@ class _PhoneDeskScene extends ConsumerWidget {
                   data: MediaQuery.of(context).copyWith(
                     size: phoneRect?.size ?? MediaQuery.sizeOf(context),
                   ),
-                  child: _ProfileScene(
-                    profile: ReferenceShellProfile.mobile,
-                    policyProfile: policyProfile,
-                    scene: mobile,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _ProfileScene(
+                        profile: ReferenceShellProfile.mobile,
+                        policyProfile: policyProfile,
+                        scene: mobile,
+                      ),
+                      if (split != null) const InputDeckLayer(),
+                      if (split != null) const TouchpadScreenOffLayer(),
+                    ],
                   ),
                 ),
               ),

@@ -29,7 +29,6 @@ void main() {
       fullscreen: false,
       overview: false,
       desktopVisible: true,
-      wallpaperSelectorVisible: false,
       locked: false,
       settings: const ShellSettings(),
       defaultOutputSelected: layout.hostsDefaultShellSurface(output),

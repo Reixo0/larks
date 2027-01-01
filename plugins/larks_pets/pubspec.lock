@@ -113,27 +113,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.15"
-  larks_flutter_sdk:
-    dependency: "direct main"
-    description:
-      path: "../../packages/larks_flutter_sdk"
-      relative: true
-    source: path
-    version: "0.0.0"
-  larks_sdk:
-    dependency: "direct main"
-    description:
-      path: "../../packages/larks_sdk"
-      relative: true
-    source: path
-    version: "0.0.0"
-  larks_wire_protocol:
-    dependency: transitive
-    description:
-      path: "../../protocol/generated/dart"
-      relative: true
-    source: path
-    version: "0.1.0"
   equatable:
     dependency: transitive
     description:
@@ -277,6 +256,27 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  larks_flutter_sdk:
+    dependency: "direct main"
+    description:
+      path: "../../packages/larks_flutter_sdk"
+      relative: true
+    source: path
+    version: "0.0.0"
+  larks_sdk:
+    dependency: "direct main"
+    description:
+      path: "../../packages/larks_sdk"
+      relative: true
+    source: path
+    version: "0.0.0"
+  larks_wire_protocol:
+    dependency: transitive
+    description:
+      path: "../../protocol/generated/dart"
+      relative: true
+    source: path
+    version: "0.1.0"
   leak_tracker:
     dependency: transitive
     description:

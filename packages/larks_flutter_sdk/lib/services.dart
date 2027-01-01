@@ -28,7 +28,7 @@ class ApplicationWindow {
     required this.title,
     required this.active,
     required this.minimized,
-    this.tiled = false,
+    this.maximized = false,
     this.previewSize = Size.zero,
   });
   final int id;
@@ -36,9 +36,7 @@ class ApplicationWindow {
   final String title;
   final bool active;
   final bool minimized;
-
-  /// The desktop layout manages this window as a tile.
-  final bool tiled;
+  final bool maximized;
 
   /// Logical bounds of the content rendered by [ShellWindowServices.buildWindowPreview].
   /// Zero means the window has not supplied usable dimensions yet.
@@ -79,6 +77,13 @@ abstract interface class ShellWindowServices {
   /// Unavailable content uses an icon; the host owns the underlying textures.
   Widget buildWindowPreview(BuildContext context, int windowId);
 
+  /// The pointer rests on an application's button at [anchor], in scene
+  /// coordinates: shows its windows over it. Null when it left the button.
+  void hoverApplication(Rect? anchor, {List<int> windowIds = const []});
+
+  /// Takes the windows shown by [hoverApplication] away at once.
+  void hideApplicationWindows();
+
   /// Temporarily fades other windows on the monitor's current workspace.
   /// Does not activate, raise or restore the target. Release on hover exit,
   /// dismissal and disposal; releasing an old request cannot cancel a newer one.
@@ -92,6 +97,37 @@ abstract interface class ShellApplicationServices {
   /// False means unavailable or rejected. Never execute persisted command lines.
   Future<bool> launchApplication(String id, {int? monitorId});
   Widget buildApplicationIcon(BuildContext context, String appId);
+
+  /// Opens the application's menu beside [anchor], in scene coordinates. [id]
+  /// is null for a window the catalog does not know.
+  void showApplicationMenu(
+    String? id, {
+    required String appId,
+    required Rect anchor,
+    required int monitorId,
+    List<int> windowIds = const [],
+  });
+
+  /// Opens what a folder on the bar holds, over [anchor].
+  void showApplicationFolder(Rect anchor, List<FolderApplication> apps);
+}
+
+/// One application in an open folder.
+class FolderApplication {
+  const FolderApplication({
+    required this.appId,
+    required this.name,
+    required this.running,
+    required this.onOpen,
+    required this.onMenu,
+  });
+  final String appId;
+  final String name;
+  final bool running;
+
+  /// Runs once the folder closed.
+  final VoidCallback onOpen;
+  final void Function(Rect anchor) onMenu;
 }
 
 /// Host-owned desktop presentation and navigation.
@@ -103,8 +139,37 @@ abstract interface class ShellDesktopServices {
 
   /// Opens the host's dashboard, including from touch-only desktop controls.
   void openDashboard();
+
   void toggleDashboard();
+
+  /// The bar tells where its status area is: Quick Settings opens over that,
+  /// whatever asked for it. Null takes it back.
+  void placeDashboardOver(Object owner, Rect Function()? anchor);
+
+  /// Opens the month over [anchor], in scene coordinates.
+  void toggleCalendar(Rect anchor);
+
+  /// Opens the player's controls over [anchor], in scene coordinates.
+  void toggleMediaControls(Rect anchor);
+  void toggleClipboard(int monitorId, {Rect? anchor});
+  void toggleOverview(int monitorId);
+
+  /// Back, for the window in front.
+  void navigateBack();
+  ProviderListenable<bool> get notificationsUnread;
+
+  /// Something the taskbar opened is still on screen, so it has to stay.
+  ProviderListenable<bool> get taskbarHeld;
   void openPowerSettings();
+
+  /// Lock, restart and power off, over [anchor].
+  void showPowerMenu(Rect anchor);
+
+  /// The bar's own menu, over [anchor].
+  void showTaskbarMenu(Rect anchor);
+
+  /// Puts away whatever panel is open.
+  void closePanels();
 }
 
 /// Output geometry and workspace projections/actions.
@@ -196,6 +261,14 @@ abstract interface class ShellStrings {
   String get wifiTitle;
   String get notConnected;
   String get openDashboard;
+  String get openCalendar;
+  String get openClipboard;
+  String get openNotifications;
+  String get navigateBack;
+  String get showDesktop;
+  String get showOverview;
+  String get powerMenu;
+  String get hideTaskbar;
   String get percentSign;
   String get celsiusUnit;
   String get metricCpu;

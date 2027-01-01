@@ -1,11 +1,13 @@
 use std::ffi::{OsStr, OsString};
 use std::os::fd::OwnedFd;
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use larks_core::topology::SCALE_BASE;
 use smithay::desktop::Window;
-use smithay::input::pointer::Focus;
-use smithay::reexports::calloop::EventLoop;
+use smithay::input::pointer::{Focus, GrabStartData};
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay::reexports::calloop::{EventLoop, LoopHandle, RegistrationToken};
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DisplayHandle};
@@ -66,12 +68,218 @@ struct ActiveXWayland {
     #[cfg(feature = "flutter")]
     xembed_tray: Option<super::super::xembed_tray::XEmbedTray>,
     client: Client,
+    source: RegistrationToken,
+    /// When Xwayland died lately.
+    deaths: Vec<Instant>,
     scale_mode: XWaylandScaleMode,
     scale_120: u32,
     /// The shell's own, and what a game leaves of it.
     engine_scale_120: u32,
     percent: u8,
     display: u32,
+    /// The connector X11 apps were told is the main screen, or that there is
+    /// none. Unset until they were told, and after the screens change.
+    #[cfg(feature = "flutter")]
+    main_screen: Option<Option<String>>,
+}
+
+/// Deaths of Xwayland within a minute after which it stays down.
+const DEATHS_IN_A_ROW: usize = 5;
+
+/// Starts Xwayland, on `display` if one is given.
+fn launch(
+    loop_handle: &LoopHandle<'static, RuntimeState>,
+    display_handle: &DisplayHandle,
+    display: Option<u32>,
+    scale_120: u32,
+    cursor_size: u32,
+) -> Result<(RegistrationToken, Client, u32), Box<dyn std::error::Error>> {
+    let xwayland_args = ["-dpi".to_owned(), dpi(scale_120).to_string()];
+    let mut environment = vec![(
+        OsString::from("XCURSOR_SIZE"),
+        OsString::from(cursor_size.to_string()),
+    )];
+    #[cfg(feature = "flutter")]
+    if let Some(cursor_environment) = crate::xcursor_sentinel::environment() {
+        environment.extend(
+            cursor_environment
+                .into_iter()
+                .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+        );
+    }
+
+    // Smithay has no pre-exec hook here. Temporarily widen this spawning
+    // thread, synchronized with our guard, so Xwayland gets the app domain.
+    let (source, client) = crate::cpu_scheduling::with_application_affinity(|| {
+        XWayland::spawn(
+            display_handle,
+            display,
+            environment,
+            xwayland_args,
+            true,
+            Stdio::null(),
+            // Why it stops is written nowhere else.
+            Stdio::inherit(),
+            |_| {},
+        )
+    })?;
+    client
+        .get_data::<XWaylandClientData>()
+        .expect("Xwayland client is missing compositor state")
+        .compositor_state
+        .set_client_scale(client_scale(scale_120));
+    let xdisplay = source.display_number();
+    let xwm_loop_handle = loop_handle.clone();
+    let xwm_display_handle = display_handle.clone();
+    let xwm_client = client.clone();
+    let token = loop_handle
+        .insert_source(source, move |event, _, state| match event {
+            XWaylandEvent::Ready {
+                x11_socket,
+                display_number,
+            } => match X11Wm::start_wm(
+                xwm_loop_handle.clone(),
+                &xwm_display_handle,
+                x11_socket,
+                xwm_client.clone(),
+            ) {
+                Ok(mut xwm) => {
+                    let Some(frontend) = state.wayland.as_mut() else {
+                        error!(
+                            display_number,
+                            "Xwayland became ready without Wayland frontend state"
+                        );
+                        return;
+                    };
+                    let cursor_size = frontend.settings.cursor_size();
+                    let active = frontend
+                        .xwayland
+                        .active
+                        .as_mut()
+                        .expect("Xwayland became ready after being disabled");
+                    if let Err(error) =
+                        publish_settings(&mut xwm, active.scale_120, cursor_size)
+                    {
+                        error!(%error, "could not publish Xwayland settings");
+                    }
+                    active.xwm = Some(xwm);
+                    #[cfg(feature = "flutter")]
+                    match super::super::xembed_tray::XEmbedTray::start(OsString::from(format!(
+                        ":{}",
+                        active.display
+                    ))) {
+                        Ok(tray) => active.xembed_tray = Some(tray),
+                        Err(error) => {
+                            warn!(%error, "could not start the XEmbed tray host")
+                        }
+                    }
+                    info!(
+                        display = %format_args!(":{display_number}"),
+                        scale = client_scale(active.scale_120),
+                        scale_mode = ?active.scale_mode,
+                        dpi = dpi(active.scale_120),
+                        cursor_size,
+                        "Xwayland is ready"
+                    );
+                    state.scene_sync.mark_dirty();
+                }
+                Err(error) => {
+                    error!(
+                        %error,
+                        display_number,
+                        "could not start the Xwayland window manager"
+                    );
+                }
+            },
+            XWaylandEvent::Error => {
+                error!(
+                    display = %format_args!(":{xdisplay}"),
+                    "Xwayland exited during startup"
+                );
+            }
+        })?;
+
+    Ok((token, client, xdisplay))
+}
+
+/// Xwayland is gone, and its apps with it: takes their windows away and
+/// starts it again on the same display, for the apps opened next.
+fn xwayland_died(state: &mut RuntimeState) {
+    let windows: Vec<X11Surface> = state
+        .frontend()
+        .space
+        .elements()
+        .filter_map(|window| window.x11_surface().cloned())
+        .collect();
+    for surface in windows {
+        unmap_x11_window(state, &surface);
+        if let Some(root) = root_surface_for_x11(&surface) {
+            state.frontend_mut().remove_surface_state(&root, false);
+        }
+    }
+    state.scene_sync.mark_dirty();
+    let frontend = state.frontend_mut();
+    let handle = frontend.loop_handle.clone();
+    let Some(active) = frontend.xwayland.active.as_mut() else {
+        return;
+    };
+    active.xwm = None;
+    #[cfg(feature = "flutter")]
+    {
+        active.xembed_tray = None;
+        active.main_screen = None;
+    }
+    // Lets go of the display's lock and sockets.
+    handle.remove(active.source);
+    let now = Instant::now();
+    active
+        .deaths
+        .retain(|death| now.duration_since(*death) < Duration::from_secs(60));
+    active.deaths.push(now);
+    if active.deaths.len() >= DEATHS_IN_A_ROW {
+        error!("Xwayland keeps stopping; X11 apps stay off until Larks restarts");
+        return;
+    }
+    let mut tries = 0;
+    let timer = Timer::from_duration(Duration::from_millis(500));
+    if let Err(error) = handle.insert_source(timer, move |_, _, state| {
+        tries += 1;
+        match relaunch(state) {
+            Ok(()) => TimeoutAction::Drop,
+            // The old one may still hold the display.
+            Err(error) if tries < 20 => {
+                debug!(%error, "Xwayland cannot start yet");
+                TimeoutAction::ToDuration(Duration::from_millis(500))
+            }
+            Err(error) => {
+                error!(%error, "could not start Xwayland again");
+                TimeoutAction::Drop
+            }
+        }
+    }) {
+        error!(%error, "could not plan the restart of Xwayland");
+    }
+}
+
+fn relaunch(state: &mut RuntimeState) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(frontend) = state.wayland.as_mut() else {
+        return Ok(());
+    };
+    let cursor_size = frontend.settings.cursor_size();
+    let Some(active) = frontend.xwayland.active.as_mut() else {
+        return Ok(());
+    };
+    let (source, client, _) = launch(
+        &frontend.loop_handle,
+        &frontend.display_handle,
+        Some(active.display),
+        active.scale_120,
+        cursor_size,
+    )?;
+    active.source = source;
+    active.client = client;
+    info!(display = active.display, "started Xwayland again");
+    Ok(())
 }
 
 impl XWaylandState {
@@ -91,111 +299,13 @@ impl XWaylandState {
         let keyboard_grab_state = XWaylandKeyboardGrabState::new::<RuntimeState>(display_handle);
         let scale_mode = scale_mode_from_environment();
         let scale_120 = scale_for_engine(engine_scale_120, scale_mode);
-        let xwayland_args = ["-dpi".to_owned(), dpi(scale_120).to_string()];
-        let cursor_size = settings.cursor_size();
-        let mut environment = vec![(
-            OsString::from("XCURSOR_SIZE"),
-            OsString::from(cursor_size.to_string()),
-        )];
-        #[cfg(feature = "flutter")]
-        if let Some(cursor_environment) = crate::xcursor_sentinel::environment() {
-            environment.extend(
-                cursor_environment
-                    .into_iter()
-                    .map(|(name, value)| (OsString::from(name), OsString::from(value))),
-            );
-        }
-
-        // Smithay has no pre-exec hook here. Temporarily widen this spawning
-        // thread, synchronized with our guard, so Xwayland gets the app domain.
-        let (source, client) = crate::cpu_scheduling::with_application_affinity(|| {
-            XWayland::spawn(
-                display_handle,
-                None,
-                environment,
-                xwayland_args,
-                true,
-                Stdio::null(),
-                Stdio::null(),
-                |_| {},
-            )
-        })?;
-        client
-            .get_data::<XWaylandClientData>()
-            .expect("Xwayland client is missing compositor state")
-            .compositor_state
-            .set_client_scale(client_scale(scale_120));
-        let xdisplay = source.display_number();
-        let xwm_loop_handle = event_loop.handle();
-        let xwm_display_handle = display_handle.clone();
-        let xwm_client = client.clone();
-        event_loop
-            .handle()
-            .insert_source(source, move |event, _, state| match event {
-                XWaylandEvent::Ready {
-                    x11_socket,
-                    display_number,
-                } => match X11Wm::start_wm(
-                    xwm_loop_handle.clone(),
-                    &xwm_display_handle,
-                    x11_socket,
-                    xwm_client.clone(),
-                ) {
-                    Ok(mut xwm) => {
-                        let Some(frontend) = state.wayland.as_mut() else {
-                            error!(
-                                display_number,
-                                "Xwayland became ready without Wayland frontend state"
-                            );
-                            return;
-                        };
-                        let cursor_size = frontend.settings.cursor_size();
-                        let active = frontend
-                            .xwayland
-                            .active
-                            .as_mut()
-                            .expect("Xwayland became ready after being disabled");
-                        if let Err(error) =
-                            publish_settings(&mut xwm, active.scale_120, cursor_size)
-                        {
-                            error!(%error, "could not publish Xwayland settings");
-                        }
-                        active.xwm = Some(xwm);
-                        #[cfg(feature = "flutter")]
-                        match super::super::xembed_tray::XEmbedTray::start(OsString::from(format!(
-                            ":{}",
-                            active.display
-                        ))) {
-                            Ok(tray) => active.xembed_tray = Some(tray),
-                            Err(error) => {
-                                warn!(%error, "could not start the XEmbed tray host")
-                            }
-                        }
-                        info!(
-                            display = %format_args!(":{display_number}"),
-                            scale = client_scale(active.scale_120),
-                            scale_mode = ?active.scale_mode,
-                            dpi = dpi(active.scale_120),
-                            cursor_size,
-                            "Xwayland is ready"
-                        );
-                        state.scene_sync.mark_dirty();
-                    }
-                    Err(error) => {
-                        error!(
-                            %error,
-                            display_number,
-                            "could not start the Xwayland window manager"
-                        );
-                    }
-                },
-                XWaylandEvent::Error => {
-                    error!(
-                        display = %format_args!(":{xdisplay}"),
-                        "Xwayland exited during startup"
-                    );
-                }
-            })?;
+        let (source, client, xdisplay) = launch(
+            &event_loop.handle(),
+            display_handle,
+            None,
+            scale_120,
+            settings.cursor_size(),
+        )?;
 
         Ok(Self {
             active: Some(ActiveXWayland {
@@ -205,11 +315,15 @@ impl XWaylandState {
                 #[cfg(feature = "flutter")]
                 xembed_tray: None,
                 client,
+                source,
+                deaths: Vec::new(),
                 scale_mode,
                 scale_120,
                 engine_scale_120,
                 percent: 100,
                 display: xdisplay,
+                #[cfg(feature = "flutter")]
+                main_screen: None,
             }),
         })
     }
@@ -488,6 +602,43 @@ impl super::WaylandFrontend {
         self.set_xwayland_scale(engine_scale_120)
     }
 
+    /// Makes the desk beside the phone X11's main screen: games take their
+    /// resolution from it, and from the first screen, the phone, without one.
+    /// Xwayland learns of a new screen a moment after us, so this is asked
+    /// again whenever an X11 window opens.
+    #[cfg(feature = "flutter")]
+    pub(super) fn tell_x11_main_screen(&mut self) {
+        let desk = self
+            .phone_with_desk()
+            .then(|| self.outputs.iter().find(|output| self.output_is_desk(output)))
+            .flatten()
+            .map(|output| output.output.clone());
+        let name = desk.as_ref().map(|output| output.name());
+        let Some(active) = self.xwayland.active.as_mut() else {
+            return;
+        };
+        if active.main_screen.as_ref() == Some(&name) {
+            return;
+        }
+        let Some(xwm) = active.xwm.as_mut() else {
+            return;
+        };
+        match xwm.set_randr_primary_output(desk.as_ref()) {
+            Ok(()) => {
+                info!(screen = ?name, "told X11 apps their main screen");
+                active.main_screen = Some(name);
+            }
+            Err(error) => debug!(%error, screen = ?name, "X11 does not know its main screen yet"),
+        }
+    }
+
+    #[cfg(feature = "flutter")]
+    pub(super) fn forget_x11_main_screen(&mut self) {
+        if let Some(active) = self.xwayland.active.as_mut() {
+            active.main_screen = None;
+        }
+    }
+
     #[cfg(feature = "flutter")]
     pub(crate) fn publish_xwayland_settings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let cursor_size = self.settings.cursor_size();
@@ -520,6 +671,29 @@ fn window_for_x11(state: &RuntimeState, surface: &X11Surface) -> Option<Window> 
         .elements()
         .find(|window| window.x11_surface() == Some(surface))
         .cloned()
+}
+
+/// The pointer press that began on `window`, while the button is held.
+fn x11_pointer_press(
+    state: &RuntimeState,
+    window: &Window,
+) -> Option<GrabStartData<RuntimeState>> {
+    let frontend = state.frontend();
+    let root = frontend.window_root_surface(window)?;
+    #[cfg(feature = "flutter")]
+    if let Some(press) = frontend.held_client_pointer_press(&root) {
+        return Some(press);
+    }
+    frontend
+        .seat
+        .get_pointer()?
+        .grab_start_data()
+        .filter(|start| {
+            start
+                .focus
+                .as_ref()
+                .is_some_and(|(focus, _)| focus.0 == root)
+        })
 }
 
 fn root_surface_for_x11(surface: &X11Surface) -> Option<WlSurface> {
@@ -564,6 +738,11 @@ fn initial_managed_x11_geometry(
     centered_transient_geometry(requested.size, anchor, output)
 }
 
+/// Steam and its games open at the size, or in the full screen, set in them.
+fn chooses_own_size(class: &str) -> bool {
+    class == "steam" || class.starts_with("steam_app_")
+}
+
 #[cfg(any(feature = "flutter", test))]
 fn map_x11_window(state: &mut RuntimeState, surface: X11Surface, override_redirect: bool) {
     if window_for_x11(state, &surface).is_some() {
@@ -577,6 +756,8 @@ fn map_x11_window(state: &mut RuntimeState, surface: X11Surface, override_redire
         return;
     }
 
+    #[cfg(feature = "flutter")]
+    state.frontend_mut().tell_x11_main_screen();
     let geometry = surface.last_configure();
     let window = Window::new_x11_window(surface.clone());
     let (configured, restored_record) = {
@@ -603,6 +784,13 @@ fn map_x11_window(state: &mut RuntimeState, surface: X11Surface, override_redire
                         .map(|entry| entry.logical_geometry)
                 })
                 .or_else(|| {
+                    #[cfg(feature = "flutter")]
+                    if frontend.phone_with_desk() {
+                        return frontend.new_window_output_geometry();
+                    }
+                    None
+                })
+                .or_else(|| {
                     frontend
                         .outputs
                         .iter()
@@ -613,9 +801,19 @@ fn map_x11_window(state: &mut RuntimeState, surface: X11Surface, override_redire
                 .unwrap_or(frontend.desktop_bounds);
             let initial =
                 initial_managed_x11_geometry(geometry, output, transient_parent.unwrap_or(output));
-            let identity = WindowIdentity::x11(&surface.class());
+            // A window can ask for full screen before it opens.
+            let initial = if surface.is_fullscreen() {
+                output
+            } else {
+                initial
+            };
+            let identity = (!surface.is_fullscreen())
+                .then(|| surface.class())
+                .filter(|class| !chooses_own_size(class))
+                .and_then(|class| WindowIdentity::x11(&class));
             let restored = identity.and_then(|identity| {
-                (transient_parent.is_none() && !frontend.window_layout_manages_geometry())
+                transient_parent
+                    .is_none()
                     .then(|| frontend.restored_placement_for_identity(&identity, output))
                     .flatten()
                     .map(|restored| (identity, restored))
@@ -691,7 +889,6 @@ fn map_x11_window(state: &mut RuntimeState, surface: X11Surface, override_redire
         state
             .frontend_mut()
             .set_window_geometry_target(&window, configured);
-        state.frontend_mut().reconcile_window_layout(&window);
         #[cfg(feature = "flutter")]
         state.frontend_mut().configure_mobile_window(&window);
         #[cfg(feature = "flutter")]
@@ -751,11 +948,7 @@ fn unmap_x11_window(state: &mut RuntimeState, surface: &X11Surface) {
         let frontend = state.frontend_mut();
         #[cfg(feature = "flutter")]
         frontend.invalidate_window_input_routes(&window);
-        let was_layout_managed = frontend.window_is_layout_managed(&window);
-        frontend.remove_window_from_layout(&window, true);
-        if !was_layout_managed {
-            frontend.remember_window_placement(&window);
-        }
+        frontend.remember_window_placement(&window);
         if let Some(root) = frontend.window_root_surface(&window) {
             frontend.remove_foreign_toplevel(&root);
             #[cfg(feature = "flutter")]
@@ -841,9 +1034,11 @@ impl XWaylandShellHandler for RuntimeState {
             if !surface.is_override_redirect() {
                 frontend.announce_foreign_toplevel(&window);
             }
-            frontend.reconcile_window_layout(&window);
             #[cfg(feature = "flutter")]
-            frontend.configure_mobile_window(&window);
+            {
+                frontend.configure_mobile_window(&window);
+                frontend.place_under_first_fullscreen(&window);
+            }
         }
         #[cfg(feature = "flutter")]
         let focused = matches!(
@@ -919,10 +1114,10 @@ impl XwmHandler for RuntimeState {
 
     fn configure_request(
         &mut self,
-        _xwm: XwmId,
+        xwm: XwmId,
         window: X11Surface,
-        _x: Option<i32>,
-        _y: Option<i32>,
+        x: Option<i32>,
+        y: Option<i32>,
         width: Option<u32>,
         height: Option<u32>,
         _reorder: Option<Reorder>,
@@ -938,15 +1133,66 @@ impl XwmHandler for RuntimeState {
             || window.last_configure(),
             |element| self.frontend().window_geometry_target(element),
         );
-        let layout_managed = element
-            .as_ref()
-            .is_some_and(|element| self.frontend().window_is_layout_managed(element));
-        if geometry_authoritative || layout_managed {
+        if geometry_authoritative {
             if let Some(element) = element {
+                #[cfg(feature = "flutter")]
+                if x11_pointer_press(self, &element).is_some() {
+                    info!(
+                        window = window.window_id(),
+                        ?x,
+                        ?y,
+                        "X11 app asked to place a window whose place Larks holds"
+                    );
+                }
                 self.frontend_mut()
                     .reassert_window_geometry_target(&element);
             }
             self.scene_sync.mark_dirty();
+            return;
+        }
+        // An app that answers each step of a drag with the size it had before
+        // would pull the window back from the pointer.
+        let dragged = element.as_ref().is_some_and(|element| {
+            self.frontend()
+                .seat
+                .get_pointer()
+                .is_some_and(|pointer| pointer_grab_drives_window(&pointer, element))
+        });
+        if dragged {
+            return;
+        }
+        // An app that moves its window itself while the button is held on its
+        // own title bar, as Steam does, gets the move every other app asks
+        // for: the window then follows the pointer and not the app's answers.
+        let own_size = |asked: Option<u32>, now: i32| {
+            asked.is_none_or(|asked| i32::try_from(asked).is_ok_and(|asked| asked == now))
+        };
+        let moves = x.is_some_and(|x| x != geometry.loc.x) || y.is_some_and(|y| y != geometry.loc.y);
+        #[cfg(feature = "flutter")]
+        if moves
+            && element
+                .as_ref()
+                .is_some_and(|element| x11_pointer_press(self, element).is_some())
+        {
+            info!(
+                window = window.window_id(),
+                ?x,
+                ?y,
+                ?width,
+                ?height,
+                ?geometry,
+                "X11 app places its window while a button is held on it"
+            );
+        }
+        if moves
+            && own_size(width, geometry.size.w)
+            && own_size(height, geometry.size.h)
+            && element
+                .as_ref()
+                .is_some_and(|element| x11_pointer_press(self, element).is_some())
+        {
+            info!(window = window.window_id(), "X11 app moves its own window");
+            self.move_request(xwm, window, 1);
             return;
         }
         if let Some(width) = width {
@@ -1009,18 +1255,9 @@ impl XwmHandler for RuntimeState {
         self.scene_sync.mark_dirty();
     }
 
-    fn property_notify(&mut self, _xwm: XwmId, window: X11Surface, property: WmWindowProperty) {
+    fn property_notify(&mut self, _xwm: XwmId, window: X11Surface, _property: WmWindowProperty) {
         if let Some(element) = window_for_x11(self, &window) {
             self.frontend_mut().update_foreign_toplevel(&element);
-        }
-        if matches!(
-            property,
-            WmWindowProperty::NormalHints
-                | WmWindowProperty::TransientFor
-                | WmWindowProperty::WindowType
-        ) && let Some(element) = window_for_x11(self, &window)
-        {
-            self.frontend_mut().reconcile_window_layout(&element);
         }
         self.scene_sync.mark_dirty();
     }
@@ -1094,7 +1331,7 @@ impl XwmHandler for RuntimeState {
             );
             return;
         }
-        let Some(start_data) = pointer.grab_start_data() else {
+        let Some(start_data) = x11_pointer_press(self, &element) else {
             debug!(
                 window = window.window_id(),
                 "ignored X11 resize without a pointer grab"
@@ -1129,8 +1366,39 @@ impl XwmHandler for RuntimeState {
 
     fn move_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32) {
         let Some(element) = window_for_x11(self, &window) else {
+            info!(
+                window = window.window_id(),
+                "X11 app asked to move a window Larks does not show"
+            );
             return;
         };
+        // As with a Wayland app's own title bar: off a maximized or snapped
+        // place too.
+        #[cfg(feature = "flutter")]
+        if self.frontend().window_on_desk(&element) {
+            let pointer = self
+                .frontend()
+                .seat
+                .get_pointer()
+                .expect("seat has no pointer");
+            if pointer_grab_drives_window(&pointer, &element) {
+                info!(
+                    window = window.window_id(),
+                    "X11 app asked to move its window during a move"
+                );
+                return;
+            }
+            match x11_pointer_press(self, &element) {
+                Some(held) => {
+                    super::window_management::move_desk_window(self, &element, Some(held.button));
+                }
+                None => info!(
+                    window = window.window_id(),
+                    "X11 app asked to move its window with no button held on it"
+                ),
+            }
+            return;
+        }
         if !managed_client_grab_allowed(self, &element) {
             return;
         }
@@ -1146,7 +1414,7 @@ impl XwmHandler for RuntimeState {
             );
             return;
         }
-        let Some(start_data) = pointer.grab_start_data() else {
+        let Some(start_data) = x11_pointer_press(self, &element) else {
             debug!(
                 window = window.window_id(),
                 "ignored X11 move without a pointer grab"
@@ -1307,14 +1575,8 @@ impl XwmHandler for RuntimeState {
     }
 
     fn disconnected(&mut self, _xwm: XwmId) {
-        if let Some(active) = self
-            .wayland
-            .as_mut()
-            .and_then(|frontend| frontend.xwayland.active.as_mut())
-        {
-            active.xwm = None;
-        }
         warn!("lost the Xwayland window-manager connection");
+        xwayland_died(self);
     }
 }
 

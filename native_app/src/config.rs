@@ -11,7 +11,7 @@ Runs one existing release Flutter AOT bundle as a native Wayland application.
 --overlay presents a centered, undecorated layer-shell overlay that takes
 exclusive keyboard focus, instead of a window. Its namespace is the app ID.
 --check validates the bundle and raw engine ABI without opening a window.
-Dart arguments follow --. Installed app launchers select their adjacent bundle automatically.";
+Dart arguments follow --.";
 
 pub struct Config {
     pub project: EngineProject,
@@ -26,19 +26,7 @@ pub struct Config {
 
 impl Config {
     pub fn parse() -> Result<Option<Self>, String> {
-        let executable = env::current_exe().map_err(|e| e.to_string())?;
-        let app_name = executable
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        let installed_app = match app_name {
-            "larks-settings" => Some(("dev.larks.Settings", "Settings", 900, 620)),
-            "larks-plugin-manager" => {
-                Some(("dev.larks.PluginManager", "Larks Plugins", 980, 700))
-            }
-            _ => None,
-        };
-        let mut bundle = installed_app.map(|_| executable.parent().unwrap().to_path_buf());
+        let mut bundle: Option<PathBuf> = None;
         let mut engine = env::var_os("LARKS_FLUTTER_BUNDLE")
             .map(|p| PathBuf::from(p).join("lib/libflutter_engine.so"));
         let mut app_id = "org.larks.NativeApp".to_owned();
@@ -47,18 +35,6 @@ impl Config {
         let mut overlay = false;
         let mut check = false;
         let mut dart_arguments = Vec::new();
-        if let Some((id, app_title, w, h)) = installed_app {
-            app_id = id.into();
-            title = app_title.into();
-            width = w;
-            height = h;
-            engine = Some(
-                executable
-                    .parent()
-                    .unwrap()
-                    .join("lib/libflutter_engine.so"),
-            );
-        }
         let mut args = env::args_os().skip(1);
         while let Some(arg) = args.next() {
             let arg = arg.to_str().ok_or("option is not UTF-8")?;
@@ -70,16 +46,6 @@ impl Config {
                     );
                 }
                 break;
-            }
-            if app_name == "larks-settings"
-                && (matches!(arg, "--welcome" | "--autostart") || arg.starts_with("--page="))
-            {
-                if arg == "--welcome" {
-                    title = "Welcome to Larks".into();
-                    app_id = "dev.larks.Welcome".into();
-                }
-                dart_arguments.push(CString::new(arg).map_err(|_| "Dart argument contains NUL")?);
-                continue;
             }
             if matches!(arg, "--help" | "-h") {
                 println!("{HELP}");
@@ -120,21 +86,6 @@ impl Config {
                     }
                 }
                 _ => unreachable!(),
-            }
-        }
-        if dart_arguments
-            .iter()
-            .any(|arg| arg.as_bytes() == b"--welcome")
-            && dart_arguments
-                .iter()
-                .any(|arg| arg.as_bytes() == b"--autostart")
-        {
-            let config = env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")));
-            if config.is_some_and(|p| p.join("larks/welcome").is_file()) {
-                return Ok(None);
             }
         }
         let bundle = bundle

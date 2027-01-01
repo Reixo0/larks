@@ -67,9 +67,9 @@ class WallpaperDepth extends Notifier<int> {
     }
   }
 
-  /// Makes the mask for the wallpaper the lock screen shows, once the picker
-  /// has closed.
-  void pickerClosed() {
+  /// Makes the mask for the wallpaper the lock screen shows, once another was
+  /// picked.
+  void wallpaperPicked() {
     final paths = ref.read(runtimePathsProvider);
     if (_program(paths) == null ||
         !ref.read(shellSettingsProvider).lockScreen.useSystemWallpaper) {

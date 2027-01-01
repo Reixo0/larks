@@ -322,7 +322,7 @@ class _PowerModeOptionState extends State<_PowerModeOption> {
       child: FocusableActionDetector(
         enabled: widget.enabled,
         mouseCursor: widget.busy
-            ? ShellMouseCursors.working
+            ? ShellMouseCursors.busy
             : actionable
             ? ShellMouseCursors.link
             : ShellMouseCursors.normal,

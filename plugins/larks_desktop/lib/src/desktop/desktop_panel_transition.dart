@@ -14,6 +14,8 @@ class DesktopPanelTransition extends StatefulWidget {
     required this.child,
     this.entryDirection = const Offset(-1, 0),
     this.entryDistance = 0,
+    this.entryRise = 0,
+    this.fromTop = false,
     this.durationScale = 1,
     this.keyboardPolicy = ShellKeyboardPolicy.none,
     this.maintainState = false,
@@ -25,6 +27,14 @@ class DesktopPanelTransition extends StatefulWidget {
   final Widget child;
   final Offset entryDirection;
   final double entryDistance;
+
+  /// A panel that fades in place ([entryDirection] zero) keeps its bottom
+  /// edge where it is; its top edge and its contents come up by this much
+  /// meanwhile, and sink back as it closes.
+  final double entryRise;
+
+  /// The same upside down, for a panel under a bar at the top.
+  final bool fromTop;
   final double durationScale;
   final ShellKeyboardPolicy keyboardPolicy;
   final VoidCallback? onOpened;
@@ -44,6 +54,7 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _progress;
+  late final Animation<double> _rise;
   late bool _showChild;
   var _offstage = false;
 
@@ -62,6 +73,12 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
       curve: Curves.linear,
       reverseCurve: Motion.md3EmphasizedAccelerate,
     );
+    // Flipped, so that closing also starts briskly and ends gently.
+    _rise = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.fastOutSlowIn,
+      reverseCurve: Curves.fastOutSlowIn.flipped,
+    );
   }
 
   @override
@@ -74,7 +91,8 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
   void didUpdateWidget(covariant DesktopPanelTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.durationScale != oldWidget.durationScale ||
-        widget.entryDirection != oldWidget.entryDirection) {
+        widget.entryDirection != oldWidget.entryDirection ||
+        widget.entryRise != oldWidget.entryRise) {
       _updateDurations();
     }
     if (widget.visible == oldWidget.visible) {
@@ -125,11 +143,15 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
   }
 
   Duration get _openingDuration => widget.entryDirection == Offset.zero
-      ? Motion.desktopPanelFadeOpen
+      ? widget.entryRise > 0
+            ? Motion.desktopPanelOpen
+            : Motion.desktopPanelFadeOpen
       : Motion.desktopPanelOpen;
 
   Duration get _closingDuration => widget.entryDirection == Offset.zero
-      ? Motion.desktopPanelFadeClose
+      ? widget.entryRise > 0
+            ? Motion.desktopPanelOpen
+            : Motion.desktopPanelFadeClose
       : Motion.desktopPanelClose;
 
   @override
@@ -164,6 +186,17 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
                 direction.dy * (constraints.maxHeight + widget.entryDistance),
               );
               final panelRadius = BorderRadius.circular(theme.panelRadius);
+              if (fadesInPlace && widget.entryRise > 0) {
+                return _RisingPanel(
+                  progress: _rise,
+                  rise: widget.entryRise,
+                  fromTop: widget.fromTop,
+                  size: constraints.biggest,
+                  radius: panelRadius,
+                  blur: theme.effectivePanelOpacity < 1.0,
+                  child: widget.child,
+                );
+              }
               if (fadesInPlace) {
                 return RepaintBoundary(
                   child: FadeTransition(
@@ -209,6 +242,62 @@ class _DesktopPanelTransitionState extends State<DesktopPanelTransition>
     }
     return panel;
   }
+}
+
+/// Grows out of its own bottom edge: the frosted shape starts [rise] short at
+/// the top, and the contents hang from that edge, cut off at the bottom.
+class _RisingPanel extends StatelessWidget {
+  const _RisingPanel({
+    required this.progress,
+    required this.rise,
+    required this.fromTop,
+    required this.size,
+    required this.radius,
+    required this.blur,
+    required this.child,
+  });
+
+  final Animation<double> progress;
+  final double rise;
+  final bool fromTop;
+  final Size size;
+  final BorderRadius radius;
+  final bool blur;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: FadeTransition(
+      opacity: progress,
+      child: AnimatedBuilder(
+        animation: progress,
+        // Tight constraints: the contents are never laid out again.
+        child: OverflowBox(
+          alignment: fromTop ? Alignment.bottomCenter : Alignment.topCenter,
+          minWidth: size.width,
+          maxWidth: size.width,
+          minHeight: size.height,
+          maxHeight: size.height,
+          child: RepaintBoundary(child: child),
+        ),
+        builder: (context, child) {
+          final short = (rise * (1 - progress.value)).clamp(0.0, size.height);
+          return Padding(
+            padding: EdgeInsets.only(
+              top: fromTop ? 0 : short,
+              bottom: fromTop ? short : 0,
+            ),
+            child: ShellBackdropBlur(
+              blur: blur,
+              borderRadius: radius,
+              blendMode: BlendMode.srcOver,
+              child: ClipRRect(borderRadius: radius, child: child),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }
 
 Duration _scaledDuration(Duration duration, double scale) {

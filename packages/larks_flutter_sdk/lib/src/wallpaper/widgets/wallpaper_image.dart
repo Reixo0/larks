@@ -108,30 +108,6 @@ ImageProvider<Object> _rawWallpaperImageProvider(WallpaperResource resource) {
   };
 }
 
-ImageProvider<Object>? wallpaperCandidateImageProvider(
-  WallpaperCandidate candidate, {
-  int? cacheHeight,
-}) {
-  ImageProvider<Object>? provider;
-  final resource = candidate.resource;
-  if (resource != null) {
-    provider = _rawWallpaperImageProvider(resource);
-  } else {
-    final uri = candidate.previewUri;
-    if (uri.scheme == 'https') {
-      provider = NetworkImage(uri.toString());
-    } else if (uri.scheme == 'file') {
-      provider = FileImage(File.fromUri(uri));
-    } else if (uri.scheme == 'asset' && uri.path.isNotEmpty) {
-      provider = AssetImage(uri.path);
-    }
-  }
-  if (provider == null || cacheHeight == null || cacheHeight <= 0) {
-    return provider;
-  }
-  return ResizeImage.resizeIfNeeded(null, cacheHeight, provider);
-}
-
 @immutable
 class _CoverResizeImageKey {
   const _CoverResizeImageKey(this.providerKey, this.width, this.height);

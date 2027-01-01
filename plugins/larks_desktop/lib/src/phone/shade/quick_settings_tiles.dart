@@ -41,6 +41,44 @@ abstract final class PixelQs {
   static const double well = 56;
 }
 
+/// The size of the tiles below it: the shade's, or the desktop's smaller ones.
+class QsTileMetrics extends InheritedWidget {
+  const QsTileMetrics({
+    super.key,
+    this.height = PixelQs.tileHeight,
+    this.well = PixelQs.well,
+    this.wideIcon = 28,
+    this.smallIcon = 32,
+    this.inset = 8,
+    this.labelSize = 14,
+    required super.child,
+  });
+
+  const QsTileMetrics.desktop({super.key, required super.child})
+    : height = 56,
+      well = 44,
+      wideIcon = 20,
+      smallIcon = 24,
+      inset = 6,
+      labelSize = 13;
+
+  static const _shade = QsTileMetrics(child: SizedBox.shrink());
+
+  final double height;
+  final double well;
+  final double wideIcon;
+  final double smallIcon;
+  final double inset;
+  final double labelSize;
+
+  static QsTileMetrics of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<QsTileMetrics>() ?? _shade;
+
+  @override
+  bool updateShouldNotify(QsTileMetrics oldWidget) =>
+      oldWidget.height != height || oldWidget.well != well;
+}
+
 /// A placed tile with its size from the saved layout, for the grid.
 class QsTileSize extends StatelessWidget {
   const QsTileSize({required this.wide, required this.child, super.key});
@@ -115,6 +153,8 @@ class QuickTile extends StatefulWidget {
 }
 
 class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
+  QsTileMetrics get _metrics => QsTileMetrics.of(context);
+
   static const double _scale2 = androidAnimatorScale * androidAnimatorScale;
 
   /// Compose default spring (animateDpAsState / animateColorAsState:
@@ -300,7 +340,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
               scheme,
             ),
             radius: BorderRadius.circular(
-              widget.active ? 24 : PixelQs.tileHeight / 2,
+              widget.active ? _metrics.height / 3 : _metrics.height / 2,
             ),
             child: tile,
           ),
@@ -309,22 +349,23 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
     );
   }
 
-  static double _tileRadius(QsTileShape shape, bool active) => switch (shape) {
-    QsTileShape.dynamicShape => active ? 24 : PixelQs.tileHeight / 2,
+  double _tileRadius(QsTileShape shape, bool active) => switch (shape) {
+    QsTileShape.dynamicShape =>
+      active ? _metrics.height / 3 : _metrics.height / 2,
     QsTileShape.smoothRoundedSquare => 22,
     QsTileShape.roundedSquare => 16,
     QsTileShape.square => 6,
-    QsTileShape.circle => PixelQs.tileHeight / 2,
+    QsTileShape.circle => _metrics.height / 2,
   };
 
-  static double _wellRadius(QsTileIconShape shape, bool active) =>
-      switch (shape) {
-        QsTileIconShape.standard => active ? 16 : PixelQs.well / 2,
-        QsTileIconShape.circle => PixelQs.well / 2,
-        QsTileIconShape.roundedSquare => 14,
-        QsTileIconShape.square => 6,
-        QsTileIconShape.squircle => 20,
-      };
+  double _wellRadius(QsTileIconShape shape, bool active) => switch (shape) {
+    QsTileIconShape.standard =>
+      active ? _metrics.well * 2 / 7 : _metrics.well / 2,
+    QsTileIconShape.circle => _metrics.well / 2,
+    QsTileIconShape.roundedSquare => 14,
+    QsTileIconShape.square => 6,
+    QsTileIconShape.squircle => 20,
+  };
 
   /// Android `TileToggleAnimationKt` base duration (ms, scaled by
   /// `androidDuration`).
@@ -574,7 +615,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
       builder: (context, child) {
         final t = _activeAnim.value.clamp(0.0, 1.0);
         return Container(
-          height: PixelQs.tileHeight,
+          height: _metrics.height,
           decoration: BoxDecoration(
             // AOSP Tile.kt: active primary, inactive surfaceEffect1; corners
             // 24 dp active, round inactive (common_tile_default_*).
@@ -595,12 +636,9 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
 
   /// AOSP common_tile_default_large_tile_icon_size (wide tiles) and
   /// common_tile_default_icon_size (icon-only tiles), as on EvolutionX.
-  static const double largeTileIconSize = 28;
-  static const double smallTileIconSize = 32;
-
   Widget _icon(Color color) {
     final svg = widget.iconSvg;
-    final size = widget.wide ? largeTileIconSize : smallTileIconSize;
+    final size = widget.wide ? _metrics.wideIcon : _metrics.smallIcon;
     final avd = widget.avd;
     final Widget icon = avd != null
         ? AvdIcon(name: avd, size: size, color: color)
@@ -646,8 +684,8 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
       builder: (context, child) {
         final t = _activeAnim.value.clamp(0.0, 1.0);
         return Container(
-          width: PixelQs.well,
-          height: PixelQs.well,
+          width: _metrics.well,
+          height: _metrics.well,
           decoration: BoxDecoration(
             // Dual-target tiles show surfaceEffect2 in an inactive well.
             color: Color.lerp(inactiveWellColor, activeWellColor, t)!,
@@ -679,7 +717,7 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
           // (AOSP CommonTile.kt).
           style: TextStyle(
             color: labelColor,
-            fontSize: 14,
+            fontSize: _metrics.labelSize,
             height: 1.43,
             fontWeight: FontWeight.w600,
           ),
@@ -738,10 +776,10 @@ class _QuickTileState extends State<QuickTile> with TickerProviderStateMixin {
       builder: (context, child) {
         final t = _activeAnim.value.clamp(0.0, 1.0);
         return Container(
-          height: PixelQs.tileHeight,
+          height: _metrics.height,
           // AOSP largeTilePadding: start 8, end 12 (8 on dual-target tiles).
           padding: EdgeInsetsDirectional.fromSTEB(
-            8,
+            _metrics.inset,
             0,
             details != null ? 8 : 12,
             0,
@@ -836,7 +874,7 @@ class PixelTileGrid extends StatelessWidget {
         bounceEnd: row.used < cols,
         columns: cols,
         gap: PixelQs.gap,
-        tileHeight: PixelQs.tileHeight,
+        tileHeight: QsTileMetrics.of(context).height,
       );
       if (motion != null && index < motion.sharedRows) {
         return QsTileSquish(squish: motion.squish, child: bounced);
@@ -896,10 +934,14 @@ class PixelBrightnessSlider extends StatefulWidget {
     this.iconOverride,
     this.semanticLabel,
     this.dense = false,
+    this.desk = false,
   });
 
   /// The game menu's: a slim pill, whatever shape quick settings has.
   final bool dense;
+
+  /// The desktop panel's, a little lower than the phone's.
+  final bool desk;
 
   final double value;
   final ValueChanged<double> onChanged;
@@ -920,8 +962,16 @@ class _PixelBrightnessSliderState extends State<PixelBrightnessSlider>
 
   // AOSP BrightnessSliderDimensions.Default: 40 dp track with 12 dp outer
   // and 2 dp inner corners, a 4×52 dp thumb 6 dp clear of the track.
-  double get _height => widget.dense ? 36 : 52;
-  double get _track => widget.dense ? 24 : 40;
+  double get _height => widget.dense
+      ? 36
+      : widget.desk
+      ? 40
+      : 52;
+  double get _track => widget.dense
+      ? 24
+      : widget.desk
+      ? 32
+      : 40;
   static const double _handle = 4;
   double get _handleGap => widget.dense ? 4 : 6;
   double get _iconSize => widget.dense ? 16 : 24;

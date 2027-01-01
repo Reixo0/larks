@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:larks_desktop/src/core/state/reference_shell_controller.dart';
 import 'package:larks_flutter_sdk/applications.dart';
 import 'package:larks_flutter_sdk/environment.dart';
-import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/motion.dart';
 import 'package:larks_flutter_sdk/rendering.dart';
@@ -15,29 +14,37 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/output/phone_desk.dart';
 import '../core/shell_plugin_services.dart';
 import 'default_shell/panel_composition.dart';
 import '../core/state/clipboard_tray.dart';
 import '../core/state/desktop_visibility.dart';
 import 'state/desktop_window_switcher.dart';
-import '../wallpaper/widgets/wallpaper_selector_surface.dart';
 import 'clipboard/clipboard_tray_layer.dart';
 import 'window_effects/desktop_visibility_transition.dart';
 import 'window_effects/desktop_window_reveal.dart';
-import 'window_effects/desktop_window_switcher.dart';
 import '../dev/shell_frame_time_overlay.dart';
+import 'desktop_background_menu.dart';
 import 'desktop_held_layers.dart';
 import 'desktop_home_layout.dart';
 import 'desktop_minimize_layer_handoff.dart';
+import 'home/desk_carried.dart';
+import 'home/desktop_home.dart';
+import 'desktop_desk_strip.dart';
+import 'desktop_overview_chrome.dart';
 import 'desktop_panel_overlay.dart';
 import 'desktop_pixel_alignment.dart';
 import 'desktop_scene_layers.dart';
+import 'desktop_window_band.dart';
+import 'desktop_window_previews.dart';
+import 'desktop_window_snapping.dart';
 import 'desktop_window_frame.dart';
 import 'desktop_window_layers.dart';
 import 'desktop_window_switcher_bounds.dart';
 import 'desktop_windows_only_scene.dart';
+import 'desktop_shortcut_list.dart';
+import '../phone/lock/desk_lock_preview.dart';
 import 'desktop_workspace.dart';
-import 'desktop_workspace_overview_deck.dart';
 import 'color_tuning/color_tuning_panel.dart';
 import 'retained_animated_positioned.dart';
 import 'system_tray_module.dart';
@@ -53,23 +60,19 @@ class _DesktopSceneTopologyCache {
   const _DesktopSceneTopologyCache({
     required this.windows,
     required this.placementMap,
-    required this.windowSwitcher,
     required this.topology,
   });
 
   final List<LarksWindow> windows;
   final Map<int, DesktopWindowPlacement> placementMap;
-  final DesktopWindowSwitcherState? windowSwitcher;
   final _DesktopSceneTopology topology;
 
   bool matches(
     List<LarksWindow> windows,
     Map<int, DesktopWindowPlacement> placementMap,
-    DesktopWindowSwitcherState? windowSwitcher,
   ) {
     return identical(this.windows, windows) &&
-        identical(this.placementMap, placementMap) &&
-        identical(this.windowSwitcher, windowSwitcher);
+        identical(this.placementMap, placementMap);
   }
 }
 
@@ -249,10 +252,8 @@ _DesktopHomeSceneLayout _layoutDesktopHome({
   }
   if (!showMinimizedWindowsOnDesktop) {
     for (final placement in minimized) {
-      windowFrames[placement.objectId] = DesktopHomeLayout.offscreenFrame(
-        bounds: canvas,
-        source: placement.frame,
-      );
+      // Faded out where it stands, ready to come back there.
+      windowFrames[placement.objectId] = placement.frame;
     }
   }
   return (windowFrames: Map<int, Rect>.unmodifiable(windowFrames));
@@ -272,7 +273,6 @@ class DesktopScene extends ConsumerStatefulWidget {
     required this.windowSwitcher,
     required this.displayLayout,
     required this.showFrameTimingOverlay,
-    required this.wallpaperSelectorVisible,
     required this.shellOutputRect,
     required this.mainOutputRect,
     required this.applicationSearchFocusNode,
@@ -280,7 +280,7 @@ class DesktopScene extends ConsumerStatefulWidget {
     required this.onDismissPanel,
     required this.onOpenDashboard,
     required this.onToggleDashboard,
-    required this.onCloseWallpaperSelector,
+    required this.onCommand,
     required this.onOpenSettings,
     required this.onOpenPowerSettings,
     required this.onToggleLauncher,
@@ -288,11 +288,14 @@ class DesktopScene extends ConsumerStatefulWidget {
     required this.onSchedulePanelClose,
     required this.onPanelOpened,
     required this.onLaunchApp,
+    required this.onOpenShortcutSettings,
     required this.onLaunchLocalApp,
     required this.onActivateWindow,
     required this.onCloseWindow,
     required this.onOverviewBarrierTap,
     required this.onSelectOverviewWorkspace,
+    required this.onAddDesk,
+    required this.onRemoveDesk,
     required this.onBeginOverviewDrag,
     required this.onUpdateOverviewDrag,
     required this.onEndOverviewDrag,
@@ -311,7 +314,6 @@ class DesktopScene extends ConsumerStatefulWidget {
   final DesktopWindowSwitcherState? windowSwitcher;
   final DisplayLayout? displayLayout;
   final bool showFrameTimingOverlay;
-  final bool wallpaperSelectorVisible;
   final Rect? shellOutputRect;
   final Rect? mainOutputRect;
   final FocusNode applicationSearchFocusNode;
@@ -319,7 +321,7 @@ class DesktopScene extends ConsumerStatefulWidget {
   final VoidCallback onDismissPanel;
   final VoidCallback onOpenDashboard;
   final VoidCallback onToggleDashboard;
-  final VoidCallback onCloseWallpaperSelector;
+  final void Function(DesktopCommand command, int? monitorId) onCommand;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenPowerSettings;
   final VoidCallback onToggleLauncher;
@@ -327,11 +329,14 @@ class DesktopScene extends ConsumerStatefulWidget {
   final VoidCallback onSchedulePanelClose;
   final VoidCallback onPanelOpened;
   final ValueChanged<DesktopApp> onLaunchApp;
+  final VoidCallback onOpenShortcutSettings;
   final ValueChanged<LocalFlutterApplication> onLaunchLocalApp;
   final ValueChanged<LarksWindow> onActivateWindow;
   final ValueChanged<LarksWindow> onCloseWindow;
   final ValueChanged<Offset> onOverviewBarrierTap;
   final void Function(int monitorId, int workspaceId) onSelectOverviewWorkspace;
+  final VoidCallback onAddDesk;
+  final ValueChanged<int> onRemoveDesk;
   final ValueChanged<LarksWindow> onBeginOverviewDrag;
   final void Function(LarksWindow window, Offset delta) onUpdateOverviewDrag;
   final ValueChanged<LarksWindow> onEndOverviewDrag;
@@ -358,12 +363,11 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
   _DesktopHomeLayoutCache? _homeLayoutCache;
   _DesktopSceneTopologyCache? _topologyCache;
   DesktopShellServices? _surfaceServices;
-  // A workspace overview behaves like a camera over every workspace. Windows
-  // of other workspaces enter from beside the screen and leave the same way,
-  // so they need a frame outside the scene's ordinary presented set.
-  Map<int, Rect> _overviewEntryFrames = const <int, Rect>{};
-  Map<int, Rect> _overviewDepartingFrames = const <int, Rect>{};
-  Timer? _overviewDepartureTimer;
+  late final DeskServices _deskServices = ref.read(deskServicesProvider);
+
+  /// The bar stays over a full-screen window until it has slid away.
+  Timer? _barDepartureTimer;
+  static const _barDeparture = Duration(milliseconds: 220);
   List<LarksWindow>? _heldLayersSource;
   Map<int, List<LarksWindow>> _heldLayers = const <int, List<LarksWindow>>{};
 
@@ -410,11 +414,9 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
   _DesktopSceneTopology _cachedTopology({
     required List<LarksWindow> windows,
     required Map<int, DesktopWindowPlacement> placementMap,
-    required DesktopWindowSwitcherState? windowSwitcher,
   }) {
     final cached = _topologyCache;
-    if (cached != null &&
-        cached.matches(windows, placementMap, windowSwitcher)) {
+    if (cached != null && cached.matches(windows, placementMap)) {
       return cached.topology;
     }
     final windowsById = <int, LarksWindow>{
@@ -427,14 +429,7 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
         placementMap.values
             .where((placement) => windowsById.containsKey(placement.objectId))
             .toList(growable: false)
-          ..sort(
-            (a, b) => DesktopWindowSwitcherLayout.compare(
-              a,
-              b,
-              windowsById,
-              windowSwitcher,
-            ),
-          );
+          ..sort((a, b) => compareDesktopWindowStack(a, b, windowsById));
     final topology = (
       windowsById: windowsById,
       popupSurfaces: popupSurfaces,
@@ -446,84 +441,27 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     _topologyCache = _DesktopSceneTopologyCache(
       windows: windows,
       placementMap: placementMap,
-      windowSwitcher: windowSwitcher,
       topology: topology,
     );
     return topology;
   }
 
-  void _updateWorkspaceOverviewMotion(
-    DesktopWorkspaceState previous,
-    DesktopWorkspaceState next,
-  ) {
-    final before = previous.overview;
-    final after = next.overview;
-    if (identical(before, after)) {
+  /// The scene's own copy of the workspace does not follow the panels, which
+  /// would lay out every window again.
+  void _panelChanged(bool? before, bool open) {
+    _barDepartureTimer?.cancel();
+    _barDepartureTimer = null;
+    if (open || before != true || MediaQuery.disableAnimationsOf(context)) {
       return;
     }
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final opened = after?.workspaces;
-    if (opened != null && before?.workspaces == null) {
-      final departing = _overviewDepartingFrames;
-      _overviewDepartureTimer?.cancel();
-      _overviewDepartingFrames = const <int, Rect>{};
-      if (reduceMotion) {
-        return;
-      }
-      final camera = next.activeWorkspaceFor(after!.monitorId);
-      final entries = <int, Rect>{
-        for (final entry in after.frames.entries)
-          if (next.placements[entry.key] case final placement?)
-            if (!placement.minimized &&
-                !departing.containsKey(entry.key) &&
-                !previous.isPlacementPresented(placement))
-              entry.key: opened.cameraRect(entry.value, camera),
-      };
-      if (entries.isEmpty) {
-        return;
-      }
-      _overviewEntryFrames = entries;
-      // Mount at the camera position for one frame, then travel to the card.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && identical(_overviewEntryFrames, entries)) {
-          setState(() => _overviewEntryFrames = const <int, Rect>{});
-        }
-      });
-      return;
-    }
-    final closed = before?.workspaces;
-    if (closed == null || after?.workspaces != null) {
-      return;
-    }
-    _overviewEntryFrames = const <int, Rect>{};
-    _overviewDepartureTimer?.cancel();
-    if (reduceMotion) {
-      _overviewDepartingFrames = const <int, Rect>{};
-      return;
-    }
-    final camera = next.activeWorkspaceFor(before!.monitorId);
-    _overviewDepartingFrames = <int, Rect>{
-      for (final entry in before.frames.entries)
-        if (next.placements[entry.key] case final placement?)
-          if (!placement.minimized &&
-              !next.isInOverview(entry.key) &&
-              !next.isPlacementPresented(placement))
-            entry.key: closed.cameraRect(entry.value, camera),
-    };
-    if (_overviewDepartingFrames.isEmpty) {
-      return;
-    }
-    _overviewDepartureTimer = Timer(Motion.overviewClose, () {
-      if (mounted) {
-        setState(() => _overviewDepartingFrames = const <int, Rect>{});
-      }
+    _barDepartureTimer = Timer(_barDeparture, () {
+      if (mounted) setState(() => _barDepartureTimer = null);
     });
   }
 
   @override
   void didUpdateWidget(covariant DesktopScene oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _updateWorkspaceOverviewMotion(oldWidget.desktop, widget.desktop);
 
     final activeObjectIds = <int>{
       for (final window in widget.windows) window.objectId,
@@ -686,7 +624,10 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
 
   @override
   void dispose() {
-    _overviewDepartureTimer?.cancel();
+    if (identical(_deskServices.current, _surfaceServices)) {
+      _deskServices.current = null;
+    }
+    _barDepartureTimer?.cancel();
     _minimizeLayerHandoff.dispose();
     _minimizedPlacementTransition.dispose();
     _minimizedPlacementExitFrames.clear();
@@ -704,11 +645,9 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     final layerSurfaces = widget.layerSurfaces;
     final heldLayers = _cachedHeldLayers(layerSurfaces);
     final desktop = widget.desktop;
-    final windowSwitcher = widget.windowSwitcher;
     final displayLayout = widget.displayLayout;
     final minimizedWindowPlacement = widget.minimizedWindowPlacement;
     final showFrameTimingOverlay = widget.showFrameTimingOverlay;
-    final wallpaperSelectorVisible = widget.wallpaperSelectorVisible;
     final shellOutputRect = widget.shellOutputRect;
     final mainOutputRect = widget.mainOutputRect;
     final applicationSearchFocusNode = widget.applicationSearchFocusNode;
@@ -717,7 +656,6 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     final onOpenDashboard = widget.onOpenDashboard;
     final onOpenSettings = widget.onOpenSettings;
     final onOpenPowerSettings = widget.onOpenPowerSettings;
-    final onCloseWallpaperSelector = widget.onCloseWallpaperSelector;
     final onCancelPanelClose = widget.onCancelPanelClose;
     final onSchedulePanelClose = widget.onSchedulePanelClose;
     final onCloseWindow = widget.onCloseWindow;
@@ -732,7 +670,6 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     final topology = _cachedTopology(
       windows: windows,
       placementMap: desktop.placements,
-      windowSwitcher: windowSwitcher,
     );
     final windowsById = topology.windowsById;
     final desktopVisible = ref.watch(desktopVisibleProvider);
@@ -740,9 +677,7 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     final placements = topology.placements
         .where(
           (placement) =>
-              placement.minimized ||
-              desktop.isPlacementPresented(placement) ||
-              _overviewDepartingFrames.containsKey(placement.objectId),
+              placement.minimized || desktop.isPlacementPresented(placement),
         )
         .toList(growable: false);
     final topZ = placements
@@ -762,7 +697,6 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
         desktop: desktop,
         desktopVisible: desktopVisible,
         minimizedWindowPlacement: minimizedWindowPlacement,
-        switcher: windowSwitcher,
         minimizeLayerHandoff: _minimizeLayerHandoff,
         minimizedPlacementTransition: _minimizedPlacementTransition,
         minimizedPlacementExitFrames: _minimizedPlacementExitFrames,
@@ -787,6 +721,11 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
           MediaQuery.devicePixelRatioOf(context),
         );
     final surfaceSettings = ref.watch(shellSettingsProvider);
+    final panelIsOpen = desktopWorkspaceProvider.select(
+      (state) => state.panel != DesktopPanel.none,
+    );
+    ref.listen(panelIsOpen, _panelChanged);
+    final panelOpen = ref.watch(panelIsOpen);
     final fullscreenMonitorIds = <int>{
       for (final placement in placements)
         if (placement.fullscreen &&
@@ -803,6 +742,8 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
             inputOnlyOutputNames: [
               for (final entry in surfaceLayout.outputs)
                 if (entry.inputOnly) entry.name,
+              // The phone's panel is no place for a desk's bar.
+              ?ref.watch(phoneDeskProvider.select((desk) => desk?.phone.name)),
             ],
             workArea: surfaceLayout.workAreaOf(output),
             isMainOutput:
@@ -812,9 +753,11 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
             ),
             workspaceId: desktop.activeWorkspaceFor(output.monitorId),
             fullscreen: fullscreenMonitorIds.contains(output.monitorId),
+            barOverFullscreen:
+                fullscreenMonitorIds.contains(output.monitorId) &&
+                (panelOpen || _barDepartureTimer != null),
             overview: desktop.overviewActive,
             desktopVisible: desktopVisible,
-            wallpaperSelectorVisible: wallpaperSelectorVisible,
             locked: ref.watch(
               referenceShellProvider.select((state) => state.lockLayerVisible),
             ),
@@ -828,6 +771,7 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
       onToggleLauncher: widget.onToggleLauncher,
       onOpenDashboard: onOpenDashboard,
       onToggleDashboard: widget.onToggleDashboard,
+      onCommand: widget.onCommand,
     );
     // Overview toggles and other scene changes rebuild every surface. Keeping
     // an equal adapter's identity stops ShellServicesScope from notifying and
@@ -835,6 +779,7 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
     final surfaceServices = _surfaceServices == nextSurfaceServices
         ? _surfaceServices!
         : _surfaceServices = nextSurfaceServices;
+    _deskServices.current = surfaceServices;
     Widget surfacePlane(ShellSurfaceLayer layer) => ShellSurfacePlane(
       key: ValueKey(layer),
       entries: surfaceEntries,
@@ -860,17 +805,6 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
         : requestedDisplayRect;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final selectorMotionDuration = reduceMotion
-        ? Duration.zero
-        : Motion.wallpaperSelector;
-    final switcherStageBounds = windowSwitcher == null
-        ? Rect.zero
-        : desktopWindowSwitcherStageBounds(
-            viewSize: viewSize,
-            displayLayout: displayLayout,
-            desktop: desktop,
-            switcher: windowSwitcher,
-          );
 
     return Stack(
       fit: StackFit.expand,
@@ -888,53 +822,53 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
               surface: surface,
               displayLayout: displayLayout,
             ),
+        const Positioned.fill(child: DesktopBackgroundMenu()),
+        if (surfaceLayout.mainOutput case final output?)
+          DesktopHome(
+            output: output,
+            workArea: surfaceLayout.workAreaOf(output),
+            hidden:
+                desktop.overviewActive ||
+                ref.watch(
+                  referenceShellProvider.select(
+                    (state) => state.lockLayerVisible,
+                  ),
+                ),
+            services: surfaceServices,
+          ),
         Positioned.fill(
           child: Stack(
             fit: StackFit.expand,
             children: [
               surfacePlane(ShellSurfaceLayer.desktop),
               Positioned.fill(
-                child: IgnorePointer(
-                  ignoring: wallpaperSelectorVisible,
-                  child: AnimatedOpacity(
-                    opacity: wallpaperSelectorVisible ? 0 : 1,
-                    duration: selectorMotionDuration,
-                    curve: Motion.md3EmphasizedAccelerate,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: buildDesktopWindowLayers(
-                        desktopVisible: desktopVisible,
-                        placements: placements,
-                        windowsById: windowsById,
-                        desktop: desktop,
-                        desktopPlane: true,
-                        minimizeLayerHandoff: _minimizeLayerHandoff,
-                        minimizedPlacementTransition:
-                            _minimizedPlacementTransition,
-                        minimizedPlacementExitFrames:
-                            _minimizedPlacementExitFrames,
-                        minimizeOffscreenBounds: canvas,
-                        minimizedWindowPlacement: minimizedWindowPlacement,
-                        desktopWidgetFrames: homeLayout.windowFrames,
-                        switcher: windowSwitcher,
-                        switcherStageBounds: switcherStageBounds,
-                        topZ: topZ,
-                        reduceMotion: reduceMotion,
-                        displayLayout: displayLayout,
-                        devicePixelRatio: devicePixelRatio,
-                        windowRevealRegistry: _windowRevealRegistry,
-                        windowFrameKeys: _windowFrameKeys,
-                        onActivateWindow: onActivateWindow,
-                        onCloseWindow: onCloseWindow,
-                        onBeginOverviewDrag: onBeginOverviewDrag,
-                        onUpdateOverviewDrag: onUpdateOverviewDrag,
-                        onEndOverviewDrag: onEndOverviewDrag,
-                        onCancelOverviewDrag: onCancelOverviewDrag,
-                        overviewEntryFrames: _overviewEntryFrames,
-                        overviewDepartingFrames: _overviewDepartingFrames,
-                        heldLayers: heldLayers,
-                      ),
-                    ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: buildDesktopWindowLayers(
+                    desktopVisible: desktopVisible,
+                    placements: placements,
+                    windowsById: windowsById,
+                    desktop: desktop,
+                    desktopPlane: true,
+                    minimizeLayerHandoff: _minimizeLayerHandoff,
+                    minimizedPlacementTransition: _minimizedPlacementTransition,
+                    minimizedPlacementExitFrames: _minimizedPlacementExitFrames,
+                    minimizeOffscreenBounds: canvas,
+                    minimizedWindowPlacement: minimizedWindowPlacement,
+                    desktopWidgetFrames: homeLayout.windowFrames,
+                    topZ: topZ,
+                    reduceMotion: reduceMotion,
+                    displayLayout: displayLayout,
+                    devicePixelRatio: devicePixelRatio,
+                    windowRevealRegistry: _windowRevealRegistry,
+                    windowFrameKeys: _windowFrameKeys,
+                    onActivateWindow: onActivateWindow,
+                    onCloseWindow: onCloseWindow,
+                    onBeginOverviewDrag: onBeginOverviewDrag,
+                    onUpdateOverviewDrag: onUpdateOverviewDrag,
+                    onEndOverviewDrag: onEndOverviewDrag,
+                    onCancelOverviewDrag: onCancelOverviewDrag,
+                    heldLayers: heldLayers,
                   ),
                 ),
               ),
@@ -944,61 +878,76 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
                 key: const ValueKey<String>('desktop-overview-input-layer'),
                 active: desktop.overviewActive,
                 onBarrierTap: onOverviewBarrierTap,
-                decoration: DesktopWorkspaceOverviewDeck(
-                  desktop: desktop,
-                  onSelectWorkspace: widget.onSelectOverviewWorkspace,
+                decoration: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DesktopOverviewChrome(
+                      overview: desktop.overview,
+                      desks: (overview) => DesktopDeskStrip(
+                        desktop: desktop,
+                        monitorId: overview.monitorId,
+                        monitor: overview.backgroundBounds,
+                        area: overview.bounds.shift(
+                          const Offset(0, -DeskStripLayout.reserved),
+                        ),
+                        appIds: {
+                          for (final MapEntry(:key, :value)
+                              in windowsById.entries)
+                            key: value.appId,
+                        },
+                        onSelect: (desk) => widget.onSelectOverviewWorkspace(
+                          overview.monitorId,
+                          desk,
+                        ),
+                        onAdd: widget.onAddDesk,
+                        onRemove: widget.onRemoveDesk,
+                      ),
+                      onCloseAll: () {
+                        final ids = desktop.overview?.frames.keys.toList();
+                        ref
+                            .read(desktopWorkspaceProvider.notifier)
+                            .closeOverview();
+                        for (final id in ids ?? const <int>[]) {
+                          if (windowsById[id] case final window?) {
+                            onCloseWindow(window);
+                          }
+                        }
+                      },
+                    ),
+                  ],
                 ),
                 foregroundControls: <Widget>[
                   surfacePlane(ShellSurfaceLayer.desktopControls),
                 ],
               ),
-              if (windowSwitcher != null)
-                DesktopWindowSwitcherBackdrop(
-                  switcher: windowSwitcher,
-                  bounds: switcherStageBounds,
-                ),
               Positioned.fill(
-                child: IgnorePointer(
-                  ignoring: wallpaperSelectorVisible,
-                  child: AnimatedOpacity(
-                    opacity: wallpaperSelectorVisible ? 0 : 1,
-                    duration: selectorMotionDuration,
-                    curve: Motion.md3EmphasizedAccelerate,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: buildDesktopWindowLayers(
-                        desktopVisible: desktopVisible,
-                        placements: placements,
-                        windowsById: windowsById,
-                        desktop: desktop,
-                        desktopPlane: false,
-                        minimizeLayerHandoff: _minimizeLayerHandoff,
-                        minimizedPlacementTransition:
-                            _minimizedPlacementTransition,
-                        minimizedPlacementExitFrames:
-                            _minimizedPlacementExitFrames,
-                        minimizeOffscreenBounds: canvas,
-                        minimizedWindowPlacement: minimizedWindowPlacement,
-                        desktopWidgetFrames: homeLayout.windowFrames,
-                        switcher: windowSwitcher,
-                        switcherStageBounds: switcherStageBounds,
-                        topZ: topZ,
-                        reduceMotion: reduceMotion,
-                        displayLayout: displayLayout,
-                        devicePixelRatio: devicePixelRatio,
-                        windowRevealRegistry: _windowRevealRegistry,
-                        windowFrameKeys: _windowFrameKeys,
-                        onActivateWindow: onActivateWindow,
-                        onCloseWindow: onCloseWindow,
-                        onBeginOverviewDrag: onBeginOverviewDrag,
-                        onUpdateOverviewDrag: onUpdateOverviewDrag,
-                        onEndOverviewDrag: onEndOverviewDrag,
-                        onCancelOverviewDrag: onCancelOverviewDrag,
-                        overviewEntryFrames: _overviewEntryFrames,
-                        overviewDepartingFrames: _overviewDepartingFrames,
-                        heldLayers: heldLayers,
-                      ),
-                    ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: buildDesktopWindowLayers(
+                    desktopVisible: desktopVisible,
+                    placements: placements,
+                    windowsById: windowsById,
+                    desktop: desktop,
+                    desktopPlane: false,
+                    minimizeLayerHandoff: _minimizeLayerHandoff,
+                    minimizedPlacementTransition: _minimizedPlacementTransition,
+                    minimizedPlacementExitFrames: _minimizedPlacementExitFrames,
+                    minimizeOffscreenBounds: canvas,
+                    minimizedWindowPlacement: minimizedWindowPlacement,
+                    desktopWidgetFrames: homeLayout.windowFrames,
+                    topZ: topZ,
+                    reduceMotion: reduceMotion,
+                    displayLayout: displayLayout,
+                    devicePixelRatio: devicePixelRatio,
+                    windowRevealRegistry: _windowRevealRegistry,
+                    windowFrameKeys: _windowFrameKeys,
+                    onActivateWindow: onActivateWindow,
+                    onCloseWindow: onCloseWindow,
+                    onBeginOverviewDrag: onBeginOverviewDrag,
+                    onUpdateOverviewDrag: onUpdateOverviewDrag,
+                    onEndOverviewDrag: onEndOverviewDrag,
+                    onCancelOverviewDrag: onCancelOverviewDrag,
+                    heldLayers: heldLayers,
                   ),
                 ),
               ),
@@ -1013,15 +962,27 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
                     ),
                   ),
                 ),
-              if (windowSwitcher != null)
-                DesktopWindowSwitcherLayer(
-                  key: ValueKey<String>(
-                    'desktop-window-switcher-${windowSwitcher.sessionId}',
+              if (widget.windowSwitcher case final switcher?)
+                DesktopWindowBand(
+                  key: ValueKey('desktop-window-band-${switcher.sessionId}'),
+                  switcher: switcher,
+                  windowsById: windowsById,
+                  bounds: desktopWindowSwitcherStageBounds(
+                    viewSize: viewSize,
+                    displayLayout: displayLayout,
+                    desktop: desktop,
+                    switcher: switcher,
                   ),
-                  switcher: windowSwitcher,
-                  selectedWindow: windowsById[windowSwitcher.selectedObjectId],
-                  stageBounds: switcherStageBounds,
+                  buildPreview: (context, id) =>
+                      DesktopWindowPreview(windowId: id),
                 ),
+              const Positioned.fill(child: DesktopSnapPreview()),
+              Positioned.fill(
+                child: DesktopWindowPreviewsLayer(
+                  buildPreview: (context, id) =>
+                      DesktopWindowPreview(windowId: id),
+                ),
+              ),
               const Positioned.fill(child: SystemTrayMenuDismissLayer()),
               DesktopPanelOverlay(
                 viewSize: viewSize,
@@ -1091,20 +1052,18 @@ class _DesktopSceneState extends ConsumerState<DesktopScene> {
             ),
         const ClipboardTrayLayer(),
         Positioned.fill(
-          child: ShellInputRegion(
-            debugLabel: 'Wallpaper selector',
-            active: wallpaperSelectorVisible,
-            pointerPolicy: ShellPointerPolicy.fullScene,
-            keyboardPolicy: ShellKeyboardPolicy.capture,
-            compositorPolicy: ShellCompositorPolicy.exclusive,
-            child: WallpaperSelectorOverlay(
-              visible: wallpaperSelectorVisible,
-              displayRect: mainDisplayRect,
-              onDismiss: onCloseWallpaperSelector,
-            ),
+          child: DeskCarriedLayer(
+            buildIcon: surfaceServices.buildApplicationIcon,
           ),
         ),
         Positioned.fill(child: ColorTuningLayer(displayRect: mainDisplayRect)),
+        Positioned.fill(
+          child: DesktopShortcutListLayer(
+            displayRect: mainDisplayRect,
+            onCustomize: widget.onOpenShortcutSettings,
+          ),
+        ),
+        const Positioned.fill(child: DeskLockPreviewLayer()),
       ],
     );
   }

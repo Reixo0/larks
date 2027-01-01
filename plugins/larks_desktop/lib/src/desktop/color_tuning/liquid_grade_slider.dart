@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:larks_flutter_sdk/motion.dart' show WheelGlide;
 
 import 'liquid.dart';
 
@@ -120,7 +121,7 @@ class _LiquidGradeSliderState extends State<LiquidGradeSlider>
   }
 
   void _scroll(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
+    if (event is! PointerScrollEvent || WheelGlide.carrying) return;
     final step = event.scrollDelta.dy.sign * -0.02;
     if (step == 0) return;
     final wanted = _value / widget.range + step;

@@ -101,8 +101,6 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
   /// past 41 % of the height (half the panel's travel), and nothing under
   /// 160 dp opens it (the falsing distance classifier).
   static const double _bouncerPeekFraction = 0.05;
-  static const double _bouncerOpenFraction = 0.41;
-  static const double _bouncerFlingDistance = 160;
   static const double _bouncerFlingVelocity = 250;
   static const Duration _snapDuration = Duration(milliseconds: 210);
   static const Duration _revealDuration = Duration(milliseconds: 250);
@@ -534,6 +532,11 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
       locale: ref.watch(clockLocaleProvider),
       power: power,
     );
+    final turns = phoneQuarterTurns(ref);
+    final sensor = switch (authentication.fingerprintSensor) {
+      final spot? => turnedPanelRect(spot, turns),
+      null => null,
+    };
     if (!widget.desktop) {
       // _LockNotifications shows notifications and media card under the small clock.
       final hasNotifs = ref.watch(
@@ -551,8 +554,9 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
         shellSettingsProvider.select((s) => s.lockScreen.dynamicClock),
       );
       _syncClockSize(
-        widget.authenticationEnabled &&
-            (!dynamicClock || hasNotifs || hasMedia),
+        MediaQuery.orientationOf(context) == Orientation.landscape ||
+            (widget.authenticationEnabled &&
+                (!dynamicClock || hasNotifs || hasMedia)),
       );
     }
 
@@ -731,7 +735,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                       ready: authentication.fingerprintAvailable,
                       scanning: authentication.fingerprintScanning,
                       rejectCount: authentication.fingerprintRejectCount,
-                      sensor: authentication.fingerprintSensor,
+                      sensor: sensor,
                       face: _face,
                       fadeDistance:
                           _dragDistance(size.height) * _unlockThreshold,
@@ -782,7 +786,10 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  _LockNotifications(onOpen: _openAfterUnlock),
+                                  _LockNotifications(
+                                    onOpen: _openAfterUnlock,
+                                    sensor: sensor,
+                                  ),
                                 ],
                               ),
                             ),
@@ -860,7 +867,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
                         // Gaussian sigma, matching the shade.
                         sigma: ShellTheme.of(context).backdropBlurEnabled
                             ? ShellTheme.of(context).backdropBlurSigma *
-                                  (androidDp(size.width))
+                                  (androidDp(size.shortestSide))
                             : 0,
                       ),
                     ),

@@ -20,9 +20,11 @@ import 'window_effects/desktop_window_close_animation.dart';
 import 'window_effects/desktop_window_emphasis_transition.dart';
 import 'window_effects/desktop_window_reveal.dart';
 import 'desktop_held_pets.dart';
+import 'desktop_overview_chrome.dart';
 import 'desktop_overview_preview_interaction.dart';
 import 'desktop_pixel_alignment.dart';
 import 'desktop_texture_resize.dart';
+import 'desktop_title_bar.dart';
 import 'desktop_widget_transition.dart';
 import 'desktop_window_coordinator.dart';
 import 'desktop_window_frame_painter.dart';
@@ -30,6 +32,8 @@ import 'desktop_workspace.dart';
 import 'retained_animated_positioned.dart';
 import 'window_backdrop_blur_policy.dart';
 import '../core/output/phone_desk.dart';
+import 'desktop_resize_veil.dart';
+import 'desktop_window_snapping.dart';
 
 /// Keeps native glass in one compositing mode across minimized presentations.
 ///
@@ -42,7 +46,10 @@ double desktopWindowPresentationOpacity({
   required bool minimized,
   required bool desktopWidget,
   required double windowOpacity,
+  bool inPlace = false,
 }) {
+  // Faded where it stands, a window has to go completely.
+  if (inPlace && minimized) return 0.0;
   if (transparencyMode == ShellTransparencyMode.glass) {
     return windowOpacity;
   }
@@ -53,14 +60,13 @@ double desktopWindowPresentationOpacity({
 }
 
 /// Existing windows mounted for desktop navigation are never application
-/// entrances. Their overview, switcher, minimize, or workspace motion owns
+/// entrances. Their overview, minimize, or workspace motion owns
 /// the transition instead.
 bool desktopWindowSuppressesInitialReveal({
   required bool overview,
-  required bool switching,
   required bool minimized,
   required bool hasWorkspaceTransition,
-}) => overview || switching || minimized || hasWorkspaceTransition;
+}) => overview || minimized || hasWorkspaceTransition;
 
 class ClosingDesktopWindow {
   const ClosingDesktopWindow({
@@ -116,6 +122,14 @@ class DesktopClosingWindowFrame extends StatelessWidget {
                 ),
               ),
             ),
+          if (drawsServerFrame && closing.window.titleBar)
+            DesktopTitleBar.above(
+              window: closing.window,
+              active: true,
+              maximized: closing.window.maximized,
+              radius: radius,
+              frameBorder: DesktopMetrics.frameBorder,
+            ),
           _DesktopWindowContent(
             window: closing.window,
             smooth: false,
@@ -155,8 +169,6 @@ class DesktopWindowFrame extends ConsumerWidget {
     required this.suppressPositionAnimation,
     required this.overviewActive,
     required this.overview,
-    this.overviewDeparting = false,
-    required this.switching,
     required this.motionDuration,
     required this.active,
     required this.selected,
@@ -185,8 +197,6 @@ class DesktopWindowFrame extends ConsumerWidget {
 
   /// Leaving a workspace overview for a workspace that is not shown. The
   /// window keeps its scaled overview presentation while it moves off screen.
-  final bool overviewDeparting;
-  final bool switching;
   final Duration motionDuration;
   final bool active;
   final bool selected;
@@ -256,12 +266,7 @@ class DesktopWindowFrame extends ConsumerWidget {
         outputPixelGrid?.scale ?? MediaQuery.devicePixelRatioOf(context);
     final pixelGridOrigin = outputPixelGrid?.logicalRect.topLeft ?? Offset.zero;
     final outputRect = outputPixelGrid?.logicalRect;
-    final transformed =
-        overview ||
-        overviewDeparting ||
-        switching ||
-        desktopWidget ||
-        offscreenMinimized;
+    final transformed = overview || desktopWidget || offscreenMinimized;
     final outputClip = desktopOutputClip(
       activelyDragging: placement.dragging,
       outputRect: outputRect,
@@ -282,14 +287,24 @@ class DesktopWindowFrame extends ConsumerWidget {
           : window.appId,
     );
     final duration = motionDuration;
-    final minimizeEffectDuration = desktopWidgetEntering
+    final minimizeEffectDuration =
+        desktopWidgetEntering || duration == Duration.zero
         ? Duration.zero
-        : duration;
+        : minimized
+        ? DesktopWindowMotion.leave
+        : DesktopWindowMotion.appear;
     final drawsServerFrame = transformed
         ? placement.serverSideDecorated
         : placement.drawsLiveServerFrame;
+    final showsTitleBar =
+        (!transformed || offscreenMinimized) && placement.titleBarRect != null;
     final theme = ShellTheme.of(context);
-    final windowRadius = drawsServerFrame ? theme.windowRadius : 0.0;
+    final windowRadius = overview && frame.width > 0
+        // As round on the screen as every card, however small the window is.
+        ? 16.0 * placement.frame.width / frame.width
+        : drawsServerFrame
+        ? theme.windowRadius
+        : 0.0;
     final windowOpacity = active
         ? theme.focusedWindowOpacity
         : theme.unfocusedWindowOpacity;
@@ -300,15 +315,16 @@ class DesktopWindowFrame extends ConsumerWidget {
       targetSize: targetContentSize,
       sourceSize: window.contentCoordinateRect.size,
     );
-    final minimizeDelta = frame.center - placement.frame.center;
-    final minimizedOffset = offscreenMinimized
-        ? minimizeDelta.dx.abs() > minimizeDelta.dy.abs()
-              ? Offset(0.12 * minimizeDelta.dx.sign, 0)
-              : Offset(0, 0.12 * minimizeDelta.dy.sign)
-        : const Offset(0, 0.16);
+    final minimizedOffset = Offset(
+      0,
+      DesktopWindowMotion.rise / math.max(1, placement.frame.height),
+    );
     final minimizeCurve = minimized
-        ? Motion.md3EmphasizedAccelerate
-        : Motion.md3EmphasizedDecelerate;
+        ? DesktopWindowMotion.leaveCurve
+        : DesktopWindowMotion.appearCurve;
+    final fadeDuration = minimizeEffectDuration == Duration.zero
+        ? Duration.zero
+        : DesktopWindowMotion.fade;
     return DesktopAnimatedWindowPosition(
       separateSurfaceOpacity: true,
       duration: placement.dragging || suppressPositionAnimation
@@ -318,13 +334,10 @@ class DesktopWindowFrame extends ConsumerWidget {
       layoutRect: transformed ? placement.frame : null,
       placementObjectId: placement.objectId,
       overview: overview,
-      overviewDeparting: overviewDeparting,
-      switching: switching,
       desktopWidget: desktopWidget,
       offscreenMinimized: offscreenMinimized,
       dragging: placement.dragging,
       resizing: placement.resizing,
-      layoutPreviewing: placement.layoutPreviewing,
       pixelAlignmentInset: placement.frameBorder,
       pixelGridScale: devicePixelRatio,
       pixelGridOrigin: pixelGridOrigin,
@@ -348,8 +361,7 @@ class DesktopWindowFrame extends ConsumerWidget {
             objectId: window.objectId,
             enabled: window.shouldAnimateEntrance,
             suppressInitialAnimation: desktopWindowSuppressesInitialReveal(
-              overview: overview || overviewDeparting,
-              switching: switching,
+              overview: overview,
               minimized: placement.minimized,
               hasWorkspaceTransition:
                   workspaceTransition != null && !placement.minimized,
@@ -357,7 +369,6 @@ class DesktopWindowFrame extends ConsumerWidget {
             child: IgnorePointer(
               ignoring:
                   minimized ||
-                  overviewDeparting ||
                   desktopWidgetEntering ||
                   desktopWidgetExiting ||
                   (desktopWidget && overviewActive),
@@ -368,7 +379,7 @@ class DesktopWindowFrame extends ConsumerWidget {
                 child: AnimatedScale(
                   duration: minimizeEffectDuration,
                   curve: minimizeCurve,
-                  scale: minimized ? 0.84 : 1.0,
+                  scale: minimized ? DesktopWindowMotion.scale : 1.0,
                   child: DesktopHeldPets(
                     window: window,
                     pets: heldPets,
@@ -380,27 +391,31 @@ class DesktopWindowFrame extends ConsumerWidget {
                       minimized: minimized,
                       desktopWidget: desktopWidget,
                       windowOpacity: 1.0,
+                      inPlace: offscreenMinimized,
                     ),
-                    duration: minimizeEffectDuration,
-                    curve: minimizeCurve,
+                    duration: fadeDuration,
+                    curve: Curves.linear,
                     filterQuality: transformed || resizing
                         ? FilterQuality.medium
                         : FilterQuality.none,
                     presentationScale: devicePixelRatio,
                     pixelGridOrigin: pixelGridOrigin,
                     child: AnimatedDesktopPresentationOpacity(
-                      duration: minimizeEffectDuration,
-                      curve: minimizeCurve,
+                      duration: fadeDuration,
+                      curve: Curves.linear,
                       opacity: desktopWindowPresentationOpacity(
                         transparencyMode: theme.transparencyMode,
                         minimized: minimized,
                         desktopWidget: desktopWidget,
                         windowOpacity: windowOpacity,
+                        inPlace: offscreenMinimized,
                       ),
                       child: DesktopWindowRepaintBoundary(
-                        outset: drawsServerFrame
-                            ? DesktopWindowShadowPainter.shadowOutset
-                            : 0,
+                        outset:
+                            (drawsServerFrame
+                                ? DesktopWindowShadowPainter.shadowOutset
+                                : 0) +
+                            (showsTitleBar ? DesktopMetrics.titleBarHeight : 0),
                         child: DesktopOverviewPreviewInteraction(
                           overviewActive: overviewActive,
                           overview: overview,
@@ -414,6 +429,8 @@ class DesktopWindowFrame extends ConsumerWidget {
                               : context.l10n.desktopActivateWindow(
                                   localizedWindowTitle(context, window),
                                 ),
+                          appId: window.appId,
+                          radius: windowRadius,
                           onTap: onOverviewTap,
                           onClose: onOverviewClose,
                           onDragStart: onOverviewDragStart,
@@ -427,6 +444,8 @@ class DesktopWindowFrame extends ConsumerWidget {
                                 allowDirectLayers:
                                     !transformed && !resizing && !minimized,
                                 smooth: transformed || resizing,
+                                edgeDragged: placement.resizing && !transformed,
+                                behind: resizing && !transformed,
                                 active: active && !minimized,
                                 borderRadius: BorderRadius.circular(
                                   windowRadius,
@@ -450,11 +469,53 @@ class DesktopWindowFrame extends ConsumerWidget {
                                 presentationScale: devicePixelRatio,
                                 pixelGridOrigin: pixelGridOrigin,
                               );
+                              final titleBar = showsTitleBar
+                                  ? DesktopTitleBar.above(
+                                      window: window,
+                                      active: active,
+                                      maximized: placement.maximized,
+                                      radius: windowRadius,
+                                      frameBorder: placement.frameBorder,
+                                    )
+                                  : null;
+                              final veil = Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                top: titleBar == null
+                                    ? 0
+                                    : -DesktopMetrics.titleBarHeight,
+                                child: DesktopResizeVeil(
+                                  appId: window.appId,
+                                  arrangement: (
+                                    placement.maximized,
+                                    ref.watch(
+                                      desktopArrangedWindowsProvider.select(
+                                        (counts) => counts[window.objectId],
+                                      ),
+                                    ),
+                                  ),
+                                  enabled:
+                                      !transformed &&
+                                      !placement.dragging &&
+                                      !placement.resizing,
+                                  settled: !resizing,
+                                  radius: placement.maximized
+                                      ? 0
+                                      : windowRadius,
+                                ),
+                              );
                               if (!drawsServerFrame) {
-                                return client;
+                                if (titleBar == null) return client;
+                                return Stack(
+                                  fit: StackFit.expand,
+                                  clipBehavior: Clip.none,
+                                  children: [titleBar, client, veil],
+                                );
                               }
-                              return DesktopWindowFrameLayers(
+                              final frame = DesktopWindowFrameLayers(
                                 drawFrame: false,
+                                titleBar: titleBar,
                                 windowId: window.objectId,
                                 devicePixelRatio: devicePixelRatio,
                                 radius: windowRadius,
@@ -468,6 +529,11 @@ class DesktopWindowFrame extends ConsumerWidget {
                                       context.shellColors.hairlineWindow,
                                 ),
                                 child: client,
+                              );
+                              return Stack(
+                                fit: StackFit.expand,
+                                clipBehavior: Clip.none,
+                                children: [frame, veil],
                               );
                             },
                           ),
@@ -652,13 +718,10 @@ class DesktopAnimatedWindowPosition extends ConsumerStatefulWidget {
     this.layoutRect,
     required this.placementObjectId,
     required this.overview,
-    this.overviewDeparting = false,
-    required this.switching,
     this.desktopWidget = false,
     this.offscreenMinimized = false,
     required this.dragging,
     required this.resizing,
-    required this.layoutPreviewing,
     this.pixelAlignmentInset,
     this.pixelGridScale,
     this.pixelGridOrigin = Offset.zero,
@@ -673,13 +736,10 @@ class DesktopAnimatedWindowPosition extends ConsumerStatefulWidget {
   final Rect? layoutRect;
   final int placementObjectId;
   final bool overview;
-  final bool overviewDeparting;
-  final bool switching;
   final bool desktopWidget;
   final bool offscreenMinimized;
   final bool dragging;
   final bool resizing;
-  final bool layoutPreviewing;
   final double? pixelAlignmentInset;
   final double? pixelGridScale;
   final Offset pixelGridOrigin;
@@ -698,14 +758,19 @@ class _DesktopAnimatedWindowPositionState
   late Curve _curve;
   late final ValueNotifier<bool> _overviewTransitionCompleted;
   bool _overviewTransitionActive = false;
-  bool _layoutPreviewExitActive = false;
   bool _resizeJustEnded = false;
+
+  /// A window maximized, restored or snapped, in Android's time.
+  bool _rearranging = false;
+  bool _inPlace = false;
   Rect? _dragReleaseAnimationOrigin;
 
   @override
   void initState() {
     super.initState();
-    _curve = widget.overview ? Motion.overviewEnterCurve : Motion.md3Emphasized;
+    _curve = widget.overview
+        ? DesktopOverviewMotion.curve
+        : Motion.md3Emphasized;
     _overviewTransitionCompleted = ValueNotifier<bool>(widget.overview);
   }
 
@@ -719,9 +784,6 @@ class _DesktopAnimatedWindowPositionState
   void didUpdateWidget(covariant DesktopAnimatedWindowPosition oldWidget) {
     super.didUpdateWidget(oldWidget);
     _resizeJustEnded = oldWidget.resizing && !widget.resizing;
-    final layoutPreviewGeometryChanged =
-        widget.rect != oldWidget.rect &&
-        (widget.layoutPreviewing || oldWidget.layoutPreviewing);
     if (oldWidget.dragging && !widget.dragging) {
       final translation = ref
           .read(desktopLiveWindowPlacementsProvider)
@@ -730,20 +792,13 @@ class _DesktopAnimatedWindowPositionState
           ? null
           : oldWidget.rect.shift(translation);
     }
-    if (oldWidget.layoutPreviewing && !widget.layoutPreviewing) {
-      _layoutPreviewExitActive = true;
-    }
     final interruptedOverviewTransition = _overviewTransitionActive;
     final overviewGeometryWillAnimate =
         widget.duration != Duration.zero && widget.rect != oldWidget.rect;
-    if (widget.overviewDeparting && !oldWidget.overviewDeparting) {
-      _curve = Motion.overviewExitCurve;
-      _overviewTransitionActive = false;
-      _overviewTransitionCompleted.value = false;
-    } else if (!oldWidget.overview && widget.overview) {
+    if (!oldWidget.overview && widget.overview) {
       _curve = interruptedOverviewTransition
           ? Motion.overviewReversalCurve
-          : Motion.overviewEnterCurve;
+          : DesktopOverviewMotion.curve;
       _overviewTransitionActive = overviewGeometryWillAnimate;
       _overviewTransitionCompleted.value = !_overviewTransitionActive;
     } else if (oldWidget.overview && !widget.overview) {
@@ -753,20 +808,23 @@ class _DesktopAnimatedWindowPositionState
       _overviewTransitionActive = overviewGeometryWillAnimate;
       _overviewTransitionCompleted.value = false;
     } else if (widget.desktopWidget != oldWidget.desktopWidget ||
-        widget.offscreenMinimized != oldWidget.offscreenMinimized ||
-        widget.switching ||
-        oldWidget.switching) {
+        widget.offscreenMinimized != oldWidget.offscreenMinimized) {
       _curve = Motion.md3Emphasized;
       _overviewTransitionActive = false;
       _overviewTransitionCompleted.value = false;
-    } else if (layoutPreviewGeometryChanged) {
-      // Native layout previews include only siblings whose planned rectangle
-      // changed, so the dragged tile and unaffected tiles never bounce.
-      _curve = Motion.layoutTileReflowCurve;
     } else if (!_overviewTransitionActive &&
         !widget.overview &&
         widget.rect != oldWidget.rect) {
-      _curve = Motion.standard;
+      _curve = DesktopWindowMotion.resizeCurve;
+      _rearranging = true;
+    }
+    // Minimizing and coming back happen in the window's own place.
+    if (widget.offscreenMinimized != oldWidget.offscreenMinimized &&
+        !widget.overview &&
+        !oldWidget.overview) {
+      _inPlace = true;
+    } else if (widget.rect != oldWidget.rect) {
+      _inPlace = false;
     }
   }
 
@@ -785,8 +843,6 @@ class _DesktopAnimatedWindowPositionState
         pixelGridOrigin: widget.pixelGridOrigin,
         enabled:
             !widget.overview &&
-            !widget.overviewDeparting &&
-            !widget.switching &&
             !widget.desktopWidget &&
             !widget.offscreenMinimized,
         alignSize: widget.alignSizeToDevicePixels,
@@ -804,15 +860,13 @@ class _DesktopAnimatedWindowPositionState
     final liveTranslation = ref
         .read(desktopLiveWindowPlacementsProvider)
         .translationFor(widget.placementObjectId);
-    final previewMotionActive =
-        widget.layoutPreviewing || _layoutPreviewExitActive;
     // Also commit the release rectangle immediately if the final pointer
     // sample and transaction end arrive in the same Flutter frame.
     final positionDuration =
-        widget.dragging || widget.resizing || _resizeJustEnded
+        widget.dragging || widget.resizing || _resizeJustEnded || _inPlace
         ? Duration.zero
-        : previewMotionActive && widget.duration != Duration.zero
-        ? Motion.layoutTileReflow
+        : _rearranging && widget.duration != Duration.zero
+        ? DesktopWindowMotion.resize
         : widget.duration;
     return RetainedAnimatedPositioned(
       duration: positionDuration,
@@ -827,7 +881,7 @@ class _DesktopAnimatedWindowPositionState
         final completedOverviewEntrance =
             _overviewTransitionActive && widget.overview;
         _overviewTransitionActive = false;
-        _layoutPreviewExitActive = false;
+        _rearranging = false;
         _dragReleaseAnimationOrigin = null;
         if (completedOverviewEntrance) {
           _overviewTransitionCompleted.value = true;
@@ -861,6 +915,8 @@ class _DesktopSurfaceTexture extends StatefulWidget {
     required this.window,
     required this.allowDirectLayers,
     required this.smooth,
+    required this.edgeDragged,
+    required this.behind,
     required this.presentationScale,
     required this.pixelGridOrigin,
     required this.radius,
@@ -872,6 +928,8 @@ class _DesktopSurfaceTexture extends StatefulWidget {
   final LarksWindow window;
   final bool allowDirectLayers;
   final bool smooth;
+  final bool edgeDragged;
+  final bool behind;
   final double presentationScale;
   final Offset pixelGridOrigin;
 
@@ -893,6 +951,8 @@ class _DesktopWindowContent extends ConsumerWidget {
     required this.borderRadius,
     this.frameWidth = 0,
     this.frameColor = const Color(0x00000000),
+    this.edgeDragged = false,
+    this.behind = false,
     this.localLayoutSize,
     this.presentationScale,
     this.pixelGridOrigin = Offset.zero,
@@ -901,6 +961,12 @@ class _DesktopWindowContent extends ConsumerWidget {
   final LarksWindow window;
   final bool allowDirectLayers;
   final bool smooth;
+
+  /// Whether a pointer drags one of the window's edges.
+  final bool edgeDragged;
+
+  /// Whether the app has yet to draw the size of its frame.
+  final bool behind;
   final bool active;
   final BorderRadius borderRadius;
   final double frameWidth;
@@ -956,6 +1022,8 @@ class _DesktopWindowContent extends ConsumerWidget {
       window: window,
       allowDirectLayers: allowDirectLayers,
       smooth: smooth,
+      edgeDragged: edgeDragged,
+      behind: behind,
       presentationScale:
           presentationScale ?? MediaQuery.devicePixelRatioOf(context),
       pixelGridOrigin: pixelGridOrigin,
@@ -977,8 +1045,8 @@ class _DesktopWindowContent extends ConsumerWidget {
       if (layoutSize == null || layoutSize.isEmpty) {
         return host;
       }
-      // Native clients keep their configured buffer size while overview,
-      // switching, and minimize animate the compositor texture. Give local
+      // Native clients keep their configured buffer size while the overview
+      // and minimize animate the compositor texture. Give local
       // Flutter apps the same contract: retain the real window layout and
       // scale the complete app as one surface for shell-only transitions.
       return ClipRect(
@@ -997,15 +1065,22 @@ class _DesktopSurfaceTextureState extends State<_DesktopSurfaceTexture> {
   Timer? _disableSmoothingTimer;
   late bool _smooth;
 
+  /// From a dragged edge until the app has drawn the frame's size, its last
+  /// picture keeps its own size at the top left. Stretched to the frame, its
+  /// contents would swim about under the pointer and snap back at the end.
+  late bool _unstretched;
+
   @override
   void initState() {
     super.initState();
     _smooth = widget.smooth;
+    _unstretched = widget.behind && widget.edgeDragged;
   }
 
   @override
   void didUpdateWidget(covariant _DesktopSurfaceTexture oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _unstretched = widget.behind && (_unstretched || widget.edgeDragged);
     if (widget.smooth) {
       _disableSmoothingTimer?.cancel();
       _disableSmoothingTimer = null;
@@ -1029,6 +1104,32 @@ class _DesktopSurfaceTextureState extends State<_DesktopSurfaceTexture> {
   @override
   Widget build(BuildContext context) {
     final filterQuality = _smooth ? FilterQuality.medium : FilterQuality.none;
+    if (_unstretched) {
+      final own = widget.window.contentCoordinateRect.size;
+      return WindowPlane.child(
+        radius: widget.radius,
+        frameWidth: widget.frameWidth,
+        frameColor: widget.frameColor,
+        backdrop: widget.backdrop,
+        child: ClipRect(
+          child: ColoredBox(
+            color: context.shellColors.windowFrameSurface,
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: own.width,
+              maxWidth: own.width,
+              minHeight: own.height,
+              maxHeight: own.height,
+              child: WindowSurfaceTree(
+                window: widget.window,
+                presentationScale: widget.presentationScale,
+                pixelGridOrigin: widget.pixelGridOrigin,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final texture = singleWindowPlaneTexture(widget.window);
     if (texture != null) {
       return WindowPlane.texture(

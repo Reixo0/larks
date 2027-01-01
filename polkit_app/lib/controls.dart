@@ -3,6 +3,7 @@ import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
+import 'phone.dart';
 
 /// Hover and press feedback over a toolbar material, without transitions.
 Color pressOverlay(LarksApplicationColors colors, PressState state) =>
@@ -134,6 +135,14 @@ class PromptButton extends StatelessWidget {
       autofocus: autofocus,
       semanticLabel: label,
       builder: (context, state) {
+        if (onPhone) {
+          return PhoneDialogButton(
+            label: label,
+            state: state,
+            primary: primary,
+            shown: state.enabled || held,
+          );
+        }
         final color = colors.foreground;
         return CustomPaint(
           foregroundPainter: state.focused

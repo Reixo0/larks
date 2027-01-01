@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/state.dart' show larksBridgeProvider;
 
+import '../input_deck/touchpad_bar_layout.dart';
 import 'game_performance.dart';
 import 'game_session.dart';
 import 'game_stats_math.dart';
@@ -210,7 +211,10 @@ class GameStatsWatch extends Notifier<GameStats> {
     if (_busy) return;
     _busy = true;
     try {
-      final shown = ref.read(gameStatsLookProvider).items;
+      final shown = {
+        ...ref.read(gameStatsLookProvider).items,
+        ...ref.read(touchpadStatsProvider),
+      };
       _whole = !_whole;
       if (!_whole) {
         final fps = await _fps();

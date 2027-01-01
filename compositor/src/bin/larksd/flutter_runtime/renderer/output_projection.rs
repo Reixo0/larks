@@ -24,6 +24,67 @@ impl RuntimeRenderOutput {
             && x + width > self.logical_x
             && y + height > self.logical_y
     }
+
+    /// Device pixels to a logical one, in the 120ths scales come in.
+    fn scale(self) -> f64 {
+        let device = f64::from(self.target_size.width) * f64::from(self.target_size.height);
+        let logical = self.logical_width * self.logical_height;
+        if logical > 0.0 {
+            ((device / logical).sqrt() * 120.0).round() / 120.0
+        } else {
+            1.0
+        }
+    }
+}
+
+/// The scale a window at this place is drawn at: the largest of the screens
+/// it is on. The engine's own is the largest of all screens; an image merged
+/// at that loses its sharpness on a screen of a smaller one.
+pub(crate) fn scale_at(
+    outputs: &[RuntimeRenderOutput],
+    [x, y, width, height]: [f64; 4],
+) -> Option<f64> {
+    outputs
+        .iter()
+        .filter(|output| output.intersects(x, y, width, height))
+        .map(|output| output.scale().max(1.0))
+        .reduce(f64::max)
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_merged_at_the_scale_of_its_own_screen() {
+        let output = |id, device: (u32, u32), logical: [f64; 4]| RuntimeRenderOutput {
+            output_id: OutputId(id),
+            render_view_id: RenderViewId::for_output(OutputId(id)).unwrap(),
+            configuration_generation: 1,
+            target_size: PixelSize {
+                width: device.0,
+                height: device.1,
+            },
+            transform: OutputTransform::Normal,
+            logical_x: logical[0],
+            logical_y: logical[1],
+            logical_width: logical[2],
+            logical_height: logical[3],
+        };
+        // The phone on its side: its picture is still upright.
+        let outputs = [
+            output(1, (1216, 2688), [0.0, 0.0, 1344.0, 608.0]),
+            output(2, (1920, 1080), [1344.0, 0.0, 1920.0, 1080.0]),
+            output(3, (2560, 1440), [3264.0, 0.0, 2048.0, 1152.0]),
+        ];
+        let at = |x, width| scale_at(&outputs, [x, 0.0, width, 500.0]);
+        assert_eq!(at(0.0, 600.0), Some(2.0));
+        assert_eq!(at(1344.0, 1920.0), Some(1.0));
+        assert_eq!(at(3264.0, 100.0), Some(1.25));
+        // Across two of them: as sharp as the sharper one needs.
+        assert_eq!(at(1300.0, 100.0), Some(2.0));
+        assert_eq!(at(9000.0, 100.0), None);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

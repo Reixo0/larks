@@ -47,10 +47,11 @@ class AndroidWidgets {
   int _pending = 0;
   int _pictures = 0;
   bool _visible = true;
+  bool _deskVisible = false;
   bool _disposed = false;
 
-  /// Android has no such widget any more.
-  void Function(int id)? onGone;
+  /// Told when Android has no such widget any more.
+  final onGone = <void Function(int id)>{};
 
   /// The last picture of [id]; null until its first.
   ValueListenable<ui.Image?> picture(int id) =>
@@ -119,8 +120,18 @@ class AndroidWidgets {
   set visible(bool value) {
     if (_visible == value) return;
     _visible = value;
-    _link.send({'op': 'visible', 'on': value});
+    _sendVisible();
   }
+
+  /// A monitor's desktop shows widgets, whatever home does.
+  set deskVisible(bool value) {
+    if (_deskVisible == value) return;
+    _deskVisible = value;
+    _sendVisible();
+  }
+
+  void _sendVisible() =>
+      _link.send({'op': 'visible', 'on': _visible || _deskVisible});
 
   /// [action] is MotionEvent's: 0 down, 1 up, 2 move, 3 cancel.
   void touch(int id, int action, double x, double y) =>
@@ -197,7 +208,7 @@ class AndroidWidgets {
       _setupEnded(id, false);
     }
     _flushRemoved();
-    _link.send({'op': 'visible', 'on': _visible});
+    _sendVisible();
     _shown.forEach(_show);
     if (_providers.isNotEmpty) _link.send({'op': 'list'});
   }
@@ -274,7 +285,11 @@ class AndroidWidgets {
       case 'configured' || 'cancelled':
         if (id is int) _setupEnded(id, message['type'] == 'configured');
       case 'removed':
-        if (id is int) onGone?.call(id);
+        if (id is int) {
+          for (final gone in onGone.toList()) {
+            gone(id);
+          }
+        }
       case 'providers':
         final items = message['items'];
         final all = [

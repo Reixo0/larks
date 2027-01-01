@@ -59,7 +59,16 @@ enum WindowRequestKind : ubyte {
   // The system Back action for one client window.
   NavigateBack = 10,
   // Moves one window between the phone and a desk output (monitor_id).
-  MoveWindowToOutput = 11
+  MoveWindowToOutput = 11,
+  // The pointer holds a window's title bar and drags the window from here on.
+  BeginWindowMove = 12,
+  ToggleMaximizeWindow = 13,
+  // Puts a window on a half of its output, or in full screen. The flags say
+  // which: 0 left, 1 right, 2 full screen.
+  ArrangeWindow = 14,
+  // The pointer holds a window's edge and resizes the window from here on. The
+  // flags say which edges: 1 top, 2 bottom, 4 left, 8 right.
+  BeginWindowResize = 15
 }
 
 enum WindowResponseKind : ubyte {
@@ -81,7 +90,12 @@ enum WindowActionKind : ubyte {
   ToggleFullscreen = 4,
   // Idempotent native state publication. ToggleFullscreen remains for local
   // Flutter windows and compatibility with older senders.
-  Fullscreen = 5
+  Fullscreen = 5,
+  // Where the window being dragged would go if it were let go now.
+  SnapPreviewLeft = 6,
+  SnapPreviewRight = 7,
+  SnapPreviewMaximize = 8,
+  SnapPreviewEnd = 9
 }
 
 enum ShellActionKind : ubyte {
@@ -123,7 +137,13 @@ enum ShellActionKind : ubyte {
   GameGuide = 23,
   // A gesture or button does what the user picked for it, which is the
   // shell's to do: run_action says what.
-  RunAction = 24
+  RunAction = 24,
+  // An application's window started to drag files: paths names them.
+  FilesDragged = 25,
+  // They were let go over the shell, at x and y.
+  FilesDropped = 26,
+  // They were let go over a window, or not at all.
+  FilesDragEnded = 27
 }
 
 enum KeyboardCommandKind : ubyte {
@@ -190,10 +210,6 @@ enum ShortcutActionKind : ubyte {
   FocusRight = 24,
   FocusUp = 25,
   FocusDown = 26,
-  SwapLeft = 27,
-  SwapRight = 28,
-  SwapUp = 29,
-  SwapDown = 30,
   PreviousWorkspace = 31,
   NextWorkspace = 32,
   MoveToPreviousWorkspace = 33,
@@ -510,6 +526,9 @@ table Window {
   // window is in front, as Android's immersive mode (larks-insets-v1
   // set_hidden_bars): bit 0 the status bar, bit 1 the navigation bar.
   hidden_bars:uint;
+  // Appended for compatibility. The app leaves its title bar to the shell,
+  // which draws one above the window on a desk.
+  title_bar:bool;
 }
 
 table WindowSnapshot {
@@ -563,6 +582,9 @@ table DisplayLayout {
   // copy of the system bar. Older senders expose the first output through
   // system_bar_monitor_id only.
   system_bar_monitor_ids:[long];
+  // Appended for wire compatibility: what a second bar takes on the edge
+  // opposite the system bar, on the same outputs. Zero means there is none.
+  opposite_bar_thickness:double = 0.0;
 }
 
 table WindowRequest {
@@ -595,6 +617,8 @@ table WindowRequest {
   // ListWindows only: accept incremental WindowSnapshot publications after
   // the full response. Older shells leave this false and receive full lists.
   window_deltas:bool;
+  // ConfigureSystemBar only: a second bar on the opposite edge, else zero.
+  opposite_bar_thickness:double = 0.0;
 }
 
 table WindowResponse {
@@ -625,6 +649,10 @@ table ShellAction {
   back_luma:ubyte;
   // RunAction only: EvolutionX's hardware_keys_action_values.
   run_action:ubyte;
+  // FilesDragged and FilesDropped only. x and y are in scene coordinates.
+  paths:[string];
+  x:double;
+  y:double;
 }
 
 // Rust-authoritative software cursor state. Flutter cursor intents and
@@ -818,7 +846,7 @@ table TouchpadConfiguration {
   tap_to_click_enabled:bool = true;
   natural_scroll_enabled:bool;
   scroll_speed_factor:double = 1.0;
-  scrolling_layout_swipe_speed_factor:double = 1.0;
+  scrolling_layout_swipe_speed_factor:double = 1.0 (deprecated);
 }
 
 table MouseConfiguration {

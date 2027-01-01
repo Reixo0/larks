@@ -14,6 +14,7 @@ import 'card.dart';
 import 'controls.dart';
 import 'glass.dart';
 import 'identity.dart';
+import 'phone.dart';
 import 'secret_field.dart';
 
 /// The authentication card, centered in a transparent overlay canvas.
@@ -190,6 +191,80 @@ class _AuthenticationDialogState extends State<AuthenticationDialog>
         Platform.environment,
       );
 
+  /// Android's dialog: a title, what is asked and why, the reply, and the
+  /// answers at the end.
+  Widget _phoneContent({
+    required PromptPalette palette,
+    required String title,
+    required String message,
+    required String? command,
+    required Widget? reply,
+    required AgentNotice? notice,
+    required String? timeout,
+    required List<Widget> answers,
+  }) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        title,
+        style: TextStyle(fontSize: dp(24), height: 32 / 24),
+      ),
+      Padding(
+        padding: EdgeInsets.only(top: dp(8)),
+        child: Text(
+          message,
+          maxLines: 5,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: dp(14),
+            height: 20 / 14,
+            color: palette.secondary,
+          ),
+        ),
+      ),
+      if (command != null)
+        Padding(
+          padding: EdgeInsets.only(top: dp(12)),
+          child: _CommandLine(command: command),
+        ),
+      if (reply != null)
+        Padding(
+          padding: EdgeInsets.only(top: dp(12)),
+          child: reply,
+        ),
+      if (notice != null)
+        Padding(
+          padding: EdgeInsets.only(top: dp(8)),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              notice.text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: dp(12),
+                height: 16 / 12,
+                color: notice.kind == AgentNoticeKind.error
+                    ? palette.danger
+                    : palette.secondary,
+              ),
+            ),
+          ),
+        ),
+      if (timeout != null)
+        Padding(
+          padding: EdgeInsets.only(top: dp(12)),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _TimeoutBadge(text: timeout),
+          ),
+        ),
+      SizedBox(height: dp(24)),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: answers),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = ShellTheme.of(context);
@@ -261,99 +336,117 @@ class _AuthenticationDialogState extends State<AuthenticationDialog>
             onSubmitted: _submit,
           );
 
-    // Two columns: the account on the leading side; the description, reply
-    // and actions beside it. The name shares a row with the reply.
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            SizedBox(
-              width: _accountWidth,
-              child: Center(
-                child: _AccountPicture(
-                  identity: identity,
-                  profile: account,
-                  size: _avatarSize,
-                ),
-              ),
-            ),
-            const SizedBox(width: _gap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    message,
-                    maxLines: 5,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      height: 1.42,
-                      color: palette.foreground,
-                    ),
-                  ),
-                  if (command != null) ...[
-                    const SizedBox(height: 10),
-                    _CommandLine(command: command),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (reply != null) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              SizedBox(
-                width: _accountWidth,
-                child: identity == null
-                    ? null
-                    : _AccountName(identity: identity, profile: account),
-              ),
-              const SizedBox(width: _gap),
-              Expanded(child: reply),
-            ],
-          ),
-        ],
-        if (notice != null)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: _accountWidth + _gap,
-            ),
-            child: _NoticeLine(notice: notice, palette: palette),
-          ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: timeout == null ? null : _TimeoutBadge(text: timeout),
-              ),
-            ),
-            const SizedBox(width: 20),
-            PromptButton(
-              label: unavailable ? l10n.polkitClose : l10n.commonCancel,
-              autofocus: unavailable,
-              onPressed: _cancel,
-            ),
-            if (!unavailable) ...[
-              const SizedBox(width: 10),
-              PromptButton(
-                label: choosing ? l10n.polkitContinue : l10n.polkitConfirm,
-                primary: true,
-                // Verification keeps the action legible while inert.
-                held: session.phase == AgentPhase.verifying,
-                onPressed: (prompting && !locked) || choosing ? _submit : null,
-              ),
-            ],
-          ],
+    final timeLimit = timeout;
+    final answers = [
+      PromptButton(
+        label: unavailable ? l10n.polkitClose : l10n.commonCancel,
+        autofocus: unavailable,
+        onPressed: _cancel,
+      ),
+      if (!unavailable) ...[
+        SizedBox(width: onPhone ? dp(8) : 10),
+        PromptButton(
+          label: choosing ? l10n.polkitContinue : l10n.polkitConfirm,
+          primary: true,
+          // Verification keeps the action legible while inert.
+          held: session.phase == AgentPhase.verifying,
+          onPressed: (prompting && !locked) || choosing ? _submit : null,
         ),
       ],
-    );
+    ];
+
+    // Two columns: the account on the leading side; the description, reply
+    // and actions beside it. The name shares a row with the reply.
+    final content = onPhone
+        ? _phoneContent(
+            palette: palette,
+            title: l10n.polkitTitle,
+            message: message,
+            command: command,
+            reply: reply,
+            notice: notice,
+            timeout: timeLimit,
+            answers: answers,
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: _accountWidth,
+                    child: Center(
+                      child: _AccountPicture(
+                        identity: identity,
+                        profile: account,
+                        size: _avatarSize,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: _gap),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          message,
+                          maxLines: 5,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            height: 1.42,
+                            color: palette.foreground,
+                          ),
+                        ),
+                        if (command != null) ...[
+                          const SizedBox(height: 10),
+                          _CommandLine(command: command),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (reply != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: _accountWidth,
+                      child: identity == null
+                          ? null
+                          : _AccountName(identity: identity, profile: account),
+                    ),
+                    const SizedBox(width: _gap),
+                    Expanded(child: reply),
+                  ],
+                ),
+              ],
+              if (notice != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: _accountWidth + _gap,
+                  ),
+                  child: _NoticeLine(notice: notice, palette: palette),
+                ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: timeout == null
+                          ? null
+                          : _TimeoutBadge(text: timeout),
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  ...answers,
+                ],
+              ),
+            ],
+          );
 
     return Actions(
       actions: {
@@ -774,7 +867,7 @@ class _CommandLineState extends State<_CommandLine> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: colors.foreground.withValues(alpha: .07),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(onPhone ? dp(12) : 10),
           ),
           child: ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(
@@ -792,7 +885,7 @@ class _CommandLineState extends State<_CommandLine> {
                 softWrap: false,
                 style: TextStyle(
                   fontFamily: ShellText.systemBarFontFamily,
-                  fontSize: 12.5,
+                  fontSize: onPhone ? dp(12) : 12.5,
                   height: 1.2,
                   color: colors.foreground,
                 ),

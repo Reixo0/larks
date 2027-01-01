@@ -440,7 +440,7 @@ mod tests {
         let mut kept = Politeness::default();
         let start = Instant::now();
         let mut event = posted().notification.unwrap();
-        let mut at = |kept: &mut Politeness, seconds: u64| {
+        let at = |kept: &mut Politeness, seconds: u64| {
             kept.posted(&event, start + Duration::from_secs(seconds))
         };
         assert_eq!(at(&mut kept, 0), 1.0);

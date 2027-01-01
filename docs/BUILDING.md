@@ -165,7 +165,7 @@ tools/larks-pc sdk-test
 ```
 
 This checks formatting, analysis, and SDK tests with the pinned Dart toolchain.
-It is also included in `tools/larks-pc test` and branch validation.
+It is also included in `tools/larks-pc test`.
 
 The Dart suite focuses on wire compatibility, authentication, power actions,
 persistence, plugin composition/build/activation, and native geometry authority.
@@ -180,16 +180,7 @@ tools/larks-pc plugin-check
 
 This resolves each package's locked dependencies and checks formatting and static
 analysis. The normal release bundle build compiles their shell integration.
-It is also included in `tools/larks-pc test` and branch validation.
-
-The default composition selects the built-in top bar. Taskbar is a development
-dependency for alternative-composition validation, resolved from the locked
-[`larks/larks-plugins`](https://github.com/denialwm/denial-plugins)
-collection at `plugins/larks_taskbar`. Pub records its exact Git commit in
-`dart_shell/pubspec.lock`; no adjacent checkout is required. UI development
-snapshots and Nix sources vendor
-that package into `plugins/larks_taskbar` so their offline builds remain
-self-contained. The flake pins the same collection commit as an explicit input.
+It is also included in `tools/larks-pc test`.
 
 Run only the lock-matched Flutter shell tests, optionally forwarding a test
 path or other `flutter test` arguments:
@@ -299,10 +290,6 @@ tools/larks-flutter-engine build
 
 # Run exactly once after deliberately advancing SOURCE_LOCK.json.
 tools/larks-flutter-engine refresh-metadata
-
-# Refresh package declarations from verified lock-matched release inputs.
-tools/refresh-larks-engine-manifests
-tools/refresh-larks-engine-manifests --check
 ```
 
 `refresh-metadata` regenerates the release mode's tracked `args.gn` and
@@ -312,13 +299,6 @@ engine below `prebuilt/`. Debug and profile modes are included only with the
 separately requested `LARKS_FLUTTER_ENGINE_DEVELOPMENT_MODES=1` scope.
 Do not invoke the routine `build` command and manually fix successive mode
 checksum failures during a lock advance.
-
-The manifest helper derives source, GN, header, engine and build-ID hashes,
-then updates both package manifests and their PKGBUILD manifest checksums.
-It requires clean canonical forks at the lock and a checksum-verified native
-release engine. The paused legacy UI-development package records its retained
-debug/profile engines' actual source identities separately; a release-only
-refresh does not rebuild them or claim they match the new source lock.
 
 During a controlled engine upgrade, regenerate and check the committed
 bindings with:
@@ -349,94 +329,6 @@ it keep a non-fatal realtime guard. Otherwise RTKit gives the compositor,
 Flutter display, and Flutter raster threads a negative nice value without
 changing them to a realtime policy. Larks remains usable with ordinary CPU
 scheduling when neither grant is available.
-
-## Local Arch package prototype
-
-Build the two required runtime packages and the optional Plugin Manager package
-with:
-
-```sh
-tools/larks-pc arch-package
-```
-
-This produces `larks-flutter-engine`, `larks`, and
-`larks-plugin-manager` below:
-
-```text
-$XDG_CACHE_HOME/larks/pc-build/packages/
-```
-
-These are development snapshots, not public releases. They currently rely on
-the prepared development cache and do not claim offline dependency closure or
-reproducibility. See:
-
-- [Arch package instructions](packaging/arch/README.md);
-- [package validation evidence](packaging/arch/VALIDATION.md);
-- [build trust model](BUILD_TRUST.md);
-- [production packaging design](packaging/arch/PUBLISHING.md).
-
-The dedicated x86-64 host and its manually armed one-job GitHub runner are
-documented in the [builder runbook](packaging/arch/BUILDER.md). Every trusted
-push to `dev` or `main` can build and independently verify an installable,
-unsigned candidate when the ephemeral runner is armed. `dev` produces a
-non-releasable development candidate; `main` independently produces the
-production candidate. Both use package release `0`. Only after `main` is
-green is a version chosen: the signed-tag workflow promotes those exact
-compiled payloads to tag-derived package metadata, signs them, and publishes
-them without compiling again. Stage 2 later adds offline input closure. See the
-[branch validation boundary](packaging/arch/BRANCH_VALIDATION.md).
-
-Live Flutter UI editing remains split into another optional package. Debug
-and profile engines are excluded from the routine build and release path. The
-legacy package can only be refreshed after an explicitly requested engine
-build with `LARKS_FLUTTER_ENGINE_DEVELOPMENT_MODES=1`; then create and
-validate it with the repository's Rust task:
-
-```sh
-cargo xtask ui-development-package
-```
-
-The resulting legacy `larks-ui-development` archive is written beside the
-release packages. It contains the coupled JIT engine, optimized AOT profile
-engine, curated Dart and Flutter runtime needed for shell assembly and editor
-attach, matching browser DevTools assets needed for Inspector and performance
-profiling, locked dependency sources needed by Larks's shell, a
-version-matched editable source snapshot and revision metadata, and the native
-`larks-ui` client. Its isolated validation prepares the real packaged shell
-with networking disabled.
-An engine binary change requires one Larks session restart; normal Dart hot
-reload does not.
-
-The validator reports the compressed and installed sizes and enforces explicit
-budgets so accidental package growth fails before publication. See
-[Live Flutter UI development](UI_DEVELOPMENT.md).
-
-## Debian, Fedora, and openSUSE package adapters
-
-Build both native package families from one compiled and ABI-gated payload:
-
-```sh
-tools/larks-pc native-packages
-```
-
-`debian-package` and `fedora-package` build either release family
-independently. Build the openSUSE adapter separately with:
-
-```sh
-tools/larks-pc opensuse-package
-```
-
-The shared staging pass rejects any ELF input requiring a glibc version newer
-than 2.39, the Ubuntu 24.04 baseline, and records deterministic file
-inventories and hashes. Every adapter disables package-time ELF rewriting,
-extracts its finished archives, and requires every installed payload byte and
-mode to match that shared tree. Target distributions are required for clean
-installation and graphical-session validation, not for compilation or package
-assembly. The builder needs `dpkg-deb` for `.deb` output and `rpmbuild`, `rpm`,
-`rpm2cpio`, and `bsdtar` for RPM output. Finished packages are written below
-`$XDG_CACHE_HOME/larks/pc-build/packages/` by default; openSUSE RPMs use its
-`opensuse/` child because their dependency metadata intentionally differs from
-the Fedora RPMs with the same payload version.
 
 ## Local session
 

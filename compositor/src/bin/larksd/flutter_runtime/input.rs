@@ -345,6 +345,13 @@ impl InputQueue {
         );
     }
 
+    /// Where a finger the shell has is, in its pixels.
+    pub fn touch_position(&self, slot: i32) -> Option<(f64, f64)> {
+        self.touch_positions
+            .get(&touch_device_from_slot(slot))
+            .copied()
+    }
+
     pub fn handle_touch_at(
         &mut self,
         event: &SmithayInputEvent<LibinputInputBackend>,

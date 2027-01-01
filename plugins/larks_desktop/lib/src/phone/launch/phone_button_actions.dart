@@ -8,6 +8,7 @@ import 'package:larks_flutter_sdk/state.dart'
 import 'package:larks_flutter_sdk/system_services.dart'
     show mediaPlayerServiceProvider;
 
+import '../../core/output/phone_desk.dart';
 import '../../core/state/reference_shell_controller.dart';
 import '../../core/state/system_level_hud.dart';
 import '../state/unlock_then.dart';
@@ -50,6 +51,12 @@ class _PhoneButtonActionsState extends ConsumerState<PhoneButtonActions> {
           }
         case LarksShellAction.screenshotDone:
           selection.done(event.requestId);
+        case LarksShellAction.wallpaper:
+          // A monitor's desktop answers this one itself.
+          if (ref.read(phoneDeskProvider) == null &&
+              !ref.read(referenceShellProvider).lockLayerVisible) {
+            bridge.launchApplication(const ['larks-phone-settings', 'style']);
+          }
         case LarksShellAction.runAction:
           _run(event.run);
         default:

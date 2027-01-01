@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 import '../models/audio.dart';
 
 enum LarksShellAction {
@@ -43,6 +45,15 @@ enum LarksShellAction {
   /// A gesture does what the user picked for it: [LarksShellActionEvent.run]
   /// says what.
   runAction,
+
+  /// An application drags [LarksShellActionEvent.paths].
+  filesDragged,
+
+  /// They were let go over the shell, at [LarksShellActionEvent.at].
+  filesDropped,
+
+  /// They were let go over a window, or not at all.
+  filesDragEnded,
 }
 
 class LarksShellActionEvent {
@@ -55,6 +66,8 @@ class LarksShellActionEvent {
     this.quarterTurns = 0,
     this.backLuma = 0,
     this.run = 0,
+    this.paths = const [],
+    this.at = Offset.zero,
   });
 
   final LarksShellAction action;
@@ -71,6 +84,9 @@ class LarksShellActionEvent {
   /// [LarksShellAction.runAction]: EvolutionX's number for what to do
   /// (hardware_keys_action_values).
   final int run;
+
+  final List<String> paths;
+  final Offset at;
 }
 
 // The bridge and services share these immutable snapshots without remapping.

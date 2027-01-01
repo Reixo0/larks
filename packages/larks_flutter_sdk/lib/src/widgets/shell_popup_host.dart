@@ -30,6 +30,8 @@ class ManagedShellPopup {
     required this.barrierColor,
     required this.closing,
     required this.restoreFocus,
+    this.closeDuration,
+    this.ownMotion = false,
   });
 
   final int id;
@@ -42,6 +44,13 @@ class ManagedShellPopup {
   final ShellDismissPolicy dismissPolicy;
   final Duration transitionDuration;
   final Color? barrierColor;
+
+  /// As long as [transitionDuration] when null.
+  final Duration? closeDuration;
+
+  /// Its content moves by itself with [ShellPopupMotion]; nothing fades or
+  /// grows here.
+  final bool ownMotion;
   final bool closing;
   final FocusNode? restoreFocus;
 
@@ -59,6 +68,8 @@ class ManagedShellPopup {
       barrierColor: barrierColor,
       closing: closing ?? this.closing,
       restoreFocus: restoreFocus,
+      closeDuration: closeDuration,
+      ownMotion: ownMotion,
     );
   }
 }
@@ -87,6 +98,8 @@ class ShellPopupController extends Notifier<List<ManagedShellPopup>> {
     ShellDismissPolicy dismissPolicy = ShellDismissPolicy.outsideTapAndEscape,
     Duration transitionDuration = Motion.cardSettle,
     Color? barrierColor,
+    Duration? closeDuration,
+    bool ownMotion = false,
   }) {
     if (keyName != null) {
       for (final surface in state.reversed) {
@@ -110,6 +123,8 @@ class ShellPopupController extends Notifier<List<ManagedShellPopup>> {
       barrierColor: barrierColor,
       closing: false,
       restoreFocus: FocusManager.instance.primaryFocus,
+      closeDuration: closeDuration,
+      ownMotion: ownMotion,
     );
     state = List<ManagedShellPopup>.unmodifiable(<ManagedShellPopup>[
       ...state,
@@ -213,6 +228,24 @@ class ShellPopupHost extends ConsumerWidget {
   }
 }
 
+/// How far a pop-up with its own motion has opened: 0 to 1 over its duration,
+/// and back over its closing one.
+class ShellPopupMotion extends InheritedWidget {
+  const ShellPopupMotion({
+    super.key,
+    required this.animation,
+    required super.child,
+  });
+
+  final Animation<double> animation;
+
+  static Animation<double> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellPopupMotion>()!.animation;
+
+  @override
+  bool updateShouldNotify(ShellPopupMotion old) => old.animation != animation;
+}
+
 class _ManagedShellPopupLayer extends ConsumerStatefulWidget {
   const _ManagedShellPopupLayer({required this.surface, super.key});
 
@@ -249,7 +282,7 @@ class _ManagedShellPopupLayerState
           : widget.surface.transitionDuration,
       reverseDuration: reduceMotion
           ? Duration.zero
-          : widget.surface.transitionDuration,
+          : widget.surface.closeDuration ?? widget.surface.transitionDuration,
     );
     final curved = CurvedAnimation(
       parent: _controller,
@@ -312,7 +345,7 @@ class _ManagedShellPopupLayerState
     return IgnorePointer(
       ignoring: surface.closing,
       child: FadeTransition(
-        opacity: _opacity,
+        opacity: surface.ownMotion ? kAlwaysCompleteAnimation : _opacity,
         child: FocusScope(
           node: _focusScopeNode,
           onKeyEvent: (_, event) {
@@ -339,10 +372,18 @@ class _ManagedShellPopupLayerState
                         context.shellColors.overviewScrim,
                   ),
                 ),
-                ScaleTransition(
-                  scale: _scale,
-                  child: surface.builder(context, handle),
-                ),
+                if (surface.ownMotion)
+                  ShellPopupMotion(
+                    animation: _controller,
+                    child: Builder(
+                      builder: (context) => surface.builder(context, handle),
+                    ),
+                  )
+                else
+                  ScaleTransition(
+                    scale: _scale,
+                    child: surface.builder(context, handle),
+                  ),
               ],
             ),
           ),

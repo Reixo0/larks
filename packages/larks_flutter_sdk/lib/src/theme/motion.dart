@@ -13,7 +13,6 @@ class Motion {
   const Motion._();
 
   // Scripted durations -------------------------------------------------------
-  static const Duration overviewOpen = Duration(milliseconds: 380);
   static const Duration overviewClose = Duration(milliseconds: 280);
   static const Duration workspaceSwitch = Duration(milliseconds: 500);
   static const Duration workspaceIndicatorTakeoff = Duration(milliseconds: 72);
@@ -32,11 +31,9 @@ class Motion {
   static const Duration showDesktopRestore = Duration(milliseconds: 260);
   static const Duration windowEmphasis = Duration(milliseconds: 220);
   static const Duration tile = Duration(milliseconds: 160);
-  static const Duration layoutTileReflow = Duration(milliseconds: 200);
   static const Duration inputMethodPopup = Duration(milliseconds: 180);
   static const Duration pill = Duration(milliseconds: 90);
   static const Duration cardSettle = Duration(milliseconds: 220);
-  static const Duration wallpaperSelector = Duration(milliseconds: 360);
   static const Duration wallpaperTilesFade = Duration(milliseconds: 300);
   static const Duration wallpaperReveal = Duration(milliseconds: 720);
   static const Duration desktopWindowRevealLeadIn = Duration(milliseconds: 64);
@@ -54,8 +51,6 @@ class Motion {
   static const Duration desktopWindowCloseFade = Duration(milliseconds: 220);
   static const Duration windowSwitcherHoldDelay = Duration(milliseconds: 190);
   static const Duration windowSwitcherQuick = Duration(milliseconds: 280);
-  static const Duration windowSwitcherExpand = Duration(milliseconds: 320);
-  static const Duration windowSwitcherCycle = Duration(milliseconds: 240);
   static const Duration windowSwitcherCollapse = Duration(milliseconds: 280);
   static const Duration systemLevelHud = Duration(milliseconds: 220);
   static const Duration systemLevelHudValue = Duration(milliseconds: 260);
@@ -94,12 +89,6 @@ class Motion {
   /// A modest non-zero initial slope avoids a perceptible stop at the reversal
   /// point, while the zero terminal slope still settles cleanly.
   static const Curve overviewReversalCurve = Cubic(0.4, 0.2, 0.2, 1.0);
-
-  /// A restrained one-shot overshoot for siblings displaced by a managed
-  /// layout drop preview. It reaches the destination quickly, travels about
-  /// 1.4% beyond it, and settles without the repeated oscillation of an
-  /// elastic curve.
-  static const Curve layoutTileReflowCurve = Cubic(0.18, 0.82, 0.24, 1.08);
 
   // Springs (tuned for normalised [0,1] controllers) -------------------------
   // Damping is kept at / just below critical so motion is lively but does not

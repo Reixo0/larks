@@ -13,4 +13,5 @@ export 'src/widgets/shell_popup_host.dart'
         ShellPopupController,
         ShellPopupHandle,
         ShellPopupHost,
-        shellPopupControllerProvider;
+        shellPopupControllerProvider,
+        ShellPopupMotion;

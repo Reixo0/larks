@@ -69,22 +69,28 @@ class _AlignedSystemBarRequestObjectBuilder extends fb.ObjectBuilder {
     required this.monitorIds,
     required this.systemBarThickness,
     required this.maximizePadding,
+    required this.oppositeBarThickness,
   });
 
   final generated.SystemBarSide side;
   final List<int> monitorIds;
   final double systemBarThickness;
   final double maximizePadding;
+  final double oppositeBarThickness;
 
   @override
   int finish(fb.Builder builder) {
     final monitorIdsOffset = _writeAlignedInt64Vector(builder, monitorIds);
-    builder.startTable(12);
+    builder.startTable(14);
     builder.addUint8(0, generated.WindowRequestKind.ConfigureSystemBar.value);
     builder.addUint8(5, side.value);
     builder.addOffset(6, monitorIdsOffset);
     builder.addFloat64(10, systemBarThickness);
     builder.addFloat64(11, maximizePadding);
+    // Left out while there is none, as before there was such a bar.
+    if (oppositeBarThickness > 0) {
+      builder.addFloat64(13, oppositeBarThickness);
+    }
     return builder.endTable();
   }
 
@@ -211,10 +217,7 @@ LarksShortcutBinding? _decodeShortcutBinding(
             (desktopFileId == null || _validDesktopFileId(desktopFileId)) =>
       LarksShortcutBinding(
         shortcut: shortcut,
-        target: LarksShortcutSpawnTarget(
-          command,
-          desktopFileId: desktopFileId,
-        ),
+        target: LarksShortcutSpawnTarget(command, desktopFileId: desktopFileId),
       ),
     (
       generated.ShortcutTargetTypeId.ShortcutSpawnShTarget,
@@ -229,9 +232,7 @@ LarksShortcutBinding? _decodeShortcutBinding(
   };
 }
 
-generated.ShortcutActionKind _shortcutActionToWire(
-  LarksShortcutAction action,
-) {
+generated.ShortcutActionKind _shortcutActionToWire(LarksShortcutAction action) {
   return switch (action) {
     LarksShortcutAction.shutdown => generated.ShortcutActionKind.Shutdown,
     LarksShortcutAction.openApplications =>
@@ -260,8 +261,7 @@ generated.ShortcutActionKind _shortcutActionToWire(
       generated.ShortcutActionKind.OpenClipboard,
     LarksShortcutAction.captureRegion =>
       generated.ShortcutActionKind.CaptureRegion,
-    LarksShortcutAction.closeWindow =>
-      generated.ShortcutActionKind.CloseWindow,
+    LarksShortcutAction.closeWindow => generated.ShortcutActionKind.CloseWindow,
     LarksShortcutAction.minimizeWindow =>
       generated.ShortcutActionKind.MinimizeWindow,
     LarksShortcutAction.minimizeAllWindows =>
@@ -292,10 +292,6 @@ generated.ShortcutActionKind _shortcutActionToWire(
     LarksShortcutAction.focusRight => generated.ShortcutActionKind.FocusRight,
     LarksShortcutAction.focusUp => generated.ShortcutActionKind.FocusUp,
     LarksShortcutAction.focusDown => generated.ShortcutActionKind.FocusDown,
-    LarksShortcutAction.swapLeft => generated.ShortcutActionKind.SwapLeft,
-    LarksShortcutAction.swapRight => generated.ShortcutActionKind.SwapRight,
-    LarksShortcutAction.swapUp => generated.ShortcutActionKind.SwapUp,
-    LarksShortcutAction.swapDown => generated.ShortcutActionKind.SwapDown,
     LarksShortcutAction.previousWorkspace =>
       generated.ShortcutActionKind.PreviousWorkspace,
     LarksShortcutAction.nextWorkspace =>
@@ -374,8 +370,7 @@ LarksShortcutAction _shortcutActionFromWire(
       LarksShortcutAction.openClipboard,
     generated.ShortcutActionKind.CaptureRegion =>
       LarksShortcutAction.captureRegion,
-    generated.ShortcutActionKind.CloseWindow =>
-      LarksShortcutAction.closeWindow,
+    generated.ShortcutActionKind.CloseWindow => LarksShortcutAction.closeWindow,
     generated.ShortcutActionKind.MinimizeWindow =>
       LarksShortcutAction.minimizeWindow,
     generated.ShortcutActionKind.MinimizeAllWindows =>
@@ -406,10 +401,6 @@ LarksShortcutAction _shortcutActionFromWire(
     generated.ShortcutActionKind.FocusRight => LarksShortcutAction.focusRight,
     generated.ShortcutActionKind.FocusUp => LarksShortcutAction.focusUp,
     generated.ShortcutActionKind.FocusDown => LarksShortcutAction.focusDown,
-    generated.ShortcutActionKind.SwapLeft => LarksShortcutAction.swapLeft,
-    generated.ShortcutActionKind.SwapRight => LarksShortcutAction.swapRight,
-    generated.ShortcutActionKind.SwapUp => LarksShortcutAction.swapUp,
-    generated.ShortcutActionKind.SwapDown => LarksShortcutAction.swapDown,
     generated.ShortcutActionKind.PreviousWorkspace =>
       LarksShortcutAction.previousWorkspace,
     generated.ShortcutActionKind.NextWorkspace =>

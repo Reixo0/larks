@@ -18,7 +18,6 @@ import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 import 'package:larks_flutter_sdk/localization.dart';
 import 'package:larks_flutter_sdk/input.dart';
 import 'package:larks_flutter_sdk/models.dart';
-import 'package:larks_flutter_sdk/platform.dart' show larksBridgeProvider;
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/motion.dart';
@@ -145,21 +144,24 @@ class NotificationBannerLayer extends ConsumerWidget {
         onAction: controller.invokeAction,
       );
     }
-    final placement = ref.watch(
-      shellSettingsProvider.select(
-        (settings) => settings.overlays.notifications,
+    final (mainOutput, barThickness) = ref.watch(
+      sceneDisplayLayoutProvider(ShellPart.of(context)).select(
+        (layout) => (layout?.mainOutput, layout?.systemBarThickness ?? 0.0),
       ),
-    );
-    final mainOutput = ref.watch(
-      sceneDisplayLayoutProvider(ShellPart.of(context))
-          .select((layout) => layout?.mainOutput),
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final canvas = Offset.zero & constraints.biggest;
         final output = mainOutput?.logicalRect.intersect(canvas) ?? canvas;
-        final rect = placement.resolve(output);
+        // They come up just above the bar.
+        final strip = math.max(barThickness + 2, 8.0);
+        final rect = Rect.fromLTRB(
+          math.max(output.left + 10, output.right - 24 - 376),
+          output.top + 10,
+          output.right - 24,
+          math.max(output.top + 10, output.bottom - strip),
+        );
         if (rect.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -176,16 +178,13 @@ class NotificationBannerLayer extends ConsumerWidget {
                     Positioned.fromRect(
                       rect: localRect,
                       child: Align(
-                        alignment: placement.anchor.alignment,
+                        alignment: Alignment.bottomRight,
                         child: SizedBox(
                           width: rect.width,
                           child: NotificationBannerView(
                             notifications: notifications,
                             previewMode: previewMode,
                             interactive: !locked,
-                            entryOffset: _notificationEntryOffset(
-                              placement.anchor,
-                            ),
                             onHide: controller.hideBanner,
                             onDismiss: controller.dismiss,
                             onDefaultAction: (id) => openNotification(ref, id),
@@ -211,7 +210,6 @@ class NotificationBannerView extends StatefulWidget {
     super.key,
     this.previewMode = NotificationPreviewMode.full,
     this.interactive = true,
-    this.entryOffset = const Offset(0, -1),
     this.onHide,
     this.onDismiss,
     this.onDefaultAction,
@@ -221,7 +219,6 @@ class NotificationBannerView extends StatefulWidget {
   final List<DesktopNotification> notifications;
   final NotificationPreviewMode previewMode;
   final bool interactive;
-  final Offset entryOffset;
 
   /// Ends a banner whose time is up; the notification stays in history.
   final ValueChanged<int>? onHide;
@@ -275,7 +272,13 @@ class _NotificationBannerViewState extends State<NotificationBannerView> {
             duration: duration,
             notification: entry.notification,
             visible: entry.visible,
-            entryOffset: widget.entryOffset,
+            onReplying: (replying) {
+              if (replying) {
+                _hideTimers.remove(entry.notification.id)?.cancel();
+              } else if (entry.visible) {
+                _armHide(entry.notification);
+              }
+            },
             previewMode: widget.previewMode,
             interactive: widget.interactive,
             onDismiss: widget.onDismiss,

@@ -232,6 +232,7 @@ impl RuntimeState {
             ControlEvent::UiDevelopment(request) => control.ui_development.push_back(request),
             ControlEvent::RepaintOutputs => control.repaint_outputs = true,
             ControlEvent::RepaintApp(app_id) => control.repaint_apps.push(app_id),
+            ControlEvent::RescanOutputs => self.topology_dirty = true,
             ControlEvent::RebuildOutputs => {
                 info!("rebuilding output pools for a display color change");
                 self.kms_reconfigure_requested = true;
@@ -246,6 +247,14 @@ impl RuntimeState {
                     .queue(crate::plugin_actions::COLOR_TUNING_ACTION.to_owned(), None)
                 {
                     warn!("the shell has no color tuning editor");
+                }
+            }
+            ControlEvent::ToggleLockPreview => {
+                if !self
+                    .plugin_actions
+                    .queue(crate::plugin_actions::LOCK_PREVIEW_ACTION.to_owned(), None)
+                {
+                    warn!("the shell has no lock screen preview");
                 }
             }
             ControlEvent::ReopenColorTuning => self.reopen_color_tuning = true,

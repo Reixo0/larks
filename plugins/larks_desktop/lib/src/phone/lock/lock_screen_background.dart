@@ -740,7 +740,7 @@ class _LockSwipePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dp = androidDp(MediaQuery.sizeOf(context).width);
+    final dp = androidDp(MediaQuery.sizeOf(context).shortestSide);
     return Positioned(
       left: 0,
       right: 0,
@@ -928,13 +928,13 @@ class _LockFingerprintRingState extends State<_LockFingerprintRing>
 
   @override
   Widget build(BuildContext context) {
-    final dp = androidDp(MediaQuery.sizeOf(context).width);
+    final dp = androidDp(MediaQuery.sizeOf(context).shortestSide);
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final size = constraints.biggest;
           final sensor = widget.sensor;
-          final baseCenter = sensor != null && size.height >= size.width
+          final baseCenter = sensor != null
               ? Offset(
                   sensor.center.dx * size.width,
                   sensor.center.dy * size.height,
@@ -1093,6 +1093,9 @@ class _LockFingerprintRingPainter extends CustomPainter {
          ]),
        );
 
+  /// The mark's radius.
+  static const double discDp = 32;
+
   final Animation<double> present;
   final Animation<double> scanning;
   final Animation<double> scanLoop;
@@ -1111,9 +1114,9 @@ class _LockFingerprintRingPainter extends CustomPainter {
     if (alpha <= 0.0) {
       return;
     }
-    final dp = androidDp(size.width);
+    final dp = androidDp(size.shortestSide);
     final sensor = this.sensor;
-    final baseCenter = sensor != null && size.height >= size.width
+    final baseCenter = sensor != null
         ? Offset(sensor.center.dx * size.width, sensor.center.dy * size.height)
         : Offset(size.width / 2, size.height * 0.753);
 
@@ -1130,7 +1133,7 @@ class _LockFingerprintRingPainter extends CustomPainter {
     final errorFlash = shakeT > 0.0 && shakeT < 1.0
         ? math.sin(shakeT * math.pi)
         : 0.0;
-    final discRadius = 32.0 * dp;
+    final discRadius = discDp * dp;
     final accent = scheme.primary;
 
     // 1. Scanning animation behind/around the UDFPS icon.
@@ -1471,7 +1474,10 @@ class _LockDepthForegroundState extends ConsumerState<_LockDepthForeground> {
 /// face and let drags through to the swipe; a tap asks for the PIN, then
 /// opens.
 class _LockNotifications extends ConsumerWidget {
-  const _LockNotifications({required this.onOpen});
+  const _LockNotifications({required this.onOpen, this.sensor});
+
+  /// The fingerprint sensor, in fractions of the screen as it is turned.
+  final Rect? sensor;
 
   /// The tapped group's key.
   final ValueChanged<String> onOpen;
@@ -1556,16 +1562,26 @@ class _LockNotifications extends ConsumerWidget {
     // The stack ends keyguard_lock_padding above the lock icon (and above
     // Now Playing when shown).
     final bottom =
-        (_KeyguardGeometry.lockIconFromBottom +
+        (geometry.lockIconFromBottom +
             _KeyguardGeometry.lockIconSize / 2 +
             _KeyguardGeometry.lockPadding +
             (nowPlayingShown ? 44 : 0)) *
         dp;
+    // On its side the stack has the right half, and stays above the
+    // fingerprint sensor when the sensor is there too.
+    final sensorTop = sensor != null && sensor!.center.dx > 0.5
+        ? (sensor!.center.dy * geometry.screen.height) -
+              (_LockFingerprintRingPainter.discDp +
+                      _KeyguardGeometry.sensorGap) *
+                  dp
+        : double.infinity;
     return Positioned(
-      left: 0,
+      left: geometry.landscape ? geometry.screen.width / 2 : 0,
       right: 0,
       top: geometry.notificationsTop,
-      bottom: bottom,
+      bottom: geometry.landscape
+          ? math.max(bottom, geometry.screen.height - sensorTop)
+          : bottom,
       // The shade draws these cards while it is over the lock screen, from
       // this place; they come back as it leaves (keyguard alpha), or at
       // once when the shade sprang back with them still here.
@@ -1575,6 +1591,7 @@ class _LockNotifications extends ConsumerWidget {
             ? Duration.zero
             : const Duration(milliseconds: 200),
         child: PixelShadeViewport(
+          scale: dp,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

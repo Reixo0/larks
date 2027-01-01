@@ -13,7 +13,7 @@ class _NotificationTransition extends StatefulWidget {
     required this.duration,
     required this.notification,
     required this.visible,
-    required this.entryOffset,
+    required this.onReplying,
     required this.previewMode,
     required this.interactive,
     required this.onDismiss,
@@ -25,7 +25,7 @@ class _NotificationTransition extends StatefulWidget {
   final Duration duration;
   final DesktopNotification notification;
   final bool visible;
-  final Offset entryOffset;
+  final ValueChanged<bool> onReplying;
   final NotificationPreviewMode previewMode;
   final bool interactive;
   final bool Function(int notificationId)? onDismiss;
@@ -40,7 +40,7 @@ class _NotificationTransition extends StatefulWidget {
 class _NotificationTransitionState extends State<_NotificationTransition>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final CurvedAnimation _curved;
+  bool _replying = false;
 
   @override
   void initState() {
@@ -49,11 +49,6 @@ class _NotificationTransitionState extends State<_NotificationTransition>
       vsync: this,
       duration: widget.duration,
       reverseDuration: widget.duration,
-    );
-    _curved = CurvedAnimation(
-      parent: _controller,
-      curve: Motion.md3EmphasizedDecelerate,
-      reverseCurve: Motion.md3EmphasizedAccelerate,
     );
     if (widget.visible) {
       _controller.forward();
@@ -78,66 +73,85 @@ class _NotificationTransitionState extends State<_NotificationTransition>
     }
   }
 
+  /// CapivaOS's pop-up: it fades in while it comes 60 px from the right.
   @override
   Widget build(BuildContext context) {
-    final theme = ShellTheme.of(context);
     final interactive = widget.interactive && widget.visible;
-    final position = Tween<Offset>(
-      begin: widget.entryOffset,
-      end: Offset.zero,
-    ).animate(_curved);
-    final card = NotificationCard(
-      notification: widget.notification,
-      previewMode: widget.previewMode,
-      announce: true,
-      onDefaultAction: interactive && widget.onDefaultAction != null
-          ? () => widget.onDefaultAction!(widget.notification.id)
-          : null,
-      onAction: interactive && widget.onAction != null
-          ? (actionKey) => widget.onAction!(widget.notification.id, actionKey)
-          : null,
-    );
-    final surface = RepaintBoundary(
-      child: ShellBackdropBlur(
-        separateChild: true,
-        blur: theme.backdropBlurEnabled,
-        borderRadius: BorderRadius.circular(theme.panelRadius),
-        child: card,
+    final notification = widget.notification;
+    final radius = BorderRadius.circular(PixelNotificationMetrics.radius);
+    final card = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
-    );
-    final swipe = widget.onDismiss == null
-        ? surface
-        : DesktopNotificationSwipeDismiss(
-            enabled: interactive,
-            onDismiss: () => widget.onDismiss!(widget.notification.id),
-            child: surface,
-          );
-    final transition = ClipRect(
-      child: SizeTransition(
-        sizeFactor: _curved,
-        alignment: widget.entryOffset.dy > 0
-            ? AlignmentDirectional.bottomStart
-            : AlignmentDirectional.topStart,
-        child: SlideTransition(
-          position: position,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: IgnorePointer(ignoring: !interactive, child: swipe),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(
+          color: phoneSchemeOf(context).surfaceContainer,
+          child: PixelNotificationCard(
+            notification: notification,
+            headsUp: true,
+            interactive: interactive,
+            previewMode: widget.previewMode,
+            onOpen: interactive && widget.onDefaultAction != null
+                ? () => widget.onDefaultAction!(notification.id)
+                : null,
+            onAction: interactive && widget.onAction != null
+                ? (key) => widget.onAction!(notification.id, key)
+                : null,
+            onReplyingChanged: (replying) {
+              if (_replying == replying) return;
+              setState(() => _replying = replying);
+              widget.onReplying(replying);
+            },
           ),
         ),
       ),
     );
-    return widget.interactive
+    final moving = AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) => Opacity(
+        opacity: _controller.value,
+        child: Transform.translate(
+          offset: Offset(
+            60 * (1 - Curves.easeOutCubic.transform(_controller.value)),
+            0,
+          ),
+          child: child,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: RepaintBoundary(
+          child: widget.onDismiss == null
+              ? card
+              : DesktopNotificationSwipeDismiss(
+                  enabled: interactive,
+                  onDismiss: () => widget.onDismiss!(notification.id),
+                  child: card,
+                ),
+        ),
+      ),
+    );
+    return interactive
         ? ShellInputRegion(
-            debugLabel: 'Notification ${widget.notification.id}',
-            child: transition,
+            debugLabel: 'Notification ${notification.id}',
+            keyboardPolicy: _replying
+                ? ShellKeyboardPolicy.capture
+                : ShellKeyboardPolicy.none,
+            child: moving,
           )
-        : IgnorePointer(child: transition);
+        : IgnorePointer(child: moving);
   }
 
   @override
   void dispose() {
-    _curved.dispose();
     _controller.dispose();
     super.dispose();
   }

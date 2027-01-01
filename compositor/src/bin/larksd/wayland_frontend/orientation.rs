@@ -130,7 +130,6 @@ impl Dispatch<LarksOrientationManagerV1, ()> for RuntimeState {
                 }
             }
             larks_orientation_manager_v1::Request::Destroy => {}
-            _ => {}
         }
     }
 }

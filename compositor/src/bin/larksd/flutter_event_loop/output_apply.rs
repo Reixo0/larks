@@ -129,7 +129,6 @@ fn prepare_output_persistence(
                 .get(&output.name)
                 .copied()
                 .unwrap_or(OutputTransform::Normal),
-            scrolling_layout_axis: staged_configuration.scrolling_layout_axis(&output.name),
             adaptive_sync: output.adaptive_sync,
         })
         .collect::<Vec<_>>();
@@ -536,9 +535,6 @@ impl Session<'_, '_> {
             return Ok(());
         }
 
-        self.events
-            .frontend_mut()
-            .set_scrolling_layout_axes(&configuration.scrolling_layout_axes);
         self.output_configuration = configuration;
         self.events.output_control_dirty = true;
         self.replace_frame_schedulers("output scheduler has no physical output pools")?;
@@ -564,9 +560,6 @@ impl Session<'_, '_> {
             desired_power,
             ..
         } = staged;
-        self.events
-            .frontend_mut()
-            .set_scrolling_layout_axes(&configuration.scrolling_layout_axes);
         self.output_configuration = configuration;
         self.events.output_control_dirty = true;
         self.apply_requested_output_power(desired_power)?;
@@ -670,10 +663,18 @@ impl Session<'_, '_> {
         // stays landscape); other apps follow the lock, else the sensor.
         // Recent apps keep the orientation they were opened in.
         let fixed_home = !frontend.settings.home_rotates();
+        // As the touchpad of a monitor the phone shows neither home nor an
+        // app: only the rotation lock holds it, whatever stands behind it or
+        // on the monitor.
+        let touchpad = frontend.phone_is_touchpad();
+        let fixed_home = fixed_home && !touchpad;
         let held = (fixed_home && frontend.overview_showing())
             .then_some(output_configuration.sensor_rotation)
             .or_else(|| (fixed_home && frontend.home_showing()).then_some(OutputTransform::Normal))
             .or_else(|| {
+                if touchpad {
+                    return None;
+                }
                 orientation_sensor::requested_rotation(
                     frontend.foreground_orientation(),
                     pending_sensor_rotation,

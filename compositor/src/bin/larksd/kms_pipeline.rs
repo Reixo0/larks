@@ -163,7 +163,9 @@ pub(super) fn apply_resident_mode_topology(
                 failures,
             ));
         }
-        events.pending.insert(candidate.output.crtc);
+        if !candidate.surface.is_virtual() {
+            events.pending.insert(candidate.output.crtc);
+        }
         progress.record_commit();
         committed = committed.saturating_add(1);
     }
@@ -445,7 +447,9 @@ pub(super) fn apply_hotplug_topology(
                 failures,
             ));
         }
-        events.pending.insert(candidate.output.crtc);
+        if !candidate.surface.is_virtual() {
+            events.pending.insert(candidate.output.crtc);
+        }
         progress.record_commit();
     }
 
@@ -758,7 +762,9 @@ pub(super) fn reconcile_scanouts<'a>(
                     )
                     .into());
                 }
-                if drm.get_crtc(output.crtc)?.mode().is_some() {
+                if !virtual_output::is_virtual(&output.name)
+                    && drm.get_crtc(output.crtc)?.mode().is_some()
+                {
                     return Err(format!(
                         "{} is assigned to an active foreign CRTC; refusing a destructive hotplug probe",
                         output.name
@@ -779,9 +785,8 @@ pub(super) fn reconcile_scanouts<'a>(
             let original_mode = restore_state
                 .original_mode(output.id)
                 .unwrap_or(output.mode);
-            let surface = drm.create_surface(output.crtc, output.mode, &[output.connector])?;
+            let (surface, plane_properties) = virtual_output::DisplaySurface::create(drm, output)?;
             stage_output_vrr(&surface, output)?;
-            let plane_properties = AtlasPlaneProperties::load(drm, surface.plane())?;
             created.insert(
                 desired_index,
                 Scanout {

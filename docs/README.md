@@ -13,9 +13,7 @@ Project-level release documents live at the repository root:
 
 ## Development and architecture
 
-- [Install Larks](INSTALL.md)
 - [Build Larks](BUILDING.md)
-- [Distribution support](DISTRIBUTION_SUPPORT.md)
 - [Known issues](KNOWN_ISSUES.md)
 - [Architecture](architecture.md)
 - [Session startup and locking](SESSION_STARTUP.md)
@@ -25,8 +23,6 @@ Project-level release documents live at the repository root:
 - [Live Flutter UI development](UI_DEVELOPMENT.md)
 - [Liquid motion: the mobile control animation recipe](LIQUID_MOTION.md)
 - [Custom Flutter shells](CUSTOM_SHELLS.md)
-- [Plugin system: accepted agent implementation contract](PLUGIN_SYSTEM.md)
-- [Plugin Manager: Git distribution and backend contract](PLUGIN_MANAGER.md)
 - [Plugin SDK package and validation](../packages/larks_sdk/README.md)
 - [Flutter plugin contracts](../packages/larks_flutter_sdk/README.md)
 - [Original top-bar plugin](../plugins/larks_top_bar/README.md)
@@ -44,19 +40,6 @@ Project-level release documents live at the repository root:
 
 The versioned FlatBuffers schema and generated bindings remain under
 [`protocol/`](../protocol/).
-
-## Packaging and releases
-
-- [Packaging overview](packaging/arch/README.md)
-- [Arch repository details](packaging/arch/INSTALL.md)
-- [Build trust and release evidence](BUILD_TRUST.md)
-- [Publishing design](packaging/arch/PUBLISHING.md)
-- [Builder runbook](packaging/arch/BUILDER.md)
-- [Release-signing operations](packaging/arch/SIGNING.md)
-- [Package validation evidence](packaging/arch/VALIDATION.md)
-- [Alpine Linux 3.24 runtime validation](../packaging/alpine/VALIDATION.md)
-- [openSUSE Tumbleweed runtime validation](../packaging/opensuse/VALIDATION.md)
-- [Trusted-branch candidate validation](packaging/arch/BRANCH_VALIDATION.md)
 
 ## Colocated references
 

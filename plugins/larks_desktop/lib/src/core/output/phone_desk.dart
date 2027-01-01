@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:larks_flutter_sdk/models.dart';
 import 'package:larks_flutter_sdk/state.dart';
 
+import '../input_deck/touchpad_screen_off.dart';
 import '../state/reference_shell_presentation.dart';
 import '../state/reference_shell_profile.dart';
 
@@ -63,6 +64,7 @@ class PhoneDeskLayout {
       systemBarMonitorIds: barIds,
       systemBarSide: layout.systemBarSide,
       systemBarThickness: layout.systemBarThickness,
+      oppositeBarThickness: layout.oppositeBarThickness,
       maximizePadding: layout.maximizePadding,
       outputs: desks,
     );
@@ -197,6 +199,8 @@ class ActiveShellPart extends Notifier<ShellPart> {
   ShellPart build() => ShellPart.phone;
 
   void note(ShellPart part) {
+    // Nothing shows on a dark phone.
+    if (part == ShellPart.phone && ref.read(touchpadScreenOffProvider)) return;
     if (part != ShellPart.whole && state != part) state = part;
   }
 }

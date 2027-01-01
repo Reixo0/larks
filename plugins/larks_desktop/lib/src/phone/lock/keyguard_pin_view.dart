@@ -57,9 +57,28 @@ abstract final class KeyguardPinMetrics {
   static const double appearRise = 120;
   static const double appearRowRise = 10;
 
+  /// On its side (split_constraints of keyguard_pin_scene): the message and
+  /// the shapes in the left half, the keys centred in the right one. The two
+  /// heights are worked out from the layout, not measured.
+  static const double splitMessageCentre = 72;
+  static const double splitEntryCentre = 140;
+
+  /// Kept free above and below the keys on their side.
+  static const double splitMargin = 16;
+
+  static bool split(Size size) => size.width > size.height;
+
+  static const double _padHeight = 3 * rowPitch + key;
+
+  /// How much the keys shrink so that all four rows fit on their side.
+  static double keyScale(Size size, double dp) => split(size)
+      ? math.min(1, (size.height / dp - 2 * splitMargin) / _padHeight)
+      : 1;
+
   /// The top of the keypad's first row, from the top of [size].
-  static double keysTop(Size size, double dp) =>
-      size.height - padBottom * dp - (3 * rowPitch + key) * dp;
+  static double keysTop(Size size, double dp) => split(size)
+      ? (size.height - _padHeight * keyScale(size, dp) * dp) / 2
+      : size.height - (padBottom + _padHeight) * dp;
 }
 
 /// Material interpolators the bouncer uses.
@@ -96,6 +115,29 @@ class KeyguardPinEntryController extends ChangeNotifier {
 }
 
 enum _EntryEvent { append, delete, reset }
+
+/// Another place for the keypad and the shapes than the phone's, in dp.
+class KeyguardPinPlacement extends InheritedWidget {
+  const KeyguardPinPlacement({
+    super.key,
+    required this.padBottom,
+    required this.entryAboveKeys,
+    required super.child,
+  });
+
+  /// See [KeyguardPinMetrics.padBottom] and
+  /// [KeyguardPinMetrics.entryAboveKeys].
+  final double padBottom;
+  final double entryAboveKeys;
+
+  static KeyguardPinPlacement? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KeyguardPinPlacement>();
+
+  @override
+  bool updateShouldNotify(KeyguardPinPlacement oldWidget) =>
+      oldWidget.padBottom != padBottom ||
+      oldWidget.entryAboveKeys != entryAboveKeys;
+}
 
 /// The PIN bouncer's content, over a background the caller draws.
 class KeyguardPinView extends StatefulWidget {
@@ -147,10 +189,19 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
     final size = MediaQuery.sizeOf(context);
     final dp = _dp(size);
     final scheme = widget.scheme;
-    final keysTop = KeyguardPinMetrics.keysTop(size, dp);
+    final placement = KeyguardPinPlacement.maybeOf(context);
+    final split = KeyguardPinMetrics.split(size);
+    final keysTop =
+        KeyguardPinMetrics.keysTop(size, dp) +
+        (placement == null || split
+            ? 0
+            : (KeyguardPinMetrics.padBottom - placement.padBottom) * dp);
+    final keyDp = KeyguardPinMetrics.keyScale(size, dp) * dp;
     final padWidth =
-        (2 * KeyguardPinMetrics.columnPitch + KeyguardPinMetrics.key) * dp;
-    final padLeft = (size.width - padWidth) / 2;
+        (2 * KeyguardPinMetrics.columnPitch + KeyguardPinMetrics.key) * keyDp;
+    // The keys' centre: the screen's, or its right half's.
+    final padLeft = size.width * (split ? 0.75 : 0.5) - padWidth / 2;
+    final textEnd = split ? size.width / 2 : 0.0;
 
     // Row 0 is the shapes, rows 1 to 4 the keys, row 5 the emergency
     // button (not shown: Larks has no emergency dialer).
@@ -247,24 +298,31 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
             );
       keys.add(
         Positioned(
-          left: padLeft + column * KeyguardPinMetrics.columnPitch * dp,
-          top: keysTop + line * KeyguardPinMetrics.rowPitch * dp,
-          width: KeyguardPinMetrics.key * dp,
-          height: KeyguardPinMetrics.key * dp,
+          left: padLeft + column * KeyguardPinMetrics.columnPitch * keyDp,
+          top: keysTop + line * KeyguardPinMetrics.rowPitch * keyDp,
+          width: KeyguardPinMetrics.key * keyDp,
+          height: KeyguardPinMetrics.key * keyDp,
           child: row(line + 1, key),
         ),
       );
     }
 
-    final entryCentre = keysTop - KeyguardPinMetrics.entryAboveKeys * dp;
+    final entryCentre = split
+        ? KeyguardPinMetrics.splitEntryCentre * dp
+        : keysTop -
+              (placement?.entryAboveKeys ?? KeyguardPinMetrics.entryAboveKeys) *
+                  dp;
+    final messageCentre = split
+        ? KeyguardPinMetrics.splitMessageCentre
+        : KeyguardPinMetrics.messageCentre;
     return Stack(
       fit: StackFit.expand,
       children: [
         // The message rises with the standard-decelerate part alone.
         Positioned(
           left: 24 * dp,
-          right: 24 * dp,
-          top: KeyguardPinMetrics.messageCentre * dp - 12 * dp,
+          right: textEnd + 24 * dp,
+          top: (messageCentre - 12) * dp,
           height: 24 * dp,
           child: AnimatedBuilder(
             animation: widget.appear,
@@ -304,7 +362,7 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
         ),
         Positioned(
           left: 0,
-          right: 0,
+          right: textEnd,
           top: entryCentre - KeyguardPinMetrics.shape * dp / 2,
           height: KeyguardPinMetrics.shape * dp,
           child: row(
@@ -324,7 +382,7 @@ class _KeyguardPinViewState extends State<KeyguardPinView> {
 
 /// Logical pixels per dp on this screen: the phone's 1216 px wide panel is
 /// 415.7 dp (density 468).
-double _dp(Size size) => androidDp(size.width);
+double _dp(Size size) => androidDp(size.shortestSide);
 
 /// One row of KeyguardPINView.animate: it starts 7.5 % of the time later
 /// than the row above, fades with LEGACY_DECELERATE and rises from

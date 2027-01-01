@@ -2,10 +2,10 @@
 //!
 //! Keys and one/two-finger pad input keep their contacts until coordinated
 //! movement wins a configured swipe. The shared recognizer owns directions,
-//! distances, repeats and continuous scrolling-layout motion.
+//! distances and repeats.
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::touchpad_gestures::{ActiveSwipe, HorizontalScrollDirections, TouchpadGestureEvent};
+use crate::touchpad_gestures::{ActiveSwipe, TouchpadGestureEvent};
 
 const CONTACT_SLOP: f64 = 8.0;
 
@@ -26,7 +26,6 @@ pub(crate) struct ScreenGestures {
     contacts: BTreeMap<i32, Contact>,
     candidate: Option<Candidate>,
     captured: bool,
-    last_time: u64,
     // Flutter may still be processing earlier Down events when native input has
     // already finished a fast swipe. Do not accept their delayed key/button
     // commands until the matching Cancel events have reached the panel.
@@ -63,12 +62,7 @@ impl ScreenGestures {
         }
     }
 
-    pub(crate) fn down(
-        &mut self,
-        slot: i32,
-        position: (f64, f64),
-        directions: HorizontalScrollDirections,
-    ) -> Update {
+    pub(crate) fn down(&mut self, slot: i32, position: (f64, f64)) -> Update {
         if self.contacts.contains_key(&slot) || !finite(position) {
             return Update::default();
         }
@@ -95,7 +89,7 @@ impl ScreenGestures {
             let slots = self.slots();
             self.candidate = Some(Candidate {
                 center: self.center(&slots).expect("candidate contacts disappeared"),
-                swipe: ActiveSwipe::new(slots.len() as u32, directions),
+                swipe: ActiveSwipe::new(slots.len() as u32),
                 slots,
             });
         } else {
@@ -104,15 +98,14 @@ impl ScreenGestures {
         Update::default()
     }
 
-    pub(crate) fn motion(&mut self, slot: i32, position: (f64, f64), time: u64) -> Update {
+    pub(crate) fn motion(&mut self, slot: i32, position: (f64, f64)) -> Update {
         let Some(contact) = self.contacts.get_mut(&slot) else {
             return Update::default();
         };
         if !finite(position) {
-            return self.cancel(time);
+            return self.cancel();
         }
         contact.position = position;
-        self.last_time = time;
         let mut update = Update {
             consume: self.captured,
             ..Update::default()
@@ -131,11 +124,10 @@ impl ScreenGestures {
             self.candidate = Some(candidate);
             return update;
         }
-        match candidate.swipe.update(
-            center.0 - candidate.center.0,
-            center.1 - candidate.center.1,
-            time,
-        ) {
+        match candidate
+            .swipe
+            .update(center.0 - candidate.center.0, center.1 - candidate.center.1)
+        {
             Ok(event) => {
                 candidate.center = center;
                 if event.is_some() && !self.captured {
@@ -147,17 +139,16 @@ impl ScreenGestures {
                 self.candidate = Some(candidate);
             }
             Err(()) => {
-                update.event = candidate.swipe.end_event(true, time);
+                update.event = candidate.swipe.end_event();
             }
         }
         update
     }
 
-    pub(crate) fn up(&mut self, slot: i32, cancelled: bool, time: u64) -> Update {
+    pub(crate) fn up(&mut self, slot: i32) -> Update {
         if self.contacts.remove(&slot).is_none() {
             return Update::default();
         }
-        self.last_time = time;
         let mut update = Update {
             consume: self.captured,
             ..Update::default()
@@ -170,7 +161,7 @@ impl ScreenGestures {
             update.event = self
                 .candidate
                 .take()
-                .and_then(|candidate| candidate.swipe.end_event(cancelled, time));
+                .and_then(|candidate| candidate.swipe.end_event());
         }
         // Keep the remaining fingers owned; a finished swipe must not become a
         // two-finger scroll, key release tap or drag on the same contact stream.
@@ -180,18 +171,14 @@ impl ScreenGestures {
         update
     }
 
-    pub(crate) fn cancel_all(&mut self) -> Update {
-        self.cancel(self.last_time)
-    }
-
-    pub(crate) fn cancel(&mut self, time: u64) -> Update {
+    pub(crate) fn cancel(&mut self) -> Update {
         let update = Update {
             consume: self.captured,
             claimed_slots: self.slots(),
             event: self
                 .candidate
                 .take()
-                .and_then(|candidate| candidate.swipe.end_event(true, time)),
+                .and_then(|candidate| candidate.swipe.end_event()),
         };
         self.contacts.clear();
         self.pending_cancellations.clear();
@@ -248,11 +235,7 @@ mod tests {
         for slot in 0..fingers {
             assert!(
                 !gestures
-                    .down(
-                        slot,
-                        (100.0 * f64::from(slot), 500.0),
-                        HorizontalScrollDirections::default()
-                    )
+                    .down(slot, (100.0 * f64::from(slot), 500.0))
                     .consume
             );
         }
@@ -261,11 +244,7 @@ mod tests {
     fn move_all(gestures: &mut ScreenGestures, fingers: i32, dx: f64, dy: f64) -> Update {
         let mut last = Update::default();
         for slot in 0..fingers {
-            last = gestures.motion(
-                slot,
-                (100.0 * f64::from(slot) + dx, 500.0 + dy),
-                100_000 + slot as u64,
-            );
+            last = gestures.motion(slot, (100.0 * f64::from(slot) + dx, 500.0 + dy));
         }
         last
     }
@@ -274,10 +253,10 @@ mod tests {
     fn three_finger_keyboard_chords_and_one_moving_pad_finger_do_not_claim_a_swipe() {
         let mut gestures = ScreenGestures::default();
         down(&mut gestures, 3);
-        assert!(!gestures.motion(2, (500.0, 500.0), 100_000).consume);
+        assert!(!gestures.motion(2, (500.0, 500.0)).consume);
         assert!(!gestures.blocks_input());
         for slot in 0..3 {
-            assert!(!gestures.up(slot, false, 200_000).consume);
+            assert!(!gestures.up(slot).consume);
         }
     }
 
@@ -309,14 +288,14 @@ mod tests {
         );
         assert_eq!(update.claimed_slots, [0, 1, 2, 3]);
         assert_eq!(
-            gestures.up(0, false, 200_000).event,
+            gestures.up(0).event,
             Some(TouchpadGestureEvent::End(
                 ShortcutGesture::FourFingerSwipeLeft
             ))
         );
-        assert!(gestures.motion(3, (600.0, 500.0), 210_000).consume);
+        assert!(gestures.motion(3, (600.0, 500.0)).consume);
         for slot in 1..4 {
-            assert!(gestures.up(slot, false, 220_000).consume);
+            assert!(gestures.up(slot).consume);
         }
         assert!(!gestures.blocks_input());
     }
@@ -328,7 +307,7 @@ mod tests {
         move_all(&mut gestures, 3, 0.0, -110.0);
         gestures.await_cancellation([0, 1, 2]);
         for slot in 0..3 {
-            gestures.up(slot, false, 200_000);
+            gestures.up(slot);
         }
         assert!(gestures.blocks_input());
         gestures.acknowledge_cancellation(1);
@@ -336,39 +315,7 @@ mod tests {
         assert!(gestures.blocks_input());
         gestures.acknowledge_cancellation(3);
         assert!(!gestures.blocks_input());
-        assert!(
-            !gestures
-                .down(0, (10.0, 10.0), HorizontalScrollDirections::default())
-                .consume
-        );
-    }
-
-    #[test]
-    fn continuous_scrolling_uses_the_same_begin_update_and_cancel_as_a_touchpad() {
-        let mut gestures = ScreenGestures::default();
-        let directions = HorizontalScrollDirections {
-            left: true,
-            right: true,
-        };
-        for slot in 0..3 {
-            gestures.down(slot, (100.0 * f64::from(slot), 500.0), directions);
-        }
-        assert!(matches!(
-            move_all(&mut gestures, 3, 12.0, 0.0).event,
-            Some(TouchpadGestureEvent::HorizontalScrollBegin { .. })
-        ));
-        assert!(matches!(
-            move_all(&mut gestures, 3, 24.0, 0.0).event,
-            Some(TouchpadGestureEvent::HorizontalScrollUpdate { .. })
-        ));
-        assert!(matches!(
-            gestures.cancel(200_000).event,
-            Some(TouchpadGestureEvent::HorizontalScrollEnd {
-                cancelled: true,
-                ..
-            })
-        ));
-        assert!(!gestures.blocks_input());
+        assert!(!gestures.down(0, (10.0, 10.0)).consume);
     }
 
     #[test]
@@ -376,7 +323,7 @@ mod tests {
         let mut gestures = ScreenGestures::default();
         down(&mut gestures, 5);
         assert!(move_all(&mut gestures, 5, 150.0, 0.0).event.is_none());
-        gestures.cancel(200_000);
+        gestures.cancel();
         down(&mut gestures, 4);
         assert!(move_all(&mut gestures, 4, 150.0, 150.0).event.is_none());
         assert!(!gestures.blocks_input());
@@ -386,20 +333,16 @@ mod tests {
         let mut gestures = ScreenGestures::default();
         down(&mut gestures, 3);
         move_all(&mut gestures, 3, 0.0, -110.0);
-        assert!(
-            gestures
-                .down(3, (300.0, 390.0), HorizontalScrollDirections::default())
-                .consume
-        );
-        assert!(gestures.motion(3, (300.0, 100.0), 150_000).event.is_none());
+        assert!(gestures.down(3, (300.0, 390.0)).consume);
+        assert!(gestures.motion(3, (300.0, 100.0)).event.is_none());
         assert_eq!(
-            gestures.up(0, false, 200_000).event,
+            gestures.up(0).event,
             Some(TouchpadGestureEvent::End(
                 ShortcutGesture::ThreeFingerSwipeUp
             ))
         );
         for slot in 1..4 {
-            assert!(gestures.up(slot, false, 220_000).consume);
+            assert!(gestures.up(slot).consume);
         }
         assert!(!gestures.blocks_input());
     }

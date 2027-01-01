@@ -17,15 +17,6 @@ class _KeyguardGeometry {
   /// The lock screen settings' clock size.
   final double clockScale;
 
-  /// How far a pull from the lock screen must go to open the shade when
-  /// let go (keyguard_drag_down_min_distance).
-  static const double dragDownMinDistance = 100;
-
-  /// How far a pull from the lock screen takes to open the shade: the QS,
-  /// scrims, shelf and stack all finish over it
-  /// (lockscreen_shade_full_transition_distance).
-  static const double fullTransitionDistance = 80;
-
   /// The status bar's height.
   double get statusBarHeight => ReferenceShellMetrics.statusBarDp(screen);
 
@@ -75,11 +66,30 @@ class _KeyguardGeometry {
 
   /// The lock icon's centre and the indication line's centre, up from the
   /// bottom edge, and their sizes (keyguard_indication_text_min_height).
-  static const double lockIconFromBottom = 110;
+  static const double lockIconCentre = 110;
   static const double lockIconSize = 26;
-  static const double indicationFromBottom = 56;
+  static const double indicationCentre = 56;
   static const double indicationHeight = 48;
   static const double indicationTextSize = 14;
+
+  /// On its side (values-land): lock_icon_margin_bottom goes from 74 to 24,
+  /// keyguard_indication_margin_bottom from 32 to 8, and the notifications
+  /// start at keyguard_split_shade_top_margin in the right half.
+  static const double lockIconLandscapeDrop = 50;
+  static const double indicationLandscapeDrop = 24;
+  static const double splitTopMargin = 68;
+
+  /// Between the notifications and the fingerprint mark below them.
+  static const double sensorGap = 8;
+
+  /// Android always takes the small clock here
+  /// (force_small_clock_on_lockscreen).
+  bool get landscape => screen.width > screen.height;
+
+  double get lockIconFromBottom =>
+      lockIconCentre - (landscape ? lockIconLandscapeDrop : 0);
+  double get indicationFromBottom =>
+      indicationCentre - (landscape ? indicationLandscapeDrop : 0);
 
   /// keyguard_indication_text_padding on each side.
   static const double indicationPadding = 16;
@@ -93,12 +103,13 @@ class _KeyguardGeometry {
   Rect get smallBox => Rect.fromLTWH(
     smallStart * dp,
     (statusBarHeight + smallTopMargin) * dp,
-    screen.width - 2 * smallStart * dp,
+    (landscape ? screen.width / 2 : screen.width) - 2 * smallStart * dp,
     smallHeight * dp,
   );
 
   /// Where the notifications start under the small clock.
-  double get notificationsTop => smallBox.bottom + notificationGap * dp;
+  double get notificationsTop =>
+      landscape ? splitTopMargin * dp : smallBox.bottom + notificationGap * dp;
 
   double get largeFontSize => largeTextSize * dp * clockScale;
 
@@ -302,7 +313,9 @@ class _KeyguardClock extends ConsumerWidget {
               ),
               Positioned(
                 left: dateLeft,
-                right: _KeyguardGeometry.weatherEnd * dp,
+                right:
+                    (geometry.landscape ? geometry.screen.width / 2 : 0) +
+                    _KeyguardGeometry.weatherEnd * dp,
                 top: geometry.smallBox.top,
                 height: geometry.smallBox.height,
                 child: FadeTransition(
@@ -705,7 +718,7 @@ class _KeyguardBottomArea extends ConsumerWidget {
               right: 0,
               top:
                   size.height -
-                  (_KeyguardGeometry.lockIconFromBottom +
+                  (geometry.lockIconFromBottom +
                           _KeyguardGeometry.lockIconSize / 2) *
                       dp,
               height: _KeyguardGeometry.lockIconSize * dp,
@@ -723,7 +736,7 @@ class _KeyguardBottomArea extends ConsumerWidget {
               right: _KeyguardGeometry.indicationPadding * dp,
               top:
                   size.height -
-                  (_KeyguardGeometry.indicationFromBottom +
+                  (geometry.indicationFromBottom +
                           _KeyguardGeometry.indicationHeight / 2) *
                       dp,
               height: _KeyguardGeometry.indicationHeight * dp,
@@ -877,7 +890,7 @@ class _KeyguardDynamicBarState extends ConsumerState<_KeyguardDynamicBar> {
     final areaTop = geometry.smallBox.bottom;
     final areaBottom =
         size.height -
-        (_KeyguardGeometry.lockIconFromBottom +
+        (geometry.lockIconFromBottom +
                 _KeyguardGeometry.lockIconSize / 2 +
                 16) *
             dp;
@@ -908,6 +921,7 @@ class _KeyguardDynamicBarState extends ConsumerState<_KeyguardDynamicBar> {
                   child: event == null
                       ? const SizedBox.shrink()
                       : PixelShadeViewport(
+                          scale: dp,
                           child: Center(
                             child: DynamicBarKeyguardCard(
                               key: ValueKey(event.id),
@@ -926,7 +940,7 @@ class _KeyguardDynamicBarState extends ConsumerState<_KeyguardDynamicBar> {
             right: _KeyguardGeometry.indicationPadding * dp + 56 * dp,
             top:
                 size.height -
-                (_KeyguardGeometry.indicationFromBottom +
+                (geometry.indicationFromBottom +
                         _KeyguardGeometry.indicationHeight / 2) *
                     dp,
             height: _KeyguardGeometry.indicationHeight * dp,
@@ -982,7 +996,8 @@ class _KeyguardNowPlaying extends ConsumerWidget {
     if (title.isEmpty) return const SizedBox.shrink();
     final artist = card.playback.artists.join(', ').trim();
     final size = MediaQuery.sizeOf(context);
-    final dp = PixelShadeViewport.scaleFor(size);
+    final geometry = _KeyguardGeometry(size);
+    final dp = geometry.dp;
     return IgnorePointer(
       child: AnimatedBuilder(
         animation: Listenable.merge([face, ambient]),
@@ -1004,7 +1019,7 @@ class _KeyguardNowPlaying extends ConsumerWidget {
               left: 32 * dp,
               right: 32 * dp,
               bottom:
-                  (_KeyguardGeometry.lockIconFromBottom +
+                  (geometry.lockIconFromBottom +
                       _KeyguardGeometry.lockIconSize / 2 +
                       16) *
                   dp,
@@ -1084,9 +1099,10 @@ class _KeyguardBottomShortcuts extends ConsumerWidget {
         );
     if (left == 'none' && right == 'none') return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
+    final geometry = _KeyguardGeometry(size);
     final top =
         size.height -
-        (_KeyguardGeometry.indicationFromBottom +
+        (geometry.indicationFromBottom +
                 _KeyguardGeometry.indicationHeight / 2) *
             dp;
     final buttonSize = 48 * dp;

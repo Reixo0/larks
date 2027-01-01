@@ -559,8 +559,9 @@ ColorScheme phoneSchemeOf(BuildContext context) {
   final config = PhonePalette.configOf(context);
   final (style, contrast, fidelity, tuning) = config;
   final key = (theme.accentSeed, brightness, config);
-  final cached = _schemeCache;
-  if (cached != null && cached.$1 == key) return cached.$2;
+  for (final (known, scheme) in _schemeCache) {
+    if (known == key) return scheme;
+  }
   final scheme = phoneColorScheme(
     phoneDynamicScheme(
       theme.accentSeed,
@@ -571,11 +572,13 @@ ColorScheme phoneSchemeOf(BuildContext context) {
       tuning: tuning,
     ),
   );
-  _schemeCache = (key, scheme);
+  if (_schemeCache.length > 1) _schemeCache.removeAt(0);
+  _schemeCache.add((key, scheme));
   return scheme;
 }
 
-(Object, ColorScheme)? _schemeCache;
+/// The phone's and the monitor's.
+final List<(Object, ColorScheme)> _schemeCache = [];
 
 /// Android 17's custom "surface effect" colours, from the same palettes as
 /// [ColorScheme] (looked up on EvolutionX: `cmd overlay lookup android

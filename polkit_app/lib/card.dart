@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:larks_flutter_sdk/shell_theme.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'glass.dart';
+import 'phone.dart';
 
 /// A dialog card, centered in a transparent overlay canvas.
 ///
@@ -35,11 +35,8 @@ class _PromptCanvasState extends State<PromptCanvas> {
   static const _cardWidth = 520.0;
   static const _canvasMargin = 28.0;
 
-  /// On a phone the shell frosts the whole overlay as one card, the way it
-  /// frosts windows. The card then fills the surface, which follows the
-  /// card's height.
-  static final _phone =
-      Platform.environment['LARKS_SHELL_PROFILE'] == 'mobile';
+  /// On a phone the card is Android's dialog and all there is of the
+  /// overlay, which follows the card's size; the shell dims what is around.
   static const _overlay = MethodChannel('larks/overlay', JSONMethodCodec());
   final _cardKey = GlobalKey();
   Size? _fitted;
@@ -49,12 +46,46 @@ class _PromptCanvasState extends State<PromptCanvas> {
     final theme = ShellTheme.of(context);
     final palette = PromptPalette.of(theme);
     final radius = BorderRadius.circular(theme.panelRadius.clamp(8.0, 44.0));
-    final fontFamily = theme.fontFamily.isEmpty ? null : theme.fontFamily;
+    final fontFamily = theme.fontFamily.isNotEmpty
+        ? theme.fontFamily
+        : onPhone
+        ? 'Google Sans Flex'
+        : null;
 
-    final card = CustomPaint(
-      painter: _phone
-          ? null
-          : CardShadowPainter(palette: palette, borderRadius: radius),
+    final card = onPhone
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.cardTop,
+              borderRadius: BorderRadius.circular(dp(dialogCorner)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(dp(24), dp(18), dp(24), dp(16)),
+              child: widget.child,
+            ),
+          )
+        : _glassCard(palette, radius);
+
+    final shown = IgnorePointer(
+      ignoring: !widget.revealed,
+      child: Opacity(opacity: widget.revealed ? 1 : 0, child: card),
+    );
+
+    return DefaultTextStyle(
+      style: TextStyle(
+        fontFamily: fontFamily,
+        fontFamilyFallback: ShellText.fallbackFontFamilies,
+        fontSize: onPhone ? dp(14) : 14,
+        color: palette.foreground,
+        decoration: TextDecoration.none,
+      ),
+      child: onPhone ? _phoneCanvas(shown) : _desktopCanvas(shown),
+    );
+  }
+
+  /// The desktop's card, frosted by the compositor.
+  Widget _glassCard(PromptPalette palette, BorderRadius radius) {
+    return CustomPaint(
+      painter: CardShadowPainter(palette: palette, borderRadius: radius),
       child: CustomPaint(
         painter: CardPainter(palette: palette, borderRadius: radius),
         foregroundPainter: RimPainter(
@@ -70,22 +101,6 @@ class _PromptCanvasState extends State<PromptCanvas> {
           ),
         ),
       ),
-    );
-
-    final shown = IgnorePointer(
-      ignoring: !widget.revealed,
-      child: Opacity(opacity: widget.revealed ? 1 : 0, child: card),
-    );
-
-    return DefaultTextStyle(
-      style: TextStyle(
-        fontFamily: fontFamily,
-        fontFamilyFallback: ShellText.fallbackFontFamilies,
-        fontSize: 14,
-        color: palette.foreground,
-        decoration: TextDecoration.none,
-      ),
-      child: _phone ? _phoneCanvas(shown) : _desktopCanvas(shown),
     );
   }
 
@@ -134,12 +149,21 @@ class _PromptCanvasState extends State<PromptCanvas> {
   }
 
   /// The card as the whole overlay, which takes the card's height once it
-  /// is laid out. It stays still: the shell's glass under it does not shake.
+  /// is laid out.
   Widget _phoneCanvas(Widget card) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
     return SingleChildScrollView(
       physics: const ClampingScrollPhysics(),
-      child: KeyedSubtree(key: _cardKey, child: card),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            key: _cardKey,
+            width: dialogWidth(context, constraints.maxWidth),
+            child: card,
+          ),
+        ),
+      ),
     );
   }
 

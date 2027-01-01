@@ -18,6 +18,8 @@ const mprisPlayerProperties = {
   'CanPlay',
   'CanPause',
   'CanSeek',
+  'Shuffle',
+  'LoopStatus',
 };
 
 /// LarksDroid's interface for an Android app's own media buttons.
@@ -108,12 +110,35 @@ MprisPlaybackState? parseMprisPlaybackState(
     desktopEntry: normalizeBoundedText(_string(root['DesktopEntry']), 256),
     trackId: metadata.trackId,
     canSeek: _boolean(player['CanSeek']),
+    shuffle: _shuffle(player['Shuffle']),
+    loopStatus: _loopStatus(player['LoopStatus']),
   );
 }
+
+bool? _shuffle(DBusValue? value) => value is DBusBoolean ? value.value : null;
+
+String? _loopStatus(DBusValue? value) => switch (_string(value)) {
+  final loop && ('None' || 'Track' || 'Playlist') => loop,
+  _ => null,
+};
 
 /// Returns null for unrelated properties and retains [current] for unchanged
 /// values. Explicit position reports always establish a new time anchor.
 MprisPlaybackState? applyMprisPlayerProperties(
+  MprisPlaybackState current,
+  Map<String, DBusValue> changed,
+  DateTime now,
+) {
+  final shuffle = _shuffle(changed['Shuffle']) ?? current.shuffle;
+  final loop = _loopStatus(changed['LoopStatus']) ?? current.loopStatus;
+  if (shuffle == current.shuffle && loop == current.loopStatus) {
+    return _applyProperties(current, changed, now);
+  }
+  final ordered = current.copyWith(shuffle: shuffle, loopStatus: loop);
+  return _applyProperties(ordered, changed, now) ?? ordered;
+}
+
+MprisPlaybackState? _applyProperties(
   MprisPlaybackState current,
   Map<String, DBusValue> changed,
   DateTime now,
@@ -215,6 +240,8 @@ MprisPlaybackState? applyMprisPlayerProperties(
     canSeek: canSeek,
     actions: current.actions,
     appIcon: current.appIcon,
+    shuffle: current.shuffle,
+    loopStatus: current.loopStatus,
   );
 }
 

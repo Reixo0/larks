@@ -51,11 +51,11 @@ final class ShellSurfaceEnvironment {
     required this.fullscreen,
     required this.overview,
     required this.desktopVisible,
-    required this.wallpaperSelectorVisible,
     required this.locked,
     required this.settings,
     required this.defaultOutputSelected,
     this.inputOnlyOutputNames = const <String>[],
+    this.barOverFullscreen = false,
   });
   final DisplayOutput output;
   final List<String> inputOnlyOutputNames;
@@ -63,9 +63,12 @@ final class ShellSurfaceEnvironment {
   final bool isMainOutput;
   final int workspaceId;
   final bool fullscreen;
+
+  /// A desktop panel is open, or just closing, over a full-screen window: the
+  /// bar shows with it.
+  final bool barOverFullscreen;
   final bool overview;
   final bool desktopVisible;
-  final bool wallpaperSelectorVisible;
   final bool locked;
   final ShellSettings settings;
 
@@ -108,9 +111,9 @@ final class ShellSurfaceEnvironment {
           isMainOutput == other.isMainOutput &&
           workspaceId == other.workspaceId &&
           fullscreen == other.fullscreen &&
+          barOverFullscreen == other.barOverFullscreen &&
           overview == other.overview &&
           desktopVisible == other.desktopVisible &&
-          wallpaperSelectorVisible == other.wallpaperSelectorVisible &&
           locked == other.locked &&
           settings == other.settings &&
           defaultOutputSelected == other.defaultOutputSelected;
@@ -122,10 +125,9 @@ final class ShellSurfaceEnvironment {
     workArea,
     isMainOutput,
     workspaceId,
-    fullscreen,
+    Object.hash(fullscreen, barOverFullscreen),
     overview,
     desktopVisible,
-    wallpaperSelectorVisible,
     locked,
     settings,
     defaultOutputSelected,
@@ -244,7 +246,7 @@ abstract interface class ShellSurface {
 /// provider is a composition error, before compilation/activation.
 @ExtensionPoint(cardinality: ContributionCardinality.zeroOrOne)
 abstract interface class ShellWorkArea {
-  ShellWorkAreaReservation? reserve(ShellLayoutSettings settings);
+  ShellWorkAreaReservation? reserve(ShellSettings settings);
 }
 
 @immutable
@@ -252,6 +254,7 @@ final class ShellWorkAreaReservation {
   ShellWorkAreaReservation({
     required this.edge,
     required this.thickness,
+    this.oppositeThickness = 0,
     Iterable<String> outputNames = const [],
   }) : outputNames = List.unmodifiable(outputNames) {
     if (edge == PanelEdge.hidden) {
@@ -268,6 +271,9 @@ final class ShellWorkAreaReservation {
 
   final PanelEdge edge;
   final double thickness;
+
+  /// What a second bar takes on the opposite edge.
+  final double oppositeThickness;
 
   /// Empty uses the compositor's configured default output selection.
   final List<String> outputNames;

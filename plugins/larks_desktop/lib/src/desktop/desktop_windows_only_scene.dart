@@ -4,14 +4,12 @@ import 'package:larks_flutter_sdk/rendering.dart';
 import 'package:larks_flutter_sdk/settings.dart';
 import 'package:flutter/material.dart';
 
-import 'state/desktop_window_switcher.dart';
 import 'window_effects/desktop_visibility_transition.dart';
 import 'window_effects/desktop_window_reveal.dart';
 import 'desktop_minimize_layer_handoff.dart';
 import 'desktop_pixel_alignment.dart';
 import 'desktop_scene_layers.dart';
 import 'desktop_window_layers.dart';
-import 'desktop_window_switcher_bounds.dart';
 import 'desktop_workspace.dart';
 
 /// Deliberately reuses the production window widgets. This experiment
@@ -25,7 +23,6 @@ Widget buildDesktopWindowsOnlyScene({
   required DesktopWorkspaceState desktop,
   required bool desktopVisible,
   required MinimizedWindowPlacement minimizedWindowPlacement,
-  required DesktopWindowSwitcherState? switcher,
   required DesktopMinimizeLayerHandoffController minimizeLayerHandoff,
   required DesktopMinimizedPlacementTransitionController
   minimizedPlacementTransition,
@@ -35,8 +32,7 @@ Widget buildDesktopWindowsOnlyScene({
   required ValueChanged<LarksWindow> onActivateWindow,
   required ValueChanged<LarksWindow> onCloseWindow,
   required ValueChanged<LarksWindow> onBeginOverviewDrag,
-  required void Function(LarksWindow window, Offset delta)
-  onUpdateOverviewDrag,
+  required void Function(LarksWindow window, Offset delta) onUpdateOverviewDrag,
   required ValueChanged<LarksWindow> onEndOverviewDrag,
   required ValueChanged<LarksWindow> onCancelOverviewDrag,
   required List<DesktopWindowPlacement> placements,
@@ -57,8 +53,7 @@ Widget buildDesktopWindowsOnlyScene({
         if (!surface.isHeld &&
             (surface.contentKind ==
                     LarksWindowContentKind.layerShellBackground ||
-                surface.contentKind ==
-                    LarksWindowContentKind.layerShellBottom))
+                surface.contentKind == LarksWindowContentKind.layerShellBottom))
           DesktopLayerShellSurface(
             key: ValueKey<String>('layer-shell-${surface.surfaceId}'),
             surface: surface,
@@ -76,15 +71,6 @@ Widget buildDesktopWindowsOnlyScene({
         minimizeOffscreenBounds: canvas,
         minimizedWindowPlacement: minimizedWindowPlacement,
         desktopWidgetFrames: const <int, Rect>{},
-        switcher: switcher,
-        switcherStageBounds: switcher == null
-            ? Rect.zero
-            : desktopWindowSwitcherStageBounds(
-                viewSize: viewSize,
-                displayLayout: displayLayout,
-                desktop: desktop,
-                switcher: switcher,
-              ),
         topZ: topZ,
         reduceMotion: reduceMotion,
         displayLayout: displayLayout,

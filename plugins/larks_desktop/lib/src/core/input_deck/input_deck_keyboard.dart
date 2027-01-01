@@ -1,60 +1,92 @@
 import 'dart:math' as math;
 
-import 'package:larks_flutter_sdk/platform.dart';
-import 'package:larks_flutter_sdk/shell_theme.dart';
-import 'package:larks_flutter_sdk/tokens.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:larks_flutter_sdk/platform.dart';
+import 'package:larks_flutter_sdk/system_services.dart' show Haptic;
 
+import '../../phone/theme/phone_scheme.dart';
+import '../motion/android_motion.dart';
 import '../state/input_deck.dart';
-import 'input_deck_surface.dart';
 
-/// Evdev transitions use the same XKB layout and repeat policy as hardware.
-///
-/// Rows follow laptop proportions: every typing row spans 150 flex points
-/// (15 key units), so keys line up in columns across rows, and the function
-/// row is shorter than the typing rows.
+/// A PC keyboard for the monitor, laid out like a compact laptop's. Its keys
+/// go to the compositor as a real keyboard's do, with the same layout,
+/// shortcuts and repeat, and stay down for as long as a finger holds them.
 class InputDeckKeyboard extends ConsumerStatefulWidget {
   const InputDeckKeyboard({required this.bridge, super.key});
+
   final LarksBridge bridge;
 
-  static const _padding = 10.0;
-  static const _gap = 6.0;
+  static const _gap = 4.0;
 
-  /// Upper width bound for [height]; wider keyboards stretch keys past
-  /// laptop proportions, so the deck centers a narrower one instead.
-  static double maximumWidth(double height) {
-    final row = _cellHeight(height) - _gap;
-    return 15 * (math.max(0.0, row) * 1.55 + _gap) + 2 * _padding - _gap;
-  }
+  /// The function row is lower than the others.
+  static const _functionFlex = 7;
+  static const _rowFlex = 10;
 
-  /// Height of one typing-row cell, including its share of the row gaps.
-  static double _cellHeight(double height) =>
-      math.max(0.0, height - 2 * _padding + _gap) *
-      _typingRowFlex /
-      (_functionRowFlex + 5 * _typingRowFlex);
-
-  static const _functionRowFlex = 7;
-  static const _typingRowFlex = 10;
+  /// The height at which keys are at most a little taller than wide.
+  static double heightFor(double width, double available) =>
+      math.min(available, width * 0.62);
 
   @override
   ConsumerState<InputDeckKeyboard> createState() => _InputDeckKeyboardState();
 }
 
 class _InputDeckKeyboardState extends ConsumerState<InputDeckKeyboard> {
-  final _heldModifiers = <int>{};
-  static const _modifiers = {29, 42, 54, 56, 97, 100, 125, 126};
+  /// Shift, Ctrl, Alt and AltGr: tapped alone they stay down for the next key.
+  static const _sticky = {29, 42, 54, 56, 97, 100};
+  static const _tap = Duration(milliseconds: 300);
 
-  void _transition(int code, bool pressed, {bool cancelled = false}) {
-    if (_modifiers.contains(code)) {
-      if (pressed) {
-        _heldModifiers.add(code);
-      } else {
-        _heldModifiers.remove(code);
+  final _down = <int>{};
+  final _latched = <int>{};
+
+  /// Modifiers held now that no other key used yet, and since when.
+  final _alone = <int, DateTime>{};
+
+  void _press(int code) {
+    Haptic.keyTap.play();
+    if (_sticky.contains(code)) {
+      if (_latched.contains(code)) return;
+      _alone[code] = DateTime.now();
+    } else {
+      _alone.clear();
+    }
+    _down.add(code);
+    widget.bridge.inputDeckKey(code, true);
+  }
+
+  void _release(int code, {bool cancelled = false}) {
+    if (_sticky.contains(code)) {
+      final since = _alone.remove(code);
+      if (_latched.contains(code)) {
+        setState(() => _latched.remove(code));
+      } else if (!cancelled &&
+          since != null &&
+          DateTime.now().difference(since) < _tap) {
+        setState(() => _latched.add(code));
+        return;
       }
     }
-    widget.bridge.inputDeckKey(code, pressed, cancelled: cancelled);
+    _up(code, cancelled: cancelled);
+    if (!_sticky.contains(code) && _latched.isNotEmpty) {
+      final latched = _latched.toList();
+      setState(_latched.clear);
+      latched.forEach(_up);
+    }
+  }
+
+  void _up(int code, {bool cancelled = false}) {
+    if (_down.remove(code)) {
+      widget.bridge.inputDeckKey(code, false, cancelled: cancelled);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final code in _down) {
+      widget.bridge.inputDeckKey(code, false, cancelled: true);
+    }
+    super.dispose();
   }
 
   @override
@@ -62,237 +94,137 @@ class _InputDeckKeyboardState extends ConsumerState<InputDeckKeyboard> {
     final labels = ref.watch(
       inputDeckProvider.select((state) => state.keyLabels),
     );
-    const gap = InputDeckKeyboard._gap;
-    return InputDeckGlass(
-      radius: ShellRadii.panel,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final metrics = _KeyMetrics(
-            InputDeckKeyboard._cellHeight(constraints.maxHeight) - gap,
-            context.shellTheme.text.base,
-          );
-          Widget key(_Key spec, {bool compact = false}) => DeckKeyButton(
-            key: ValueKey(spec.code),
-            label: spec.kind == _KeyKind.character
-                ? labels[spec.code] ?? spec.name
-                : spec.name,
-            activateOnDown: () =>
-                _modifiers.contains(spec.code) || _heldModifiers.isNotEmpty,
-            onTransition: (pressed) => _transition(spec.code, pressed),
-            onCancelled: () => _transition(spec.code, false, cancelled: true),
-            builder: (context, pressed) => _Keycap(
-              spec: spec,
-              legend: spec.kind == _KeyKind.character
-                  ? labels[spec.code] ?? spec.name
-                  : spec.legend,
-              metrics: metrics,
-              compact: compact,
-              pressed: pressed,
-            ),
-          );
-          return RepaintBoundary(
-            child: Padding(
-              padding: const EdgeInsets.all(
-                InputDeckKeyboard._padding - gap / 2,
-              ),
-              child: Column(
-                children: [
-                  for (final (index, row) in _rows.indexed)
-                    Expanded(
-                      flex: index == 0
-                          ? InputDeckKeyboard._functionRowFlex
-                          : InputDeckKeyboard._typingRowFlex,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final cell in row)
-                            Expanded(
-                              flex: cell.flex,
-                              child: switch (cell) {
-                                _Gap() => const SizedBox.shrink(),
-                                _Key() => Padding(
-                                  padding: const EdgeInsets.all(gap / 2),
-                                  child: key(cell, compact: index == 0),
-                                ),
-                                _KeyStack(:final keys) => Padding(
-                                  padding: const EdgeInsets.all(gap / 2),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (final (i, spec) in keys.indexed) ...[
-                                        if (i > 0) const SizedBox(height: gap),
-                                        Expanded(child: key(spec)),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              },
-                            ),
-                        ],
-                      ),
+    return Column(
+      children: [
+        for (final (index, row) in _rows.indexed)
+          Expanded(
+            flex: index == 0
+                ? InputDeckKeyboard._functionFlex
+                : InputDeckKeyboard._rowFlex,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final spec in row)
+                  Expanded(
+                    flex: spec.units,
+                    child: _KeyButton(
+                      key: ValueKey(spec.code),
+                      spec: spec,
+                      legend: spec.printable
+                          ? labels[spec.code] ?? spec.name
+                          : spec.name,
+                      latched: _latched.contains(spec.code),
+                      onPress: () => _press(spec.code),
+                      onRelease: ({required cancelled}) =>
+                          _release(spec.code, cancelled: cancelled),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 }
 
-class _KeyMetrics {
-  _KeyMetrics(double keyHeight, TextStyle base)
-    : character = base.copyWith(
-        fontSize: (keyHeight * 0.27).clamp(13.0, 26.0),
-        fontWeight: FontWeight.w500,
-        height: 1,
-      ),
-      named = base.copyWith(
-        fontSize: (keyHeight * 0.155).clamp(10.0, 15.0),
-        fontWeight: FontWeight.w500,
-        height: 1,
-        letterSpacing: 0.3,
-      ),
-      function = base.copyWith(
-        fontSize: (keyHeight * 0.14).clamp(9.5, 13.5),
-        fontWeight: FontWeight.w500,
-        height: 1,
-        letterSpacing: 0.3,
-      ),
-      icon = (keyHeight * 0.27).clamp(14.0, 26.0),
-      inset = (keyHeight * 0.15).clamp(6.0, 13.0);
-
-  final TextStyle character;
-  final TextStyle named;
-  final TextStyle function;
-  final double icon;
-  final double inset;
-}
-
-/// A keycap on the deck's glass: card backing with a faint top sheen. A
-/// press lights it with the accent container, sinks it slightly and glows.
-class _Keycap extends StatelessWidget {
-  const _Keycap({
+class _KeyButton extends StatefulWidget {
+  const _KeyButton({
     required this.spec,
     required this.legend,
-    required this.metrics,
-    required this.compact,
-    required this.pressed,
+    required this.latched,
+    required this.onPress,
+    required this.onRelease,
+    super.key,
   });
 
   final _Key spec;
-  final String? legend;
-  final _KeyMetrics metrics;
-  final bool compact;
-  final Animation<double> pressed;
+  final String legend;
+  final bool latched;
+  final VoidCallback onPress;
+  final void Function({required bool cancelled}) onRelease;
+
+  @override
+  State<_KeyButton> createState() => _KeyButtonState();
+}
+
+class _KeyButtonState extends State<_KeyButton> {
+  final _fingers = <int>{};
+
+  void _add(int pointer) {
+    if (_fingers.isEmpty) {
+      widget.onPress();
+      setState(() => _fingers.add(pointer));
+    } else {
+      _fingers.add(pointer);
+    }
+  }
+
+  void _remove(int pointer, {bool cancelled = false}) {
+    if (!_fingers.remove(pointer) || _fingers.isNotEmpty) return;
+    setState(() {});
+    widget.onRelease(cancelled: cancelled);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.shellTheme;
-    final colors = context.shellColors;
-    final accent = theme.accentPalette;
-    final radius = theme.borderRadius(12);
-    final base = theme.cardColor(colors.surfaceContainerHigh);
-    final sheen = Color.alphaBlend(
-      ShellMediaColors.contrastLight.withValues(alpha: 0.07),
-      base,
-    );
-    final idle = spec.kind == _KeyKind.character
-        ? colors.panelText
-        : colors.textSecondary;
-    return AnimatedBuilder(
-      animation: pressed,
-      builder: (context, _) {
-        final t = pressed.value;
-        return Transform.scale(
-          scale: 1 - 0.035 * t,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.lerp(sheen, accent.container, t)!,
-                  Color.lerp(base, accent.container, t)!,
-                ],
-              ),
-              borderRadius: radius,
-              border: Border.all(
-                color: Color.lerp(colors.hairlineSoft, accent.primary, t)!,
-              ),
-              boxShadow: t == 0
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: accent.primary.withValues(alpha: 0.45 * t),
-                        blurRadius: 18 * t,
-                      ),
-                    ],
-            ),
-            child: _legend(Color.lerp(idle, accent.onContainer, t)!),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _legend(Color color) {
-    if (spec.kind == _KeyKind.character) {
-      return Padding(
-        padding: const EdgeInsets.all(4),
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              legend ?? '',
-              maxLines: 1,
-              style: metrics.character.copyWith(color: color),
-            ),
-          ),
-        ),
-      );
-    }
-    final style = (compact ? metrics.function : metrics.named).copyWith(
-      color: color,
-    );
-    final text = legend;
+    final scheme = phoneSchemeOf(context);
+    final spec = widget.spec;
+    final pressed = _fingers.isNotEmpty;
+    final lit = pressed || widget.latched;
+    final well = lit
+        ? scheme.primary
+        : spec.printable || spec.code == _space
+        ? scheme.surfaceContainerHighest
+        : scheme.surfaceContainer;
+    final content = lit
+        ? scheme.onPrimary
+        : spec.printable
+        ? scheme.onSurface
+        : scheme.onSurfaceVariant;
     final icon = spec.icon;
-    final glyph = icon == null
-        ? null
-        : Icon(
-            icon,
-            size: text == null ? metrics.icon : style.fontSize! * 1.4,
-            color: color,
-          );
-    final label = text == null ? null : Text(text, maxLines: 1, style: style);
-    if (glyph == null && label == null) return const SizedBox.expand();
-    final parts = spec.edge == _Edge.end ? [?label, ?glyph] : [?glyph, ?label];
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: metrics.inset,
-        vertical: metrics.inset * 0.8,
-      ),
-      child: Align(
-        // Text sits on the baseline corner; a lone glyph centers vertically.
-        alignment: switch (spec.edge) {
-          _Edge.start when label == null => Alignment.centerLeft,
-          _Edge.start => Alignment.bottomLeft,
-          _Edge.center => Alignment.center,
-          _Edge.end when label == null => Alignment.centerRight,
-          _Edge.end => Alignment.bottomRight,
-        },
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (i, part) in parts.indexed) ...[
-                if (i > 0) const SizedBox(width: 5),
-                part,
-              ],
-            ],
+    return Semantics(
+      button: true,
+      label: widget.legend,
+      excludeSemantics: true,
+      onTap: () {
+        widget.onPress();
+        widget.onRelease(cancelled: false);
+      },
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) => _add(event.pointer),
+        onPointerUp: (event) => _remove(event.pointer),
+        onPointerCancel: (event) => _remove(event.pointer, cancelled: true),
+        child: Padding(
+          padding: const EdgeInsets.all(InputDeckKeyboard._gap / 2),
+          child: AnimatedContainer(
+            // Lit at once, fading out.
+            duration: pressed ? Duration.zero : androidDuration(200),
+            curve: AndroidInterpolators.emphasizedDecelerate,
+            decoration: BoxDecoration(
+              color: well,
+              borderRadius: BorderRadius.circular(pressed ? 14 : 8),
+            ),
+            padding: const EdgeInsets.all(3),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: icon != null
+                  ? Icon(icon, size: 20, color: content)
+                  : Text(
+                      spec.code == _space ? '' : widget.legend,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: spec.printable ? 20 : 13,
+                        height: 1.2,
+                        fontWeight: spec.printable
+                            ? FontWeight.w400
+                            : FontWeight.w500,
+                        color: content,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -300,77 +232,44 @@ class _Keycap extends StatelessWidget {
   }
 }
 
-enum _KeyKind { character, named }
+const _space = 57;
 
-/// Where a named key's legend sits: wide keys label their outer edge.
-enum _Edge { start, center, end }
+/// A key by its evdev code.
+class _Key {
+  /// Its legend follows the active layout and modifiers.
+  const _Key.char(this.code, this.name, [this.units = 10])
+    : printable = true,
+      icon = null;
 
-sealed class _Cell {
-  const _Cell(this.flex);
-  final int flex;
-}
-
-class _Gap extends _Cell {
-  const _Gap(super.flex);
-}
-
-class _KeyStack extends _Cell {
-  const _KeyStack(this.keys, super.flex);
-  final List<_Key> keys;
-}
-
-class _Key extends _Cell {
-  /// A printable key; its legend follows the active XKB layout and modifiers.
-  const _Key.char(this.code, this.name, [super.flex = 10])
-    : kind = _KeyKind.character,
-      legend = null,
-      icon = null,
-      edge = _Edge.center;
-
-  const _Key(
-    this.code,
-    this.name, {
-    this.legend,
-    this.icon,
-    this.edge = _Edge.center,
-    int flex = 10,
-  }) : kind = _KeyKind.named,
-       super(flex);
+  const _Key(this.code, this.name, {this.icon, this.units = 10})
+    : printable = false;
 
   final int code;
-
-  /// Semantic name, and the fallback legend of a printable key.
   final String name;
-  final _KeyKind kind;
-  final String? legend;
+  final bool printable;
   final IconData? icon;
-  final _Edge edge;
+  final int units;
 }
 
-const _rows = <List<_Cell>>[
+/// Every row is 160 units wide, ten to a plain key.
+const _rows = <List<_Key>>[
   [
-    _Key(1, 'Escape', legend: 'esc', flex: 15),
-    _Gap(3),
-    _Key(59, 'F1', legend: 'F1'),
-    _Key(60, 'F2', legend: 'F2'),
-    _Key(61, 'F3', legend: 'F3'),
-    _Key(62, 'F4', legend: 'F4'),
-    _Gap(2),
-    _Key(63, 'F5', legend: 'F5'),
-    _Key(64, 'F6', legend: 'F6'),
-    _Key(65, 'F7', legend: 'F7'),
-    _Key(66, 'F8', legend: 'F8'),
-    _Gap(2),
-    _Key(67, 'F9', legend: 'F9'),
-    _Key(68, 'F10', legend: 'F10'),
-    _Key(87, 'F11', legend: 'F11'),
-    _Key(88, 'F12', legend: 'F12'),
-    _Gap(3),
-    _Key(102, 'Home', legend: 'home'),
-    _Key(107, 'End', legend: 'end'),
-    _Key(104, 'Page Up', legend: 'pg up'),
-    _Key(109, 'Page Down', legend: 'pg dn'),
-    _Key(111, 'Delete', legend: 'del', flex: 15),
+    _Key(1, 'Esc'),
+    _Key(59, 'F1'),
+    _Key(60, 'F2'),
+    _Key(61, 'F3'),
+    _Key(62, 'F4'),
+    _Key(63, 'F5'),
+    _Key(64, 'F6'),
+    _Key(65, 'F7'),
+    _Key(66, 'F8'),
+    _Key(67, 'F9'),
+    _Key(68, 'F10'),
+    _Key(87, 'F11'),
+    _Key(88, 'F12'),
+    _Key(99, 'PrtSc'),
+    _Key(110, 'Ins'),
+    _Key(111, 'Del'),
   ],
   [
     _Key.char(41, '`'),
@@ -386,23 +285,11 @@ const _rows = <List<_Cell>>[
     _Key.char(11, '0'),
     _Key.char(12, '-'),
     _Key.char(13, '='),
-    _Key(
-      14,
-      'Backspace',
-      icon: Icons.backspace_outlined,
-      edge: _Edge.end,
-      flex: 20,
-    ),
+    _Key(14, 'Backspace', icon: Icons.backspace_outlined, units: 20),
+    _Key(102, 'Home'),
   ],
   [
-    _Key(
-      15,
-      'Tab',
-      legend: 'tab',
-      icon: Icons.keyboard_tab_rounded,
-      edge: _Edge.start,
-      flex: 15,
-    ),
+    _Key(15, 'Tab', icon: Icons.keyboard_tab_rounded, units: 15),
     _Key.char(16, 'q'),
     _Key.char(17, 'w'),
     _Key.char(18, 'e'),
@@ -416,16 +303,10 @@ const _rows = <List<_Cell>>[
     _Key.char(26, '['),
     _Key.char(27, ']'),
     _Key.char(43, r'\', 15),
+    _Key(104, 'PgUp'),
   ],
   [
-    _Key(
-      58,
-      'Caps Lock',
-      legend: 'caps lock',
-      icon: Icons.keyboard_capslock_rounded,
-      edge: _Edge.start,
-      flex: 18,
-    ),
+    _Key(58, 'Caps Lock', icon: Icons.keyboard_capslock_rounded, units: 18),
     _Key.char(30, 'a'),
     _Key.char(31, 's'),
     _Key.char(32, 'd'),
@@ -437,17 +318,11 @@ const _rows = <List<_Cell>>[
     _Key.char(38, 'l'),
     _Key.char(39, ';'),
     _Key.char(40, "'"),
-    _Key(
-      28,
-      'Enter',
-      legend: 'enter',
-      icon: Icons.keyboard_return_rounded,
-      edge: _Edge.end,
-      flex: 22,
-    ),
+    _Key(28, 'Enter', icon: Icons.keyboard_return_rounded, units: 22),
+    _Key(109, 'PgDn'),
   ],
   [
-    _Key(42, 'Shift', legend: 'shift', edge: _Edge.start, flex: 13),
+    _Key(42, 'Shift', units: 13),
     _Key.char(86, '<'),
     _Key.char(44, 'z'),
     _Key.char(45, 'x'),
@@ -459,20 +334,20 @@ const _rows = <List<_Cell>>[
     _Key.char(51, ','),
     _Key.char(52, '.'),
     _Key.char(53, '/'),
-    _Key(54, 'Shift', legend: 'shift', edge: _Edge.end, flex: 27),
+    _Key(54, 'Shift', units: 17),
+    _Key(103, 'Up', icon: Icons.keyboard_arrow_up_rounded),
+    _Key(107, 'End'),
   ],
   [
-    _Key(29, 'Ctrl', legend: 'ctrl', edge: _Edge.start, flex: 13),
-    _Key(125, 'Super', icon: Icons.apps_rounded, flex: 12),
-    _Key(56, 'Alt', legend: 'alt', edge: _Edge.start, flex: 12),
-    _Key(57, 'Space', flex: 56),
-    _Key(100, 'AltGr', legend: 'alt gr', edge: _Edge.end, flex: 12),
-    _Key(97, 'Ctrl', legend: 'ctrl', edge: _Edge.end, flex: 12),
-    _Key(105, 'Left', icon: Icons.arrow_left_rounded, flex: 11),
-    _KeyStack([
-      _Key(103, 'Up', icon: Icons.arrow_drop_up_rounded),
-      _Key(108, 'Down', icon: Icons.arrow_drop_down_rounded),
-    ], 11),
-    _Key(106, 'Right', icon: Icons.arrow_right_rounded, flex: 11),
+    _Key(29, 'Ctrl', units: 13),
+    _Key(125, 'Super', icon: Icons.apps_rounded, units: 12),
+    _Key(56, 'Alt', units: 12),
+    _Key(_space, 'Space', units: 63),
+    _Key(100, 'AltGr'),
+    _Key(127, 'Menu', icon: Icons.menu_rounded),
+    _Key(97, 'Ctrl'),
+    _Key(105, 'Left', icon: Icons.keyboard_arrow_left_rounded),
+    _Key(108, 'Down', icon: Icons.keyboard_arrow_down_rounded),
+    _Key(106, 'Right', icon: Icons.keyboard_arrow_right_rounded),
   ],
 ];

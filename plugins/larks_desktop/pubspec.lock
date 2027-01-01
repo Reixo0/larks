@@ -116,7 +116,7 @@ packages:
   larks_clock_ui:
     dependency: "direct main"
     description:
-      path: "../larks_clock/ui"
+      path: "../../packages/larks_clock_ui"
       relative: true
     source: path
     version: "0.0.0"

@@ -9,4 +9,10 @@ enum LarksWindowAction {
   restore,
   toggleMaximize,
   toggleFullscreen,
+
+  /// Where the window being dragged would go if it were let go now.
+  snapPreviewLeft,
+  snapPreviewRight,
+  snapPreviewMaximize,
+  snapPreviewEnd,
 }

@@ -158,9 +158,19 @@ impl WaylandFrontend {
             0
         };
         let bar_thickness = (bar.thickness.ceil() as i32).max(0);
+        let opposite = (bar.opposite_thickness.ceil() as i32).max(0);
+        let across = match bar_side {
+            Some(SystemBarSide::Top) => Some(SystemBarSide::Bottom),
+            Some(SystemBarSide::Bottom) => Some(SystemBarSide::Top),
+            Some(SystemBarSide::Left) => Some(SystemBarSide::Right),
+            Some(SystemBarSide::Right) => Some(SystemBarSide::Left),
+            _ => None,
+        };
         let inset = |side: SystemBarSide| {
             if bar_side == Some(side) {
                 bar_thickness
+            } else if opposite > 0 && across == Some(side) {
+                opposite
             } else {
                 padding
             }
@@ -189,7 +199,7 @@ impl WaylandFrontend {
             return;
         }
         self.work_area = work_area;
-        self.arrange_layout_windows();
+        self.arrange_phone_windows();
     }
 
     /// Native identity can change without any mode/CRTC/layout change (late
@@ -323,6 +333,15 @@ impl WaylandFrontend {
                     replacements.insert(removed_id, (removed.powered, layers));
                 }
             }
+            {
+                // Windows remember their monitors: one kept here would be
+                // announced again below, after its global is gone, which
+                // crashes the apps that have already let go of it.
+                use smithay::desktop::space::SpaceElement;
+                for window in self.space.elements() {
+                    window.output_leave(&removed.output);
+                }
+            }
             removed.output.leave_all();
             self.space.unmap_output(&removed.output);
             // Keep disabled globals alive briefly for in-flight binds.
@@ -437,7 +456,15 @@ impl WaylandFrontend {
             #[cfg(feature = "flutter")]
             let held = super::minimized::holds_landscape(&record.window)
                 .then(|| self.mobile_window_geometry(&record.window))
-                .flatten();
+                .flatten()
+                .filter(|held| {
+                    same_output(
+                        record.geometry,
+                        &old_output_geometries,
+                        *held,
+                        &new_output_geometries,
+                    )
+                });
             #[cfg(not(feature = "flutter"))]
             let held = None;
             let target = if let Some(held) = held {
@@ -591,15 +618,7 @@ impl WaylandFrontend {
             self.reconfigure_x11_for_scale()?;
         }
         if !layout_membership_changed {
-            // Rotation, scale, position, and mode changes leave every layout
-            // leaf in the same output/workspace. Preserve the layout's tree,
-            // ratios, ordering, maximized leaf, and scrolling viewport; only
-            // arrange that model inside the new work areas.
-            self.arrange_layout_windows();
-        }
-        #[cfg(not(feature = "flutter"))]
-        if layout_membership_changed {
-            self.rebuild_window_layout();
+            self.arrange_phone_windows();
         }
         self.space.refresh();
         self.refresh_image_copy_constraints();
@@ -609,6 +628,10 @@ impl WaylandFrontend {
         if let Err(error) = self.display_handle.flush_clients() {
             tracing::warn!(%error, "failed to flush Wayland topology changes");
         }
+        #[cfg(all(feature = "flutter", feature = "xwayland"))]
+        self.forget_x11_main_screen();
+        #[cfg(feature = "flutter")]
+        crate::button_layout::follow(self.phone_with_desk());
         info!(
             epoch = snapshot.epoch,
             outputs = self.outputs.len(),
@@ -710,7 +733,7 @@ pub(super) fn saturating_point_sub(
     ))
 }
 
-fn rectangle_center(geometry: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+pub(super) fn rectangle_center(geometry: Rectangle<i32, Logical>) -> Point<i32, Logical> {
     saturating_point_add(
         geometry.loc,
         Point::from((geometry.size.w / 2, geometry.size.h / 2)),
@@ -814,6 +837,19 @@ pub(super) fn centered_transient_geometry(
     clamp_window_geometry(centered, output)
 }
 
+/// Whether a window that keeps its shape stays on its output: a wide one on
+/// the upright phone can reach under a monitor just plugged in beside it.
+#[cfg(feature = "flutter")]
+fn same_output(
+    before: Rectangle<i32, Logical>,
+    old_outputs: &[(OutputId, Rectangle<i32, Logical>)],
+    after: Rectangle<i32, Logical>,
+    new_outputs: &[(OutputId, Rectangle<i32, Logical>)],
+) -> bool {
+    let output = |outputs, geometry| choose_output_geometry(outputs, geometry).map(|(id, _)| id);
+    output(old_outputs, before) == output(new_outputs, after)
+}
+
 pub(super) fn migrate_window_geometry(
     geometry: Rectangle<i32, Logical>,
     old_outputs: &[(OutputId, Rectangle<i32, Logical>)],
@@ -906,6 +942,19 @@ fn output_transform(transform: OutputTransform) -> Transform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "flutter")]
+    #[test]
+    fn a_wide_phone_window_does_not_reach_a_new_monitor() {
+        let rect = |x, y, w, h| Rectangle::<i32, Logical>::new((x, y).into(), (w, h).into());
+        let (phone, desk) = (OutputId(1), OutputId(2));
+        let turned = [(phone, rect(0, 0, 919, 416))];
+        let upright = [(phone, rect(0, 0, 416, 919))];
+        let beside = [upright[0], (desk, rect(416, 0, 1920, 1080))];
+        let game = rect(0, 0, 919, 416);
+        assert!(same_output(game, &turned, game, &upright));
+        assert!(!same_output(game, &turned, game, &beside));
+    }
 
     #[test]
     fn transient_geometry_centers_over_parent() {

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'card.dart';
 import 'controls.dart';
 import 'glass.dart';
+import 'phone.dart';
 
 /// The Access choice that makes an answer "always" or "never".
 const _rememberChoice = 'remember';
@@ -258,6 +259,83 @@ class _AccessDialogState extends State<AccessDialog> {
     _deadline?.cancel();
   }
 
+  /// Android's permission dialog: the app's icon over the question, in the
+  /// middle, and the answers under each other.
+  Widget _phoneContent(
+    BuildContext context,
+    PromptPalette palette,
+    List<AccessChoice> shownChoices,
+  ) {
+    final l10n = context.l10n;
+    final session = _session;
+    final asking = session.phase == AccessPhase.asking;
+    Widget text(String text, double size, Color color, {double top = 8}) =>
+        Padding(
+          padding: EdgeInsets.only(top: dp(top)),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: dp(size), height: 1.35, color: color),
+          ),
+        );
+    final answers = [
+      if (session.remembers) ...[
+        PromptButton(
+          label: l10n.accessAllowOnce,
+          primary: true,
+          onPressed: asking ? session.grant : null,
+        ),
+        PromptButton(
+          label: l10n.accessAlwaysAllow,
+          onPressed: asking ? () => session.grant(always: true) : null,
+        ),
+        PromptButton(label: l10n.accessDeclineOnce, onPressed: session.deny),
+        PromptButton(
+          label: l10n.accessNeverAllow,
+          onPressed: asking ? () => session.deny(always: true) : null,
+        ),
+      ] else ...[
+        PromptButton(
+          label: session.grantLabel.isNotEmpty
+              ? session.grantLabel
+              : l10n.accessAllow,
+          primary: true,
+          onPressed: asking ? session.grant : null,
+        ),
+        PromptButton(
+          label: session.denyLabel.isNotEmpty
+              ? session.denyLabel
+              : l10n.accessDecline,
+          onPressed: session.deny,
+        ),
+      ],
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: dp(4)),
+        _AppIdentity(app: _app, appId: session.appId, size: dp(40)),
+        text(session.title, 20, palette.foreground, top: 12),
+        if (session.subtitle.isNotEmpty)
+          text(session.subtitle, 14, palette.foreground),
+        if (session.body.isNotEmpty) text(session.body, 14, palette.secondary),
+        for (final choice in shownChoices)
+          _ChoiceRow(
+            choice: choice,
+            onChanged: (value) => session.choose(choice, value),
+          ),
+        SizedBox(height: dp(24)),
+        for (final (index, answer) in answers.indexed) ...[
+          if (index > 0) SizedBox(height: dp(8)),
+          answer,
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = PromptPalette.of(ShellTheme.of(context));
@@ -270,133 +348,137 @@ class _AccessDialogState extends State<AccessDialog> {
         if (!(remembers && choice.id == _rememberChoice)) choice,
     ];
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: _appWidth,
-              child: _AppIdentity(
-                app: _app,
-                appId: session.appId,
-                size: _iconSize,
-              ),
-            ),
-            const SizedBox(width: _gap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    session.title,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1.32,
-                      fontWeight: FontWeight.w600,
-                      color: palette.foreground,
-                    ),
-                  ),
-                  if (session.subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      session.subtitle,
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.42,
-                        color: palette.foreground,
-                      ),
-                    ),
-                  ],
-                  if (session.body.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      session.body,
-                      maxLines: 6,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: palette.secondary,
-                      ),
-                    ),
-                  ],
-                  for (final choice in shownChoices)
-                    _ChoiceRow(
-                      choice: choice,
-                      onChanged: (value) => session.choose(choice, value),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        if (remembers)
-          // "Allow once" is the colored answer: allowing for good is there,
-          // but takes a deliberate choice.
-          Column(
+    final content = onPhone
+        ? _phoneContent(context, palette, shownChoices)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ButtonRow(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PromptButton(
-                    label: l10n.accessAlwaysAllow,
-                    onPressed: asking
-                        ? () => session.grant(always: true)
-                        : null,
+                  SizedBox(
+                    width: _appWidth,
+                    child: _AppIdentity(
+                      app: _app,
+                      appId: session.appId,
+                      size: _iconSize,
+                    ),
                   ),
-                  PromptButton(
-                    label: l10n.accessAllowOnce,
-                    primary: true,
-                    onPressed: asking ? session.grant : null,
+                  const SizedBox(width: _gap),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          session.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.32,
+                            fontWeight: FontWeight.w600,
+                            color: palette.foreground,
+                          ),
+                        ),
+                        if (session.subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            session.subtitle,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.42,
+                              color: palette.foreground,
+                            ),
+                          ),
+                        ],
+                        if (session.body.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            session.body,
+                            maxLines: 6,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: palette.secondary,
+                            ),
+                          ),
+                        ],
+                        for (final choice in shownChoices)
+                          _ChoiceRow(
+                            choice: choice,
+                            onChanged: (value) => session.choose(choice, value),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              _ButtonRow(
-                children: [
-                  PromptButton(
-                    label: l10n.accessNeverAllow,
-                    onPressed: asking ? () => session.deny(always: true) : null,
-                  ),
-                  PromptButton(
-                    label: l10n.accessDeclineOnce,
-                    onPressed: session.deny,
-                  ),
-                ],
-              ),
+              const SizedBox(height: 18),
+              if (remembers)
+                // "Allow once" is the colored answer: allowing for good is there,
+                // but takes a deliberate choice.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ButtonRow(
+                      children: [
+                        PromptButton(
+                          label: l10n.accessAlwaysAllow,
+                          onPressed: asking
+                              ? () => session.grant(always: true)
+                              : null,
+                        ),
+                        PromptButton(
+                          label: l10n.accessAllowOnce,
+                          primary: true,
+                          onPressed: asking ? session.grant : null,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _ButtonRow(
+                      children: [
+                        PromptButton(
+                          label: l10n.accessNeverAllow,
+                          onPressed: asking
+                              ? () => session.deny(always: true)
+                              : null,
+                        ),
+                        PromptButton(
+                          label: l10n.accessDeclineOnce,
+                          onPressed: session.deny,
+                        ),
+                      ],
+                    ),
+                  ],
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    PromptButton(
+                      label: session.denyLabel.isNotEmpty
+                          ? session.denyLabel
+                          : l10n.accessDecline,
+                      onPressed: session.deny,
+                    ),
+                    PromptButton(
+                      label: session.grantLabel.isNotEmpty
+                          ? session.grantLabel
+                          : l10n.accessAllow,
+                      primary: true,
+                      onPressed: asking ? session.grant : null,
+                    ),
+                  ],
+                ),
             ],
-          )
-        else
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              PromptButton(
-                label: session.denyLabel.isNotEmpty
-                    ? session.denyLabel
-                    : l10n.accessDecline,
-                onPressed: session.deny,
-              ),
-              PromptButton(
-                label: session.grantLabel.isNotEmpty
-                    ? session.grantLabel
-                    : l10n.accessAllow,
-                primary: true,
-                onPressed: asking ? session.grant : null,
-              ),
-            ],
-          ),
-      ],
-    );
+          );
 
     return Actions(
       actions: {
@@ -467,7 +549,7 @@ class _AppIdentity extends StatelessWidget {
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: onPhone ? dp(14) : 12.5,
                 height: 1.3,
                 fontWeight: FontWeight.w600,
                 color: palette.secondary,
@@ -492,7 +574,10 @@ class _ChoiceRow extends StatelessWidget {
     final palette = PromptPalette.of(ShellTheme.of(context));
     final label = Text(
       choice.label,
-      style: TextStyle(fontSize: 13.5, color: palette.foreground),
+      style: TextStyle(
+        fontSize: onPhone ? dp(14) : 13.5,
+        color: palette.foreground,
+      ),
     );
     if (choice.boolean) {
       final on = choice.value == 'true';

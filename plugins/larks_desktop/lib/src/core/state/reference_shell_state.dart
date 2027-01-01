@@ -111,15 +111,16 @@ class ReferenceShellState {
   /// phone shows above everything but the keyboard.
   LarksWindow? get systemOverlay {
     for (final surface in layerSurfaces.reversed) {
-      if (surface.contentKind == LarksWindowContentKind.layerShellOverlay &&
-          surface.appId.startsWith('dev.larks.') &&
-          surface.geometry != null &&
-          surface.surfaceLayers.isNotEmpty) {
-        return surface;
-      }
+      if (isSystemOverlay(surface)) return surface;
     }
     return null;
   }
+
+  static bool isSystemOverlay(LarksWindow surface) =>
+      surface.contentKind == LarksWindowContentKind.layerShellOverlay &&
+      surface.appId.startsWith('dev.larks.') &&
+      surface.geometry != null &&
+      surface.surfaceLayers.isNotEmpty;
 
   int get windowSnapshotSequence => platform.windowSnapshotSequence;
   bool get locked => platform.locked;

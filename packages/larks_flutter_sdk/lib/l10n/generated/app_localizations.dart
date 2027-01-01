@@ -98,42 +98,6 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
-  /// Application appearance synchronization setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Theme supported application using Larks styling'**
-  String get settingsApplicationThemingEnabled;
-
-  /// Application appearance synchronization setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply Larks styling to supported application. Currently supported applications: Kitty.'**
-  String get settingsApplicationThemingDescription;
-
-  /// Application appearance synchronization setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Re-apply'**
-  String get settingsApplicationThemingReapply;
-
-  /// Scrolling layout swap setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Scrolling swaps'**
-  String get settingsScrollingLayoutSwapTitle;
-
-  /// Scrolling layout swap setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep window sizes when swapping'**
-  String get settingsScrollingLayoutPreserveSwapSizes;
-
-  /// Scrolling layout swap setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep each window’s width when swapping single-window columns on the same workspace and display. On vertical strips, keep height instead. Split columns keep their existing sizes.'**
-  String get settingsScrollingLayoutPreserveSwapSizesDescription;
-
   /// Desktop presentation toggle in the mobile Quick Settings panel. This changes the widget layout, not native session policy.
   ///
   /// In en, this message translates to:
@@ -254,60 +218,6 @@ abstract class AppLocalizations {
   /// **'Drag to select an area · Esc to cancel'**
   String get screenshotSelectionHint;
 
-  /// English UI text for anchorBottomCenter.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom center'**
-  String get anchorBottomCenter;
-
-  /// English UI text for anchorBottomLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom left'**
-  String get anchorBottomLeft;
-
-  /// English UI text for anchorBottomRight.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom right'**
-  String get anchorBottomRight;
-
-  /// English UI text for anchorCenter.
-  ///
-  /// In en, this message translates to:
-  /// **'Center'**
-  String get anchorCenter;
-
-  /// English UI text for anchorCenterLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'Center left'**
-  String get anchorCenterLeft;
-
-  /// English UI text for anchorCenterRight.
-  ///
-  /// In en, this message translates to:
-  /// **'Center right'**
-  String get anchorCenterRight;
-
-  /// English UI text for anchorTopCenter.
-  ///
-  /// In en, this message translates to:
-  /// **'Top center'**
-  String get anchorTopCenter;
-
-  /// English UI text for anchorTopLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'Top left'**
-  String get anchorTopLeft;
-
-  /// English UI text for anchorTopRight.
-  ///
-  /// In en, this message translates to:
-  /// **'Top right'**
-  String get anchorTopRight;
-
   /// English UI text for batteryCapacityUnavailable.
   ///
   /// In en, this message translates to:
@@ -325,12 +235,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Discharging'**
   String get batteryDischarging;
-
-  /// English UI text for batteryGraphMarker.
-  ///
-  /// In en, this message translates to:
-  /// **'{label} {value}'**
-  String batteryGraphMarker(String label, String value);
 
   /// English UI text for batteryIdle.
   ///
@@ -662,12 +566,6 @@ abstract class AppLocalizations {
   /// **'{code} · waiting for the other device.'**
   String bluetoothWaitingForDevice(String code);
 
-  /// English UI text for brightnessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Brightness'**
-  String get brightnessTitle;
-
   /// English UI text for celsiusUnit.
   ///
   /// In en, this message translates to:
@@ -866,12 +764,6 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get commonCancel;
 
-  /// English UI text for commonChecking.
-  ///
-  /// In en, this message translates to:
-  /// **'Checking…'**
-  String get commonChecking;
-
   /// English UI text for commonConnecting.
   ///
   /// In en, this message translates to:
@@ -889,12 +781,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Limited'**
   String get commonLimited;
-
-  /// English UI text for commonLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading…'**
-  String get commonLoading;
 
   /// English UI text for commonNotConnected.
   ///
@@ -920,12 +806,6 @@ abstract class AppLocalizations {
   /// **'Online'**
   String get commonOnline;
 
-  /// English UI text for commonOpening.
-  ///
-  /// In en, this message translates to:
-  /// **'Opening…'**
-  String get commonOpening;
-
   /// English UI text for commonRetry.
   ///
   /// In en, this message translates to:
@@ -943,12 +823,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{title}. {body}'**
   String commonTitleAndBody(String title, String body);
-
-  /// English UI text for commonTitleAndSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{title}, {subtitle}'**
-  String commonTitleAndSubtitle(String title, String subtitle);
 
   /// English UI text for commonUnavailable.
   ///
@@ -968,35 +842,11 @@ abstract class AppLocalizations {
   /// **'Wi-Fi'**
   String get commonWifi;
 
-  /// English UI text for currentMilliamps.
-  ///
-  /// In en, this message translates to:
-  /// **'{value} mA'**
-  String currentMilliamps(int value);
-
-  /// English UI text for currentMilliampsUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'-- mA'**
-  String get currentMilliampsUnavailable;
-
   /// English UI text for desktopActivateWindow.
   ///
   /// In en, this message translates to:
   /// **'Activate {windowTitle}'**
   String desktopActivateWindow(String windowTitle);
-
-  /// English UI text for desktopAudioOutputDevicesDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose where desktop audio plays.'**
-  String get desktopAudioOutputDevicesDescription;
-
-  /// English UI text for desktopAudioOutputDevicesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Output devices'**
-  String get desktopAudioOutputDevicesTitle;
 
   /// English UI text for desktopAudioOutputDevicesUnavailable.
   ///
@@ -1016,101 +866,11 @@ abstract class AppLocalizations {
   /// **'Application audio is unavailable.'**
   String get desktopApplicationAudioUnavailable;
 
-  /// English UI text for desktopApplicationSearchResults.
-  ///
-  /// In en, this message translates to:
-  /// **'{visible} of {total} applications'**
-  String desktopApplicationSearchResults(int visible, int total);
-
   /// Heading for the dedicated row of recently opened launcher applications.
   ///
   /// In en, this message translates to:
   /// **'Suggested'**
   String get desktopApplicationSuggestionsTitle;
-
-  /// English UI text for desktopApplicationVolumeDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust audio for individual applications.'**
-  String get desktopApplicationVolumeDescription;
-
-  /// You profile settings: settingsNavigationYou.
-  ///
-  /// In en, this message translates to:
-  /// **'You'**
-  String get settingsNavigationYou;
-
-  /// You profile settings: settingsYouDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Make this space yours.'**
-  String get settingsYouDescription;
-
-  /// You profile settings: settingsYouPreview.
-  ///
-  /// In en, this message translates to:
-  /// **'Your profile on the dashboard'**
-  String get settingsYouPreview;
-
-  /// You profile settings: settingsYouChoosePhoto.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose photo'**
-  String get settingsYouChoosePhoto;
-
-  /// You profile settings: settingsYouDefaultPhoto.
-  ///
-  /// In en, this message translates to:
-  /// **'Use default avatar'**
-  String get settingsYouDefaultPhoto;
-
-  /// You profile settings: settingsYouDisplayName.
-  ///
-  /// In en, this message translates to:
-  /// **'Display name'**
-  String get settingsYouDisplayName;
-
-  /// You profile settings: settingsYouNameHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave this empty to use your account name.'**
-  String get settingsYouNameHint;
-
-  /// You profile settings: settingsYouAccountName.
-  ///
-  /// In en, this message translates to:
-  /// **'Use account name'**
-  String get settingsYouAccountName;
-
-  /// You profile settings: settingsYouSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Save name'**
-  String get settingsYouSave;
-
-  /// You profile settings: settingsYouSaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Name saved.'**
-  String get settingsYouSaved;
-
-  /// You profile settings: settingsYouImageError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not use that photo. Choose a PNG, JPEG, WebP, GIF or BMP image under 16 MB.'**
-  String get settingsYouImageError;
-
-  /// You profile settings: settingsYouSaveError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not save your profile. Please try again.'**
-  String get settingsYouSaveError;
-
-  /// You profile settings: settingsYouLoadError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load your profile.'**
-  String get settingsYouLoadError;
 
   /// Fallback user name in the dashboard when the session has no account name.
   ///
@@ -1124,53 +884,17 @@ abstract class AppLocalizations {
   /// **'Mixer'**
   String get desktopMixerTitle;
 
-  /// English UI text for desktopApplicationVolumeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Application volume'**
-  String get desktopApplicationVolumeTitle;
-
-  /// English UI text for desktopApplicationsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Applications'**
-  String get desktopApplicationsTitle;
-
-  /// English UI text for desktopChooseWallpaper.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose wallpaper'**
-  String get desktopChooseWallpaper;
-
   /// English UI text for desktopClearApplicationSearch.
   ///
   /// In en, this message translates to:
   /// **'Clear application search'**
   String get desktopClearApplicationSearch;
 
-  /// English UI text for desktopCloseApplicationAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Close application volume'**
-  String get desktopCloseApplicationAudio;
-
-  /// English UI text for desktopCloseAudioOutputDevices.
-  ///
-  /// In en, this message translates to:
-  /// **'Close output devices'**
-  String get desktopCloseAudioOutputDevices;
-
   /// English UI text for desktopConnectDevice.
   ///
   /// In en, this message translates to:
   /// **'Connect {deviceName}'**
   String desktopConnectDevice(String deviceName);
-
-  /// English UI text for desktopDashboardTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Dashboard'**
-  String get desktopDashboardTitle;
 
   /// English UI text for desktopDisconnectDevice.
   ///
@@ -1189,12 +913,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Turn on Bluetooth to see devices.'**
   String get desktopEnableBluetoothForDevices;
-
-  /// English UI text for desktopFeatureAvailability.
-  ///
-  /// In en, this message translates to:
-  /// **'{feature}: {availability}'**
-  String desktopFeatureAvailability(String feature, String availability);
 
   /// English UI text for desktopGpuLabel.
   ///
@@ -1219,12 +937,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Low'**
   String get desktopGpuPresetLow;
-
-  /// English UI text for desktopInstalledApplications.
-  ///
-  /// In en, this message translates to:
-  /// **'Installed applications: {count}'**
-  String desktopInstalledApplications(int count);
 
   /// English UI text for desktopLaunchApplication.
   ///
@@ -1255,12 +967,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No applications found'**
   String get desktopNoApplicationsFound;
-
-  /// English UI text for desktopOpenApplicationAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Open application volume'**
-  String get desktopOpenApplicationAudio;
 
   /// English UI text for desktopOpenNotificationCenter.
   ///
@@ -1315,18 +1021,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Power modes are unavailable.'**
   String get desktopPowerModesUnavailable;
-
-  /// English UI text for desktopRefreshApplicationAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh application audio'**
-  String get desktopRefreshApplicationAudio;
-
-  /// English UI text for desktopRefreshAudioOutputDevices.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh output devices'**
-  String get desktopRefreshAudioOutputDevices;
 
   /// English UI text for desktopRefreshBluetooth.
   ///
@@ -1496,12 +1190,6 @@ abstract class AppLocalizations {
   /// **'Enter your password to unlock this desktop session.'**
   String get lockDesktopPromptDescription;
 
-  /// English UI text for lockHideOnScreenKeyboard.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide on-screen keyboard'**
-  String get lockHideOnScreenKeyboard;
-
   /// Android's lock screen line while plugged in and full.
   ///
   /// In en, this message translates to:
@@ -1520,12 +1208,6 @@ abstract class AppLocalizations {
   /// **'{percent}% • Charging rapidly'**
   String lockIndicationChargingRapidly(int percent);
 
-  /// Android's lock screen line while charging slowly (keyguard_plugged_in_charging_slowly).
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% • Charging slowly'**
-  String lockIndicationChargingSlowly(int percent);
-
   /// Android's lock screen line while charging wirelessly (keyguard_plugged_in_wireless).
   ///
   /// In en, this message translates to:
@@ -1543,12 +1225,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{percent}% • Charging rapidly • Full in {time}'**
   String lockIndicationChargingRapidlyTime(int percent, String time);
-
-  /// Android's lock screen line while charging slowly, with the time to full.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% • Charging slowly • Full in {time}'**
-  String lockIndicationChargingSlowlyTime(int percent, String time);
 
   /// Android's lock screen line while charging wirelessly, with the time to full.
   ///
@@ -1586,47 +1262,11 @@ abstract class AppLocalizations {
   /// **'Swipe up to open'**
   String get lockIndicationSwipeUp;
 
-  /// English UI text for lockKeyboardBackspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Backspace'**
-  String get lockKeyboardBackspace;
-
-  /// English UI text for lockKeyboardLetters.
-  ///
-  /// In en, this message translates to:
-  /// **'Letters'**
-  String get lockKeyboardLetters;
-
-  /// English UI text for lockKeyboardShift.
-  ///
-  /// In en, this message translates to:
-  /// **'Shift'**
-  String get lockKeyboardShift;
-
-  /// English UI text for lockKeyboardSpace.
-  ///
-  /// In en, this message translates to:
-  /// **'Space'**
-  String get lockKeyboardSpace;
-
-  /// English UI text for lockKeyboardSymbols.
-  ///
-  /// In en, this message translates to:
-  /// **'Symbols'**
-  String get lockKeyboardSymbols;
-
   /// English UI text for lockMetricUnavailable.
   ///
   /// In en, this message translates to:
   /// **'--'**
   String get lockMetricUnavailable;
-
-  /// English UI text for lockOnScreenKeyboard.
-  ///
-  /// In en, this message translates to:
-  /// **'On-screen keyboard'**
-  String get lockOnScreenKeyboard;
 
   /// English UI text for lockPamVerified.
   ///
@@ -1658,12 +1298,6 @@ abstract class AppLocalizations {
   /// **'Please wait…'**
   String get lockPleaseWait;
 
-  /// English UI text for lockPressEnter.
-  ///
-  /// In en, this message translates to:
-  /// **'Press Enter to unlock'**
-  String get lockPressEnter;
-
   /// English UI text for lockRetryInSeconds.
   ///
   /// In en, this message translates to:
@@ -1675,12 +1309,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Desktop lock screen'**
   String get lockScreenSemanticsLabel;
-
-  /// English UI text for lockShowOnScreenKeyboard.
-  ///
-  /// In en, this message translates to:
-  /// **'Show on-screen keyboard'**
-  String get lockShowOnScreenKeyboard;
 
   /// English UI text for lockSignInSemantics.
   ///
@@ -1766,35 +1394,11 @@ abstract class AppLocalizations {
   /// **'Previous track'**
   String get mediaPrevious;
 
-  /// English UI text for metricAverage.
-  ///
-  /// In en, this message translates to:
-  /// **'AVG'**
-  String get metricAverage;
-
   /// English UI text for metricCpu.
   ///
   /// In en, this message translates to:
   /// **'CPU'**
   String get metricCpu;
-
-  /// English UI text for metricMaximum.
-  ///
-  /// In en, this message translates to:
-  /// **'MAX'**
-  String get metricMaximum;
-
-  /// English UI text for metricMinimum.
-  ///
-  /// In en, this message translates to:
-  /// **'MIN'**
-  String get metricMinimum;
-
-  /// English UI text for metricNow.
-  ///
-  /// In en, this message translates to:
-  /// **'NOW'**
-  String get metricNow;
 
   /// English UI text for monthApril.
   ///
@@ -2004,12 +1608,6 @@ abstract class AppLocalizations {
   /// **'On lock screen'**
   String get notificationsOnLockScreen;
 
-  /// English UI text for notificationsPreviewApplicationOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'App only'**
-  String get notificationsPreviewApplicationOnly;
-
   /// English UI text for notificationsPreviewFull.
   ///
   /// In en, this message translates to:
@@ -2076,12 +1674,6 @@ abstract class AppLocalizations {
   /// **'Caps lock'**
   String get oskCapsLock;
 
-  /// English UI text for oskControlKey.
-  ///
-  /// In en, this message translates to:
-  /// **'CTRL'**
-  String get oskControlKey;
-
   /// English UI text for oskEnter.
   ///
   /// In en, this message translates to:
@@ -2142,53 +1734,11 @@ abstract class AppLocalizations {
   /// **'{outputName} brightness'**
   String outputBrightnessSemantics(String outputName);
 
-  /// Accessible label for an output gamma-LUT dimming slider.
-  ///
-  /// In en, this message translates to:
-  /// **'{outputName} software dimming'**
-  String outputSoftwareDimmingSemantics(String outputName);
-
-  /// Label for an output that has no usable DRM gamma LUT.
-  ///
-  /// In en, this message translates to:
-  /// **'{outputName} software dimming (unavailable)'**
-  String outputSoftwareDimmingUnavailable(String outputName);
-
   /// English UI text for outputVolumeSemantics.
   ///
   /// In en, this message translates to:
   /// **'Output volume'**
   String get outputVolumeSemantics;
-
-  /// Volume slider label for music, video and games.
-  ///
-  /// In en, this message translates to:
-  /// **'Media'**
-  String get volumeRoleMedia;
-
-  /// Volume slider label for notification sounds.
-  ///
-  /// In en, this message translates to:
-  /// **'Notifications'**
-  String get volumeRoleNotifications;
-
-  /// Volume slider label for the incoming call ringtone.
-  ///
-  /// In en, this message translates to:
-  /// **'Ringtone'**
-  String get volumeRoleRingtone;
-
-  /// Volume slider label for alarm sounds.
-  ///
-  /// In en, this message translates to:
-  /// **'Alarms'**
-  String get volumeRoleAlarms;
-
-  /// Volume slider label for the voice during calls.
-  ///
-  /// In en, this message translates to:
-  /// **'Calls'**
-  String get volumeRoleCalls;
 
   /// Button that shows the volume sliders for media, notifications, ringtone, alarms and calls.
   ///
@@ -3354,12 +2904,6 @@ abstract class AppLocalizations {
   /// **'Restart the computer?'**
   String get powerConfirmRestartTitle;
 
-  /// English UI text for powerDelayNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'An application may briefly delay sleep or shutdown: {details}'**
-  String powerDelayNotice(String details);
-
   /// English UI text for powerPermissionDenied.
   ///
   /// In en, this message translates to:
@@ -3437,12 +2981,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{watts} W'**
   String powerWatts(int watts);
-
-  /// English UI text for powerWattsDecimal.
-  ///
-  /// In en, this message translates to:
-  /// **'{watts} W'**
-  String powerWattsDecimal(String watts);
 
   /// Quick Settings toggle that is on while the screen follows the orientation sensor.
   ///
@@ -3527,12 +3065,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap a network to connect'**
   String get quickSettingsWifiHint;
-
-  /// Switch in the phone's Wi-Fi dialog that turns Wi-Fi on or off.
-  ///
-  /// In en, this message translates to:
-  /// **'Use Wi-Fi'**
-  String get quickSettingsUseWifi;
 
   /// Row at the end of the phone's Wi-Fi dialog that opens the Wi-Fi page in Phone Settings.
   ///
@@ -3690,233 +3222,11 @@ abstract class AppLocalizations {
   /// **'Battery saver'**
   String get quickSettingsBatterySaver;
 
-  /// English UI text for quickSettingsClose.
-  ///
-  /// In en, this message translates to:
-  /// **'Close quick settings'**
-  String get quickSettingsClose;
-
-  /// English UI text for quickSettingsControls.
-  ///
-  /// In en, this message translates to:
-  /// **'Controls'**
-  String get quickSettingsControls;
-
   /// English UI text for quickSettingsHighPerformance.
   ///
   /// In en, this message translates to:
   /// **'High performance'**
   String get quickSettingsHighPerformance;
-
-  /// English UI text for quickSettingsKeyboard.
-  ///
-  /// In en, this message translates to:
-  /// **'Keyboard'**
-  String get quickSettingsKeyboard;
-
-  /// English UI text for quickSettingsNormal.
-  ///
-  /// In en, this message translates to:
-  /// **'Normal'**
-  String get quickSettingsNormal;
-
-  /// English UI text for quickSettingsNotificationsCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Notifications · {count}'**
-  String quickSettingsNotificationsCount(int count);
-
-  /// English UI text for quickSettingsOneAppActive.
-  ///
-  /// In en, this message translates to:
-  /// **'One application active'**
-  String get quickSettingsOneAppActive;
-
-  /// English UI text for quickSettingsOpenDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Open {title} details'**
-  String quickSettingsOpenDetails(String title);
-
-  /// English UI text for quickSettingsOpenOnScreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Open on-screen keyboard'**
-  String get quickSettingsOpenOnScreen;
-
-  /// English UI text for quickSettingsPerformance.
-  ///
-  /// In en, this message translates to:
-  /// **'Performance'**
-  String get quickSettingsPerformance;
-
-  /// English UI text for quickSettingsSettingsUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Settings are unavailable.'**
-  String get quickSettingsSettingsUnavailable;
-
-  /// English UI text for quickSettingsSilent.
-  ///
-  /// In en, this message translates to:
-  /// **'Silent'**
-  String get quickSettingsSilent;
-
-  /// Second explanatory paragraph on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'Flutter is not an overlay placed on top of another compositor. It is part of the compositor’s foundation.'**
-  String get settingsAboutArchitecture;
-
-  /// Larks's founding belief, shown prominently on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'Origin does not have to dictate purpose.'**
-  String get settingsAboutBelief;
-
-  /// Collaboration credit on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'Built in continuous collaboration with AI models, mostly Sol 6.1 and Opus 5.5.'**
-  String get settingsAboutCollaboration;
-
-  /// Uppercase label above the creator's name on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'CONCEIVED, DIRECTED & TESTED BY'**
-  String get settingsAboutCreditLabel;
-
-  /// The credited creator of Larks.
-  ///
-  /// In en, this message translates to:
-  /// **'Doctor Logix'**
-  String get settingsAboutCreditName;
-
-  /// Primary explanation of Larks on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks gives Flutter a different life. It owns the desktop scene itself: the shell, its motion, and the composition of Wayland applications.'**
-  String get settingsAboutDescription;
-
-  /// Accessibility label for the large Larks wordmark on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks wordmark'**
-  String get settingsAboutLogoSemanticsLabel;
-
-  /// Accessibility label for the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'About Larks'**
-  String get settingsAboutPageSemanticsLabel;
-
-  /// Larks's product tagline on the Settings About page.
-  ///
-  /// In en, this message translates to:
-  /// **'A Flutter-native Wayland compositor.'**
-  String get settingsAboutTagline;
-
-  /// English UI text for settingsAccentPickerRouteLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell accent color picker'**
-  String get settingsAccentPickerRouteLabel;
-
-  /// English UI text for settingsAccentPickerWheelLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell accent color'**
-  String get settingsAccentPickerWheelLabel;
-
-  /// English UI text for settingsAnimateLockScreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Animate lock screen'**
-  String get settingsAnimateLockScreen;
-
-  /// English UI text for settingsAnimateLockScreenDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Use a short desktop entrance animation while security input remains active immediately.'**
-  String get settingsAnimateLockScreenDescription;
-
-  /// English UI text for settingsAnimationSpeed.
-  ///
-  /// In en, this message translates to:
-  /// **'Animation speed'**
-  String get settingsAnimationSpeed;
-
-  /// English UI text for settingsAnimationSpeedValue.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% speed'**
-  String settingsAnimationSpeedValue(int percent);
-
-  /// English UI text for settingsAnimationsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose close effects and tune how quickly shell surfaces move.'**
-  String get settingsAnimationsDescription;
-
-  /// English UI text for settingsAnimationsSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Animations'**
-  String get settingsAnimationsSection;
-
-  /// English UI text for settingsAnimationsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Motion that matches your desktop.'**
-  String get settingsAnimationsTitle;
-
-  /// Explanation that shell appearance changes are applied immediately.
-  ///
-  /// In en, this message translates to:
-  /// **'Changes made here are reflected across the desktop in real time.'**
-  String get settingsAppearanceDescription;
-
-  /// Uppercase label for the appearance settings section.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get settingsAppearanceSection;
-
-  /// Heading introducing personalization controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Make the desktop feel like yours.'**
-  String get settingsAppearanceTitle;
-
-  /// English UI text for settingsApplicationAudioDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust active audio streams independently.'**
-  String get settingsApplicationAudioDescription;
-
-  /// English UI text for settingsApplicationAudioTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Application audio'**
-  String get settingsApplicationAudioTitle;
-
-  /// Search category for appearance settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get settingsApplicationCategoryAppearance;
-
-  /// Search category used to find the Settings application.
-  ///
-  /// In en, this message translates to:
-  /// **'Preferences'**
-  String get settingsApplicationCategoryPreferences;
-
-  /// Search category for system-level settings.
-  ///
-  /// In en, this message translates to:
-  /// **'System'**
-  String get settingsApplicationCategorySystem;
 
   /// Accessibility label for the complete Settings application.
   ///
@@ -3930,737 +3240,11 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsApplicationTitle;
 
-  /// English UI text for settingsAudioDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Control the master output and individual application streams.'**
-  String get settingsAudioDescription;
-
-  /// English UI text for settingsAudioSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio'**
-  String get settingsAudioSection;
-
-  /// English UI text for settingsAudioTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio for the whole desktop.'**
-  String get settingsAudioTitle;
-
-  /// English UI text for settingsAudioUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Application audio is unavailable.'**
-  String get settingsAudioUnavailable;
-
-  /// English UI text for settingsAutomaticDisplayPowerDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn displays off after a period of inactivity.'**
-  String get settingsAutomaticDisplayPowerDescription;
-
-  /// English UI text for settingsAutomaticDisplayPowerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic display power'**
-  String get settingsAutomaticDisplayPowerTitle;
-
-  /// English UI text for settingsAutomaticDisplayPowerToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn displays off automatically'**
-  String get settingsAutomaticDisplayPowerToggle;
-
-  /// English UI text for settingsAutomaticDisplayPowerToggleDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Power down connected displays after inactivity.'**
-  String get settingsAutomaticDisplayPowerToggleDescription;
-
-  /// Title for the coordinated idle lock, display power, and suspend settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic idle actions'**
-  String get settingsAutomaticIdleTitle;
-
-  /// Title for physical power button behavior settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Power button'**
-  String get settingsPowerButtonTitle;
-
-  /// Label for the physical power button action selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Action'**
-  String get settingsPowerButtonAction;
-
-  /// Explanation for the physical power button action selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what happens when you press the physical power button.'**
-  String get settingsPowerButtonDescription;
-
-  /// Power button action that suspends the system.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend'**
-  String get settingsPowerButtonSuspend;
-
-  /// Power button action that hibernates the system.
-  ///
-  /// In en, this message translates to:
-  /// **'Hibernate'**
-  String get settingsPowerButtonHibernate;
-
-  /// Disabled persisted hibernate action when hibernation is unavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Hibernate (unavailable)'**
-  String get settingsPowerButtonHibernateUnavailable;
-
-  /// Power button action that toggles compositor-owned display power.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn off displays (DPMS)'**
-  String get settingsPowerButtonDpms;
-
-  /// Power button action that powers off the system.
-  ///
-  /// In en, this message translates to:
-  /// **'Power off'**
-  String get settingsPowerButtonPowerOff;
-
-  /// Toggle for automatically locking the session after inactivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock automatically'**
-  String get settingsAutomaticLockToggle;
-
-  /// Description for automatic session locking.
-  ///
-  /// In en, this message translates to:
-  /// **'Show the lock screen and require authentication after inactivity.'**
-  String get settingsAutomaticLockToggleDescription;
-
-  /// Toggle for automatically suspending the system after inactivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend automatically'**
-  String get settingsAutomaticSuspendToggle;
-
-  /// Description for automatic system suspend.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep the session in memory and enter low power after extended inactivity.'**
-  String get settingsAutomaticSuspendToggleDescription;
-
-  /// Label for choosing the kernel memory sleep mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend mode'**
-  String get settingsSuspendMode;
-
-  /// Explanation for the kernel memory sleep mode selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how Linux keeps memory powered. This applies to every suspend while Larks is active.'**
-  String get settingsSuspendModeDescription;
-
-  /// Friendly label for the Linux s2idle memory sleep mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend to idle (s2idle)'**
-  String get settingsSuspendModeS2idle;
-
-  /// Friendly label for the Linux shallow memory sleep mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Standby (shallow)'**
-  String get settingsSuspendModeShallow;
-
-  /// Friendly label for the Linux deep memory sleep mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend to RAM (deep)'**
-  String get settingsSuspendModeDeep;
-
-  /// Disabled suspend mode selector value when Linux exposes no memory sleep mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable'**
-  String get settingsSuspendModeUnavailable;
-
   /// English UI text for settingsAvailable.
   ///
   /// In en, this message translates to:
   /// **'Available'**
   String get settingsAvailable;
-
-  /// English UI text for settingsAvailableNetworksDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Nearby and saved Wi-Fi networks.'**
-  String get settingsAvailableNetworksDescription;
-
-  /// English UI text for settingsAvailableNetworksTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Available networks'**
-  String get settingsAvailableNetworksTitle;
-
-  /// Label for a battery's completed charge-cycle count.
-  ///
-  /// In en, this message translates to:
-  /// **'Charge cycles'**
-  String get settingsBatteryChargeCycles;
-
-  /// Label for the battery charge end-threshold value.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop'**
-  String get settingsBatteryChargeEnd;
-
-  /// Accessibility label for the battery percentage indicator.
-  ///
-  /// In en, this message translates to:
-  /// **'Charge level'**
-  String get settingsBatteryChargeLevel;
-
-  /// Toggle label for UPower battery charge-threshold support.
-  ///
-  /// In en, this message translates to:
-  /// **'Charge limit'**
-  String get settingsBatteryChargeLimit;
-
-  /// Fallback description for the battery charge-limit toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Limit the full charge level to reduce battery wear.'**
-  String get settingsBatteryChargeLimitDescription;
-
-  /// Charge-limit description when the system exposes only an end threshold.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop charging at {percent}% to reduce battery wear.'**
-  String settingsBatteryChargeLimitEndDescription(int percent);
-
-  /// Explanation that UPower exposes threshold levels without setters.
-  ///
-  /// In en, this message translates to:
-  /// **'Threshold levels are supplied by the system and are read-only in UPower.'**
-  String get settingsBatteryChargeLimitLevelsReadOnly;
-
-  /// Charge-limit description for firmware-optimized charging.
-  ///
-  /// In en, this message translates to:
-  /// **'Let the firmware choose a battery-preserving charging pattern.'**
-  String get settingsBatteryChargeLimitOptimizedDescription;
-
-  /// Charge-limit description when start and end thresholds are available.
-  ///
-  /// In en, this message translates to:
-  /// **'Resume charging below {start}% and stop at {end}% to reduce battery wear.'**
-  String settingsBatteryChargeLimitStartEndDescription(int start, int end);
-
-  /// Label for the battery charge start-threshold value.
-  ///
-  /// In en, this message translates to:
-  /// **'Start'**
-  String get settingsBatteryChargeStart;
-
-  /// Battery status shown for critical and action warning levels.
-  ///
-  /// In en, this message translates to:
-  /// **'Critical battery'**
-  String get settingsBatteryCritical;
-
-  /// Label for the native UPower battery device path.
-  ///
-  /// In en, this message translates to:
-  /// **'Device'**
-  String get settingsBatteryDevice;
-
-  /// Compact battery time estimate with hours and minutes.
-  ///
-  /// In en, this message translates to:
-  /// **'{hours} h {minutes} min'**
-  String settingsBatteryDuration(int hours, int minutes);
-
-  /// UPower empty-battery state.
-  ///
-  /// In en, this message translates to:
-  /// **'Empty'**
-  String get settingsBatteryEmpty;
-
-  /// Battery capability label for firmware-managed optimized charging.
-  ///
-  /// In en, this message translates to:
-  /// **'Firmware optimized'**
-  String get settingsBatteryFirmwareOptimized;
-
-  /// Label for current full battery energy compared with design energy.
-  ///
-  /// In en, this message translates to:
-  /// **'Full capacity'**
-  String get settingsBatteryFullCapacity;
-
-  /// Current full battery energy followed by design energy.
-  ///
-  /// In en, this message translates to:
-  /// **'{full} / {design} Wh'**
-  String settingsBatteryFullCapacityValue(String full, String design);
-
-  /// UPower fully charged battery state.
-  ///
-  /// In en, this message translates to:
-  /// **'Fully charged'**
-  String get settingsBatteryFullyCharged;
-
-  /// Label for battery full capacity as a percentage of design capacity.
-  ///
-  /// In en, this message translates to:
-  /// **'Health'**
-  String get settingsBatteryHealth;
-
-  /// Title for the UPower battery information and controls section.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery information'**
-  String get settingsBatteryInformationTitle;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Lead acid'**
-  String get settingsBatteryLeadAcid;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Lithium ion'**
-  String get settingsBatteryLithiumIon;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Lithium iron phosphate'**
-  String get settingsBatteryLithiumIronPhosphate;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Lithium polymer'**
-  String get settingsBatteryLithiumPolymer;
-
-  /// Loading message shown while querying UPower.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading battery information…'**
-  String get settingsBatteryLoading;
-
-  /// Battery status shown for UPower's low warning level.
-  ///
-  /// In en, this message translates to:
-  /// **'Low battery'**
-  String get settingsBatteryLow;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Nickel cadmium'**
-  String get settingsBatteryNickelCadmium;
-
-  /// Battery chemistry label.
-  ///
-  /// In en, this message translates to:
-  /// **'Nickel metal hydride'**
-  String get settingsBatteryNickelMetalHydride;
-
-  /// Empty state shown when UPower reports no system battery.
-  ///
-  /// In en, this message translates to:
-  /// **'No system battery was detected.'**
-  String get settingsBatteryNoSystemBattery;
-
-  /// UPower source status when external power is disconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'On battery'**
-  String get settingsBatteryOnBatteryPower;
-
-  /// UPower pending-charge battery state.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting to charge'**
-  String get settingsBatteryPendingCharge;
-
-  /// UPower pending-discharge battery state.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting to discharge'**
-  String get settingsBatteryPendingDischarge;
-
-  /// UPower source status when external power is connected.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugged in'**
-  String get settingsBatteryPluggedIn;
-
-  /// Label for the current UPower battery energy rate in watts.
-  ///
-  /// In en, this message translates to:
-  /// **'Power rate'**
-  String get settingsBatteryPowerRate;
-
-  /// Status shown while refreshing UPower battery information.
-  ///
-  /// In en, this message translates to:
-  /// **'Refreshing…'**
-  String get settingsBatteryRefreshing;
-
-  /// Label for a battery serial number.
-  ///
-  /// In en, this message translates to:
-  /// **'Serial'**
-  String get settingsBatterySerial;
-
-  /// Error shown when the UPower system D-Bus service cannot be reached.
-  ///
-  /// In en, this message translates to:
-  /// **'UPower battery information is unavailable.'**
-  String get settingsBatteryServiceUnavailable;
-
-  /// Label for currently stored battery energy.
-  ///
-  /// In en, this message translates to:
-  /// **'Stored energy'**
-  String get settingsBatteryStoredEnergy;
-
-  /// Label for battery chemistry.
-  ///
-  /// In en, this message translates to:
-  /// **'Technology'**
-  String get settingsBatteryTechnology;
-
-  /// Label for battery temperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Temperature'**
-  String get settingsBatteryTemperature;
-
-  /// Label for UPower's estimated time until the battery is empty.
-  ///
-  /// In en, this message translates to:
-  /// **'Time remaining'**
-  String get settingsBatteryTimeRemaining;
-
-  /// Label for UPower's estimated time until the battery is full.
-  ///
-  /// In en, this message translates to:
-  /// **'Time to full'**
-  String get settingsBatteryTimeToFull;
-
-  /// Fallback name for a battery without vendor, model, or native path.
-  ///
-  /// In en, this message translates to:
-  /// **'System battery'**
-  String get settingsBatteryUnknownDevice;
-
-  /// Error shown after a UPower refresh or charge-limit operation fails.
-  ///
-  /// In en, this message translates to:
-  /// **'UPower could not refresh or change the battery settings.'**
-  String get settingsBatteryUpdateFailed;
-
-  /// Label for current battery voltage.
-  ///
-  /// In en, this message translates to:
-  /// **'Voltage'**
-  String get settingsBatteryVoltage;
-
-  /// Battery energy value in watt-hours.
-  ///
-  /// In en, this message translates to:
-  /// **'{value} Wh'**
-  String settingsBatteryWattHours(String value);
-
-  /// English UI text for settingsBackdropBlur.
-  ///
-  /// In en, this message translates to:
-  /// **'Backdrop blur'**
-  String get settingsBackdropBlur;
-
-  /// Explanation and performance guidance for compositor backdrop blur.
-  ///
-  /// In en, this message translates to:
-  /// **'Soften content behind translucent windows and panels. Higher quality uses more GPU.'**
-  String get settingsBackdropBlurDescription;
-
-  /// Toggle label for compositor backdrop blur.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable backdrop blur'**
-  String get settingsBackdropBlurEnabled;
-
-  /// Description of the compositor backdrop blur toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Blur only where transparent content can reveal the desktop beneath it.'**
-  String get settingsBackdropBlurEnabledDescription;
-
-  /// Slider label for the compositor backdrop blur quality level.
-  ///
-  /// In en, this message translates to:
-  /// **'Blur quality'**
-  String get settingsBackdropBlurIntensity;
-
-  /// Lowest-quality, fastest compositor backdrop blur level.
-  ///
-  /// In en, this message translates to:
-  /// **'Shitty'**
-  String get settingsBackdropBlurLevelShitty;
-
-  /// Fast compositor backdrop blur level.
-  ///
-  /// In en, this message translates to:
-  /// **'Fast'**
-  String get settingsBackdropBlurLevelFast;
-
-  /// Good-quality compositor backdrop blur level.
-  ///
-  /// In en, this message translates to:
-  /// **'Good'**
-  String get settingsBackdropBlurLevelGood;
-
-  /// Highest-quality compositor backdrop blur level.
-  ///
-  /// In en, this message translates to:
-  /// **'Best'**
-  String get settingsBackdropBlurLevelBest;
-
-  /// Slider label for the strict final-composition pixel alpha threshold above which backdrop blur is rendered.
-  ///
-  /// In en, this message translates to:
-  /// **'Minimum pixel opacity for blur'**
-  String get settingsBackdropBlurOpacityThreshold;
-
-  /// Dark or light appearance for glass surfaces.
-  ///
-  /// In en, this message translates to:
-  /// **'Glass appearance'**
-  String get settingsGlassAppearance;
-
-  /// Opacity of Larks shell surfaces: launcher, Dashboard, taskbar and top cards.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell glass opacity'**
-  String get settingsGlassShellOpacity;
-
-  /// Opacity of compatible application window backgrounds; other applications and foreground controls are unaffected.
-  ///
-  /// In en, this message translates to:
-  /// **'Window glass opacity'**
-  String get settingsGlassWindowOpacity;
-
-  /// Opacity of glass sidebars and toolbars within compatible applications, independent of shell and window background opacity.
-  ///
-  /// In en, this message translates to:
-  /// **'App panels opacity'**
-  String get settingsGlassAppPanelOpacity;
-
-  /// Title for choosing the visual material behind translucent shell surfaces.
-  ///
-  /// In en, this message translates to:
-  /// **'Transparency material'**
-  String get settingsTransparencyTitle;
-
-  /// Title for shell typography appearance settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Typography'**
-  String get settingsTypographyTitle;
-
-  /// Transparency material choice that disables backdrop processing.
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get settingsTransparencyOff;
-
-  /// Transparency material choice for the existing backdrop blur.
-  ///
-  /// In en, this message translates to:
-  /// **'Blur'**
-  String get settingsTransparencyBlur;
-
-  /// Transparency material choice for Larks's native glass effect.
-  ///
-  /// In en, this message translates to:
-  /// **'Glass'**
-  String get settingsTransparencyGlass;
-
-  /// Description of the disabled transparency material.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave translucent surfaces clear without processing the desktop behind them.'**
-  String get settingsTransparencyOffDescription;
-
-  /// Description of the existing blur material.
-  ///
-  /// In en, this message translates to:
-  /// **'Use Larks’s current fast Gaussian backdrop blur.'**
-  String get settingsTransparencyBlurDescription;
-
-  /// Description of the native glass material.
-  ///
-  /// In en, this message translates to:
-  /// **'Refract the sharp desktop through a frosted, accent-tinted lens with directional edge lighting.'**
-  String get settingsTransparencyGlassDescription;
-
-  /// Glass setting controlling the backdrop blur radius.
-  ///
-  /// In en, this message translates to:
-  /// **'Frost'**
-  String get settingsGlassFrost;
-
-  /// Glass setting controlling intermediate texture resolution.
-  ///
-  /// In en, this message translates to:
-  /// **'Render quality'**
-  String get settingsGlassQuality;
-
-  /// Glass setting controlling the width of the refractive edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Optical thickness'**
-  String get settingsGlassThickness;
-
-  /// Glass setting controlling background displacement.
-  ///
-  /// In en, this message translates to:
-  /// **'Refraction'**
-  String get settingsGlassRefraction;
-
-  /// Glass setting controlling chromatic separation.
-  ///
-  /// In en, this message translates to:
-  /// **'Color dispersion'**
-  String get settingsGlassDispersion;
-
-  /// Glass setting controlling backdrop color saturation.
-  ///
-  /// In en, this message translates to:
-  /// **'Saturation'**
-  String get settingsGlassSaturation;
-
-  /// Glass setting controlling how much of the shell accent is mixed into the material.
-  ///
-  /// In en, this message translates to:
-  /// **'Accent tint'**
-  String get settingsGlassAccentTint;
-
-  /// Glass setting controlling adaptive brightening or darkening.
-  ///
-  /// In en, this message translates to:
-  /// **'Luminosity'**
-  String get settingsGlassBrightness;
-
-  /// Glass setting controlling the angle of the simulated key light.
-  ///
-  /// In en, this message translates to:
-  /// **'Light direction'**
-  String get settingsGlassLightAngle;
-
-  /// Glass setting controlling directional lighting strength.
-  ///
-  /// In en, this message translates to:
-  /// **'Light intensity'**
-  String get settingsGlassLightIntensity;
-
-  /// Glass setting controlling rim and caustic highlights.
-  ///
-  /// In en, this message translates to:
-  /// **'Edge shine'**
-  String get settingsGlassEdgeStrength;
-
-  /// English UI text for settingsBackdropDimming.
-  ///
-  /// In en, this message translates to:
-  /// **'Backdrop dimming'**
-  String get settingsBackdropDimming;
-
-  /// English UI text for settingsBarGeometryDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust the space reserved for the desktop system bar.'**
-  String get settingsBarGeometryDescription;
-
-  /// English UI text for settingsBarGeometryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'System bar geometry'**
-  String get settingsBarGeometryTitle;
-
-  /// English UI text for settingsBarThickness.
-  ///
-  /// In en, this message translates to:
-  /// **'Bar thickness'**
-  String get settingsBarThickness;
-
-  /// English UI text for settingsBluetoothAdapterDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Current adapter'**
-  String get settingsBluetoothAdapterDescription;
-
-  /// English UI text for settingsBluetoothDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage the radio and connect paired or nearby devices.'**
-  String get settingsBluetoothDescription;
-
-  /// English UI text for settingsBluetoothDevicesDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Paired and nearby Bluetooth devices.'**
-  String get settingsBluetoothDevicesDescription;
-
-  /// English UI text for settingsBluetoothDevicesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Devices'**
-  String get settingsBluetoothDevicesTitle;
-
-  /// English UI text for settingsBluetoothEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Bluetooth enabled'**
-  String get settingsBluetoothEnabled;
-
-  /// English UI text for settingsBluetoothEnabledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow Larks to discover and connect Bluetooth devices.'**
-  String get settingsBluetoothEnabledDescription;
-
-  /// English UI text for settingsBluetoothRadioTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Bluetooth radio'**
-  String get settingsBluetoothRadioTitle;
-
-  /// English UI text for settingsBluetoothSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Bluetooth'**
-  String get settingsBluetoothSection;
-
-  /// English UI text for settingsBluetoothTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Bluetooth devices.'**
-  String get settingsBluetoothTitle;
 
   /// English UI text for settingsBluetoothUnavailable.
   ///
@@ -4674,1240 +3258,17 @@ abstract class AppLocalizations {
   /// **'Brightness'**
   String get settingsBrightness;
 
-  /// Opacity of card backgrounds inside shell panels and Settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Card opacity'**
-  String get settingsCardOpacity;
-
-  /// English UI text for settingsClockScale.
-  ///
-  /// In en, this message translates to:
-  /// **'Clock scale'**
-  String get settingsClockScale;
-
-  /// English UI text for settingsCloseEffectExplosion.
-  ///
-  /// In en, this message translates to:
-  /// **'Explosion'**
-  String get settingsCloseEffectExplosion;
-
-  /// English UI text for settingsCloseEffectFade.
-  ///
-  /// In en, this message translates to:
-  /// **'Fade'**
-  String get settingsCloseEffectFade;
-
-  /// English UI text for settingsCloseEffectImplode.
-  ///
-  /// In en, this message translates to:
-  /// **'Implode'**
-  String get settingsCloseEffectImplode;
-
-  /// English UI text for settingsCloseEffectNone.
-  ///
-  /// In en, this message translates to:
-  /// **'None'**
-  String get settingsCloseEffectNone;
-
-  /// Accessibility label for the icon button that closes the color picker.
-  ///
-  /// In en, this message translates to:
-  /// **'Close color picker'**
-  String get settingsColorPickerCloseSemanticsLabel;
-
-  /// Button label that closes the color picker.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get settingsColorPickerDone;
-
-  /// Instructions displayed between the color wheel and exact color-value editor.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose visually or enter exact color values.'**
-  String get settingsColorPickerInstructions;
-
-  /// Heading for exact color-value input controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Color values'**
-  String get settingsColorInputTitle;
-
-  /// Label for RGB color-value input mode.
-  ///
-  /// In en, this message translates to:
-  /// **'RGB'**
-  String get settingsColorInputRgb;
-
-  /// Label for HSL color-value input mode.
-  ///
-  /// In en, this message translates to:
-  /// **'HSL'**
-  String get settingsColorInputHsl;
-
-  /// Label for hexadecimal color-value input mode.
-  ///
-  /// In en, this message translates to:
-  /// **'HEX'**
-  String get settingsColorInputHex;
-
-  /// Label for the red RGB channel input.
-  ///
-  /// In en, this message translates to:
-  /// **'Red'**
-  String get settingsColorInputRed;
-
-  /// Label for the green RGB channel input.
-  ///
-  /// In en, this message translates to:
-  /// **'Green'**
-  String get settingsColorInputGreen;
-
-  /// Label for the blue RGB channel input.
-  ///
-  /// In en, this message translates to:
-  /// **'Blue'**
-  String get settingsColorInputBlue;
-
-  /// Label for the HSL hue input.
-  ///
-  /// In en, this message translates to:
-  /// **'Hue'**
-  String get settingsColorInputHue;
-
-  /// Label for the HSL saturation input.
-  ///
-  /// In en, this message translates to:
-  /// **'Saturation'**
-  String get settingsColorInputSaturation;
-
-  /// Label for the HSL lightness input.
-  ///
-  /// In en, this message translates to:
-  /// **'Lightness'**
-  String get settingsColorInputLightness;
-
-  /// Label for the exact hexadecimal color input.
-  ///
-  /// In en, this message translates to:
-  /// **'Hex color'**
-  String get settingsColorInputHexValue;
-
-  /// Keyboard hint below exact color channel inputs.
-  ///
-  /// In en, this message translates to:
-  /// **'Use ↑↓ to nudge · Hold Shift for 10'**
-  String get settingsColorInputNudgeHint;
-
-  /// Validation error for out-of-range RGB color values.
-  ///
-  /// In en, this message translates to:
-  /// **'Use RGB values from 0 to 255.'**
-  String get settingsColorInputRgbError;
-
-  /// Validation error for out-of-range HSL color values.
-  ///
-  /// In en, this message translates to:
-  /// **'Use H 0–360 and S/L 0–100.'**
-  String get settingsColorInputHslError;
-
-  /// Validation error for an invalid hexadecimal color value.
-  ///
-  /// In en, this message translates to:
-  /// **'Use 3 or 6 hex digits.'**
-  String get settingsColorInputHexError;
-
-  /// Button label that restores the default border color.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset'**
-  String get settingsColorPickerReset;
-
-  /// Accessibility route name for the focused-window border color picker.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell accent color picker'**
-  String get settingsColorPickerRouteLabel;
-
-  /// Title displayed in the border color picker.
-  ///
-  /// In en, this message translates to:
-  /// **'Accent color'**
-  String get settingsColorPickerTitle;
-
-  /// Accessibility value announced when increasing the color wheel.
-  ///
-  /// In en, this message translates to:
-  /// **'Next hue'**
-  String get settingsColorWheelNextHue;
-
-  /// Accessibility value announced when decreasing the color wheel.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous hue'**
-  String get settingsColorWheelPreviousHue;
-
-  /// Accessibility label for the HSV border color wheel.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell accent color'**
-  String get settingsColorWheelSemanticsLabel;
-
-  /// English UI text for settingsConnect.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect'**
-  String get settingsConnect;
-
   /// English UI text for settingsConnected.
   ///
   /// In en, this message translates to:
   /// **'Connected'**
   String get settingsConnected;
 
-  /// English UI text for settingsConnectedDisplaysDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Resolution, refresh rate, and scale for every output.'**
-  String get settingsConnectedDisplaysDescription;
-
-  /// English UI text for settingsConnectedDisplaysTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Connected displays'**
-  String get settingsConnectedDisplaysTitle;
-
-  /// Label for the physical cursor-size slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Cursor size'**
-  String get settingsCursorSize;
-
-  /// Heading for cursor appearance settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Cursor'**
-  String get settingsCursorTitle;
-
-  /// Heading above the cursor theme selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Cursor theme'**
-  String get settingsCursorTheme;
-
-  /// Button for importing an animated Windows cursor archive.
-  ///
-  /// In en, this message translates to:
-  /// **'Import cursor ZIP'**
-  String get settingsCursorImport;
-
-  /// Busy label while a cursor archive is being imported.
-  ///
-  /// In en, this message translates to:
-  /// **'Importing…'**
-  String get settingsCursorImporting;
-
-  /// Generic cursor import failure message.
-  ///
-  /// In en, this message translates to:
-  /// **'The cursor theme could not be imported.'**
-  String get settingsCursorImportFailed;
-
-  /// Tooltip for removing an imported cursor theme.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove imported cursor theme'**
-  String get settingsCursorRemove;
-
-  /// Generic cursor removal failure message.
-  ///
-  /// In en, this message translates to:
-  /// **'The imported cursor theme could not be removed.'**
-  String get settingsCursorRemoveFailed;
-
-  /// Toggle label for client-defined cursor surfaces.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow applications to show their own cursor'**
-  String get settingsCursorAllowApplications;
-
-  /// Explanation of the client-defined cursor surface toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wayland and X11 applications can provide cursor artwork. Turn this off to always use the selected Larks theme.'**
-  String get settingsCursorAllowApplicationsDescription;
-
-  /// English UI text for settingsDashboardOverlayDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Position the desktop dashboard.'**
-  String get settingsDashboardOverlayDescription;
-
-  /// English UI text for settingsDashboardOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Dashboard'**
-  String get settingsDashboardOverlayTitle;
-
-  /// English UI text for settingsDisconnect.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect'**
-  String get settingsDisconnect;
-
-  /// Busy label shown while a display configuration is being applied.
-  ///
-  /// In en, this message translates to:
-  /// **'Applying…'**
-  String get settingsApplying;
-
-  /// Button label that applies the edited monitor configuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply changes'**
-  String get settingsApplyDisplayConfiguration;
-
-  /// Explains that display changes will be persisted.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep changes to update this session and outputs.conf.'**
-  String get settingsDisplayApplyPersistentHint;
-
-  /// Explains that display changes cannot be persisted.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep changes to use them for this session.'**
-  String get settingsDisplayApplySessionHint;
-
-  /// Title of the timed display configuration confirmation dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep these display settings?'**
-  String get settingsDisplayConfirmationTitle;
-
-  /// Countdown shown before an unconfirmed display configuration is rolled back.
-  ///
-  /// In en, this message translates to:
-  /// **'The previous display settings will be restored automatically in {seconds} s.'**
-  String settingsDisplayConfirmationMessage(int seconds);
-
-  /// Button that confirms a newly applied display configuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep changes'**
-  String get settingsDisplayKeepChanges;
-
-  /// Button that immediately restores the previous display configuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Revert now'**
-  String get settingsDisplayRevertNow;
-
-  /// Accessibility label for the draggable monitor arrangement.
-  ///
-  /// In en, this message translates to:
-  /// **'Monitor arrangement editor'**
-  String get settingsDisplayArrangementSemantics;
-
-  /// Instruction shown above the pannable monitor arrangement canvas.
-  ///
-  /// In en, this message translates to:
-  /// **'Drag empty space to move the canvas. Use the mouse wheel to zoom.'**
-  String get settingsDisplayCanvasPanHint;
-
-  /// Accessibility label for the draggable background of the monitor arrangement.
-  ///
-  /// In en, this message translates to:
-  /// **'Pannable monitor canvas'**
-  String get settingsDisplayCanvasPanSemantics;
-
-  /// Heading for output modes, scale, rotation, and arrangement.
-  ///
-  /// In en, this message translates to:
-  /// **'Monitor configuration'**
-  String get settingsDisplayArrangementTitle;
-
-  /// Label for including a connected monitor in the desktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Use this display'**
-  String get settingsDisplayEnabled;
-
-  /// Explanation shown below the monitor enable toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Include this monitor in the desktop. At least one display must remain enabled.'**
-  String get settingsDisplayEnabledDescription;
-
-  /// English UI text for settingsDisplayBrightnessDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust the main display brightness.'**
-  String get settingsDisplayBrightnessDescription;
-
-  /// English UI text for settingsDisplayBrightnessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Brightness'**
-  String get settingsDisplayBrightnessTitle;
-
-  /// English UI text for settingsDisplayDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'{width} × {height} · {refreshRate} Hz · {scale}×'**
-  String settingsDisplayDetails(
-    int width,
-    int height,
-    String refreshRate,
-    String scale,
-  );
-
-  /// English UI text for settingsDisplayInformationUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Display information is unavailable.'**
-  String get settingsDisplayInformationUnavailable;
-
-  /// English UI text for settingsDisplaysDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Review connected outputs and control screen brightness.'**
-  String get settingsDisplaysDescription;
-
-  /// English UI text for settingsDisplaysSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Displays & video'**
-  String get settingsDisplaysSection;
-
-  /// English UI text for settingsDisplaysTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Displays and video.'**
-  String get settingsDisplaysTitle;
-
-  /// Logical position of one monitor in the desktop layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Position {x}, {y}'**
-  String settingsDisplayPosition(int x, int y);
-
-  /// Label for choosing the output that owns primary shell experiences.
-  ///
-  /// In en, this message translates to:
-  /// **'Primary display'**
-  String get settingsDisplayPrimary;
-
-  /// Choice that lets the compositor select the primary display by refresh rate.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic (highest refresh rate)'**
-  String get settingsDisplayPrimaryAutomatic;
-
-  /// Explains the primary display selector and its automatic fallback.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell surfaces open on the primary display. Automatic uses the enabled display with the highest refresh rate.'**
-  String get settingsDisplayPrimaryHint;
-
-  /// Label for the monitor refresh-rate selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh rate'**
-  String get settingsDisplayRefreshRate;
-
-  /// Label for the monitor resolution selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Resolution'**
-  String get settingsDisplayResolution;
-
-  /// Label for the monitor rotation selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Rotation'**
-  String get settingsDisplayRotation;
-
-  /// Label for an unrotated monitor.
-  ///
-  /// In en, this message translates to:
-  /// **'Landscape'**
-  String get settingsDisplayRotationNormal;
-
-  /// Label for a monitor rotated by 90 degrees.
-  ///
-  /// In en, this message translates to:
-  /// **'90° counterclockwise'**
-  String get settingsDisplayRotation90;
-
-  /// Label for a monitor rotated by 180 degrees.
-  ///
-  /// In en, this message translates to:
-  /// **'Upside down'**
-  String get settingsDisplayRotation180;
-
-  /// Label for a monitor rotated by 270 degrees.
-  ///
-  /// In en, this message translates to:
-  /// **'90° clockwise'**
-  String get settingsDisplayRotation270;
-
-  /// Label for choosing the scrolling window layout axis on one monitor.
-  ///
-  /// In en, this message translates to:
-  /// **'Scrolling layout axis'**
-  String get settingsDisplayScrollingLayoutAxis;
-
-  /// Explanation shown beside the per-monitor scrolling layout axis selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how scrolling windows are arranged on this display.'**
-  String get settingsDisplayScrollingLayoutAxisDescription;
-
-  /// Choice that derives the scrolling layout axis from the monitor rotation.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic (follows rotation)'**
-  String get settingsDisplayScrollingLayoutAxisAuto;
-
-  /// Choice that forces a horizontal scrolling window strip.
-  ///
-  /// In en, this message translates to:
-  /// **'Horizontal'**
-  String get settingsDisplayScrollingLayoutAxisHorizontal;
-
-  /// Choice that forces a vertical scrolling window strip.
-  ///
-  /// In en, this message translates to:
-  /// **'Vertical'**
-  String get settingsDisplayScrollingLayoutAxisVertical;
-
-  /// Label for the monitor scale selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Scale'**
-  String get settingsDisplayScale;
-
-  /// Validation error for a monitor scale outside the editable percentage range.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a value from 50 to 600.'**
-  String get settingsDisplayScaleInvalid;
-
-  /// Label for the common monitor scale preset selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Presets'**
-  String get settingsDisplayScalePreset;
-
-  /// Guidance shown below the editable monitor scale percentage.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter 50–600%. Values are rounded to the nearest supported scale. Below 100% may look softer.'**
-  String get settingsDisplayScaleRange;
-
-  /// Label for enabling variable refresh rate on a supported monitor.
-  ///
-  /// In en, this message translates to:
-  /// **'Variable refresh rate (VRR)'**
-  String get settingsDisplayVariableRefreshRate;
-
-  /// Explanation shown below the variable refresh rate toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Match the monitor refresh rate to rendered content.'**
-  String get settingsDisplayVariableRefreshRateDescription;
-
-  /// Tooltip for fitting the complete monitor layout in the canvas.
-  ///
-  /// In en, this message translates to:
-  /// **'Fit all monitors'**
-  String get settingsDisplayZoomFit;
-
-  /// Tooltip for increasing monitor canvas zoom.
-  ///
-  /// In en, this message translates to:
-  /// **'Zoom in'**
-  String get settingsDisplayZoomIn;
-
-  /// Accessibility label for the current monitor canvas zoom.
-  ///
-  /// In en, this message translates to:
-  /// **'Canvas zoom {percent}%'**
-  String settingsDisplayZoomLevel(int percent);
-
-  /// Tooltip for decreasing monitor canvas zoom.
-  ///
-  /// In en, this message translates to:
-  /// **'Zoom out'**
-  String get settingsDisplayZoomOut;
-
-  /// Loading notice on the monitor settings page.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading monitor configuration…'**
-  String get settingsLoadingDisplays;
-
-  /// Accessibility hint for a draggable monitor tile.
-  ///
-  /// In en, this message translates to:
-  /// **'Drag to arrange, or use the arrow keys to move.'**
-  String get settingsMonitorDragHint;
-
-  /// Accessibility label for one monitor tile.
-  ///
-  /// In en, this message translates to:
-  /// **'Monitor {name}'**
-  String settingsMonitorSemantics(String name);
-
-  /// English UI text for settingsEdgeDistance.
-  ///
-  /// In en, this message translates to:
-  /// **'Edge distance'**
-  String get settingsEdgeDistance;
-
-  /// English UI text for settingsFocusedWindows.
-  ///
-  /// In en, this message translates to:
-  /// **'Focused windows'**
-  String get settingsFocusedWindows;
-
-  /// Description shown while the shell font catalog is loading.
-  ///
-  /// In en, this message translates to:
-  /// **'Finding installed fonts…'**
-  String get settingsFontCatalogLoading;
-
-  /// Explanation for the shell font family selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Use the system default or an installed font across the Larks shell.'**
-  String get settingsFontDescription;
-
-  /// Label for the shell font family selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Font family'**
-  String get settingsFontFamily;
-
-  /// Option that restores the platform's default font family.
-  ///
-  /// In en, this message translates to:
-  /// **'System default'**
-  String get settingsFontSystemDefault;
-
-  /// Toggle label for changing the focused window border to the accent colour.
-  ///
-  /// In en, this message translates to:
-  /// **'Highlight the focused window border'**
-  String get settingsFocusedWindowBorder;
-
-  /// Explanation of the focused-window border highlight toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn this off to keep focused and unfocused window borders the same colour.'**
-  String get settingsFocusedWindowBorderDescription;
-
-  /// Compact product and section context shown in the Settings header.
-  ///
-  /// In en, this message translates to:
-  /// **'LARKS / SYSTEM'**
-  String get settingsHeaderContext;
-
-  /// Accessibility label for the Larks wordmark in the Settings header.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks'**
-  String get settingsHeaderLogoSemanticsLabel;
-
-  /// English UI text for settingsHeight.
-  ///
-  /// In en, this message translates to:
-  /// **'Height'**
-  String get settingsHeight;
-
-  /// Per-panel toggle label for a pointer hover trigger at the output edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Open on edge hover'**
-  String get settingsHoverTrigger;
-
-  /// Explanation for a panel's hover-trigger preference.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal this panel when the pointer reaches its screen edge.'**
-  String get settingsHoverTriggerDescription;
-
-  /// English UI text for settingsHudOverlayDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Position volume and brightness feedback.'**
-  String get settingsHudOverlayDescription;
-
-  /// English UI text for settingsHudOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'System level display'**
-  String get settingsHudOverlayTitle;
-
-  /// Label for the automatic display power-off timeout.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn displays off after'**
-  String get settingsDisplayOffTimeout;
-
-  /// English UI text for settingsIdleInhibitDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Application activity such as video playback can temporarily pause these timers.'**
-  String get settingsIdleInhibitDescription;
-
-  /// English UI text for settingsIdleInhibitSemantics.
-  ///
-  /// In en, this message translates to:
-  /// **'Applications may pause automatic idle actions'**
-  String get settingsIdleInhibitSemantics;
-
-  /// English UI text for settingsInactivityTimeout.
-  ///
-  /// In en, this message translates to:
-  /// **'Inactivity timeout'**
-  String get settingsInactivityTimeout;
-
-  /// Label for the automatic lock timeout.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock after'**
-  String get settingsLockTimeout;
-
-  /// English UI text for settingsLauncherOverlayDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Position the application launcher.'**
-  String get settingsLauncherOverlayDescription;
-
-  /// English UI text for settingsLauncherOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Applications'**
-  String get settingsLauncherOverlayTitle;
-
-  /// Explanation shown beside the Settings language selector.
-  ///
-  /// In en, this message translates to:
-  /// **'System default follows your desktop language. Changes apply immediately.'**
-  String get settingsLanguageDescription;
-
-  /// Self-name for the English language option.
-  ///
-  /// In en, this message translates to:
-  /// **'English'**
-  String get settingsLanguageEnglish;
-
-  /// Heading for the interface language setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Interface language'**
-  String get settingsLanguageInterfaceTitle;
-
-  /// Eyebrow label for the Settings language page.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get settingsLanguageSection;
-
-  /// Accessibility label for the interface language choices.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks interface language'**
-  String get settingsLanguageSelectorSemantics;
-
-  /// Self-name for the Simplified Chinese language option.
-  ///
-  /// In en, this message translates to:
-  /// **'简体中文'**
-  String get settingsLanguageSimplifiedChinese;
-
-  /// Language option that follows the operating system locale.
-  ///
-  /// In en, this message translates to:
-  /// **'System default'**
-  String get settingsLanguageSystemDefault;
-
-  /// Title text for the Settings language page.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the language Larks uses.'**
-  String get settingsLanguageTitle;
-
-  /// Section eyebrow for physical keyboard settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Input'**
-  String get settingsKeyboardSection;
-
-  /// Physical keyboard settings page description.
-  ///
-  /// In en, this message translates to:
-  /// **'Configure the physical keyboard used by Flutter, Wayland, and Xwayland.'**
-  String get settingsKeyboardTitle;
-
-  /// Title for configured XKB layouts.
-  ///
-  /// In en, this message translates to:
-  /// **'Layouts and variants'**
-  String get settingsKeyboardLayoutsTitle;
-
-  /// Help for XKB layout and variant syntax.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter layouts in switching order. Add a variant after a colon, for example us, de:nodeadkeys.'**
-  String get settingsKeyboardLayoutsDescription;
-
-  /// Label for the XKB layouts field.
-  ///
-  /// In en, this message translates to:
-  /// **'Layouts'**
-  String get settingsKeyboardLayoutsLabel;
-
-  /// Example XKB layouts.
-  ///
-  /// In en, this message translates to:
-  /// **'us, de:nodeadkeys'**
-  String get settingsKeyboardLayoutsHint;
-
-  /// Label for XKB options.
-  ///
-  /// In en, this message translates to:
-  /// **'XKB options'**
-  String get settingsKeyboardOptionsLabel;
-
-  /// Example XKB options.
-  ///
-  /// In en, this message translates to:
-  /// **'compose:menu, caps:escape'**
-  String get settingsKeyboardOptionsHint;
-
-  /// Help for the XKB options field.
-  ///
-  /// In en, this message translates to:
-  /// **'Comma-separated options enable Compose, alternate group shortcuts, Caps remapping, and other XKB behavior.'**
-  String get settingsKeyboardOptionsDescription;
-
-  /// Title for keyboard repeat settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Key repeat'**
-  String get settingsKeyboardRepeatTitle;
-
-  /// Keyboard repeat delay label.
-  ///
-  /// In en, this message translates to:
-  /// **'Delay'**
-  String get settingsKeyboardRepeatDelay;
-
-  /// Keyboard repeat rate label.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate'**
-  String get settingsKeyboardRepeatRate;
-
-  /// Title for keyboard layout switching status.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout switching'**
-  String get settingsKeyboardSwitchingTitle;
-
-  /// Label for the active keyboard layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Active layout'**
-  String get settingsKeyboardActiveLayout;
-
-  /// Description of Larks's physical layout switching shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Super+Space selects the next layout. Add Shift to select the previous one.'**
-  String get settingsKeyboardSwitchingShortcut;
-
-  /// Button label for applying keyboard settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply keyboard settings'**
-  String get settingsKeyboardApply;
-
-  /// Busy label while keyboard settings are applied.
-  ///
-  /// In en, this message translates to:
-  /// **'Applying…'**
-  String get settingsKeyboardApplying;
-
-  /// Loading label for keyboard settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading the compositor keyboard configuration…'**
-  String get settingsKeyboardLoading;
-
-  /// Validation error for the keyboard layouts field.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter at least one valid XKB layout.'**
-  String get settingsKeyboardInvalidLayouts;
-
-  /// Eyebrow label for mouse and touchpad settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Input'**
-  String get settingsTouchpadSection;
-
-  /// Description of the mouse and touchpad settings page.
-  ///
-  /// In en, this message translates to:
-  /// **'Tune mouse and touchpad behavior.'**
-  String get settingsTouchpadTitle;
-
-  /// Label for the touchpad tap-to-click toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to click'**
-  String get settingsTouchpadTapToClick;
-
-  /// Description of the touchpad tap-to-click toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap the touchpad to press the primary mouse button.'**
-  String get settingsTouchpadTapToClickDescription;
-
-  /// Label for the touchpad natural scrolling toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reverse two-finger scrolling'**
-  String get settingsTouchpadNaturalScroll;
-
-  /// Description of the touchpad natural scrolling toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Move content in the same direction as your fingers.'**
-  String get settingsTouchpadNaturalScrollDescription;
-
-  /// Label for the continuous touchpad scroll speed slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Finger scroll speed'**
-  String get settingsTouchpadScrollSpeed;
-
-  /// Label for the continuous three-finger scrolling-layout swipe speed slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Scrolling layout swipe speed'**
-  String get settingsTouchpadScrollingLayoutSwipeSpeed;
-
-  /// Label for the mouse pointer speed slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Mouse pointer speed'**
-  String get settingsMousePointerSpeed;
-
-  /// Label for the mouse pointer acceleration toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Mouse acceleration'**
-  String get settingsMouseAcceleration;
-
-  /// Description of the mouse pointer acceleration toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Faster movements carry the pointer farther. Off keeps the pointer in step with your hand.'**
-  String get settingsMouseAccelerationDescription;
-
-  /// Eyebrow label for the configured shortcuts page.
-  ///
-  /// In en, this message translates to:
-  /// **'Shortcuts'**
-  String get settingsShortcutsSection;
-
-  /// Description of the configured shortcuts page.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what Larks does when a shortcut is pressed.'**
-  String get settingsShortcutsTitle;
-
-  /// Number of shortcuts currently configured.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0 {No shortcuts} =1 {1 shortcut} other {{count} shortcuts}}'**
-  String settingsShortcutsConfigured(int count);
-
-  /// Button label for adding a shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Add shortcut'**
-  String get settingsShortcutsAdd;
-
-  /// Loading message for the configured shortcut list.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading shortcuts from the compositor…'**
-  String get settingsShortcutsLoading;
-
-  /// Message shown when configured shortcuts cannot be loaded.
-  ///
-  /// In en, this message translates to:
-  /// **'The compositor shortcut configuration is unavailable.'**
-  String get settingsShortcutsUnavailable;
-
-  /// Button label for retrying a shortcut configuration read.
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get settingsShortcutsRetry;
-
-  /// Empty state message for the configured shortcut list.
-  ///
-  /// In en, this message translates to:
-  /// **'No shortcuts are configured. Add one to make an action easier to reach.'**
-  String get settingsShortcutsEmpty;
-
-  /// Accessibility summary for a configured shortcut row.
-  ///
-  /// In en, this message translates to:
-  /// **'{shortcut}, {action}'**
-  String settingsShortcutsRowSemantics(String shortcut, String action);
-
-  /// Tooltip for deleting a configured shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete {shortcut}'**
-  String settingsShortcutsDeleteTooltip(String shortcut);
-
-  /// Title of the shortcut editor when adding a binding.
-  ///
-  /// In en, this message translates to:
-  /// **'Add shortcut'**
-  String get settingsShortcutEditorAddTitle;
-
-  /// Title of the shortcut editor when editing a binding.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit shortcut'**
-  String get settingsShortcutEditorEditTitle;
-
-  /// Introductory text in the shortcut editor.
-  ///
-  /// In en, this message translates to:
-  /// **'Write a shortcut, choose what it runs, and let the compositor check it before saving.'**
-  String get settingsShortcutEditorDescription;
-
-  /// Label for the shortcut expression field.
-  ///
-  /// In en, this message translates to:
-  /// **'Shortcut'**
-  String get settingsShortcutEditorShortcutLabel;
-
-  /// Example shown in an empty shortcut expression field.
-  ///
-  /// In en, this message translates to:
-  /// **'Super+K'**
-  String get settingsShortcutEditorShortcutHint;
-
-  /// Persistent examples of accepted shortcut expression formats.
-  ///
-  /// In en, this message translates to:
-  /// **'Examples: Super+K · Ctrl+Alt+Backspace · ThreeFingerSwipeLeft'**
-  String get settingsShortcutEditorShortcutExample;
-
-  /// Button and catalog title for supported shortcut inputs.
-  ///
-  /// In en, this message translates to:
-  /// **'Supported inputs'**
-  String get settingsShortcutEditorSupportedInputs;
-
-  /// Label for choosing what a shortcut runs.
-  ///
-  /// In en, this message translates to:
-  /// **'Runs'**
-  String get settingsShortcutEditorTargetLabel;
-
-  /// Shortcut target option for a built-in Larks action.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks action'**
-  String get settingsShortcutEditorTargetAction;
-
-  /// Shortcut target option for a desktop application with a stable desktop-file identity.
-  ///
-  /// In en, this message translates to:
-  /// **'Application'**
-  String get settingsShortcutEditorTargetApplication;
-
-  /// Shortcut target option for directly spawning a program.
-  ///
-  /// In en, this message translates to:
-  /// **'Program'**
-  String get settingsShortcutEditorTargetProgram;
-
-  /// Shortcut target option for a command run through sh.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell command'**
-  String get settingsShortcutEditorTargetShell;
-
-  /// Explanation of direct Niri-style program execution.
-  ///
-  /// In en, this message translates to:
-  /// **'Run a program directly, without a shell. Every argument is passed exactly as written.'**
-  String get settingsShortcutEditorProgramDescription;
-
-  /// Label for the directly executed program.
-  ///
-  /// In en, this message translates to:
-  /// **'Program'**
-  String get settingsShortcutEditorProgramLabel;
-
-  /// Example executable in the direct program field.
-  ///
-  /// In en, this message translates to:
-  /// **'foot'**
-  String get settingsShortcutEditorProgramHint;
-
-  /// Label above a direct program's argument list.
-  ///
-  /// In en, this message translates to:
-  /// **'Arguments'**
-  String get settingsShortcutEditorArgumentsLabel;
-
-  /// Button for appending one direct program argument.
-  ///
-  /// In en, this message translates to:
-  /// **'Add argument'**
-  String get settingsShortcutEditorAddArgument;
-
-  /// Empty state for a direct program's argument list.
-  ///
-  /// In en, this message translates to:
-  /// **'No arguments'**
-  String get settingsShortcutEditorNoArguments;
-
-  /// Label for one direct program argument.
-  ///
-  /// In en, this message translates to:
-  /// **'Argument {index}'**
-  String settingsShortcutEditorArgumentLabel(int index);
-
-  /// Example direct program argument.
-  ///
-  /// In en, this message translates to:
-  /// **'--option'**
-  String get settingsShortcutEditorArgumentHint;
-
-  /// Tooltip for removing one direct program argument.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove argument {index}'**
-  String settingsShortcutEditorRemoveArgument(int index);
-
-  /// Explanation of Niri-style shell command execution.
-  ///
-  /// In en, this message translates to:
-  /// **'Run one command through sh -c. Shell variables, pipelines, redirects, and command chaining are supported.'**
-  String get settingsShortcutEditorShellDescription;
-
-  /// Label for the shell command field.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell command'**
-  String get settingsShortcutEditorShellCommandLabel;
-
-  /// Example shell command.
-  ///
-  /// In en, this message translates to:
-  /// **'grim -g \"\$(slurp)\" ~/Pictures/capture.png'**
-  String get settingsShortcutEditorShellCommandHint;
-
-  /// Title of the shortcut action catalog.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose an action'**
-  String get settingsShortcutEditorChooseAction;
-
-  /// Title and empty selection label for the shortcut application catalog.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose an application'**
-  String get settingsShortcutEditorChooseApplication;
-
   /// Configured shortcut target carrying a standard desktop-file identity.
   ///
   /// In en, this message translates to:
   /// **'Application · {desktopFileId}'**
   String settingsShortcutApplicationTarget(String desktopFileId);
-
-  /// Status shown while Rust validates a shortcut draft.
-  ///
-  /// In en, this message translates to:
-  /// **'Checking with the compositor…'**
-  String get settingsShortcutEditorValidating;
-
-  /// Status shown for a valid canonical shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Recognized as {shortcut}'**
-  String settingsShortcutEditorValid(String shortcut);
-
-  /// Conflict reported by the native shortcut validator.
-  ///
-  /// In en, this message translates to:
-  /// **'{shortcut} is already assigned to {action}.'**
-  String settingsShortcutEditorConflict(String shortcut, String action);
-
-  /// Hint for shortcut editor catalog searches.
-  ///
-  /// In en, this message translates to:
-  /// **'Search'**
-  String get settingsShortcutEditorSearch;
-
-  /// Empty result message for shortcut editor catalogs.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching entries.'**
-  String get settingsShortcutEditorNoResults;
-
-  /// Tooltip for returning from a shortcut catalog.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to shortcut editor'**
-  String get settingsShortcutEditorBack;
-
-  /// Button label for closing the supported input catalog.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get settingsShortcutEditorDone;
-
-  /// Button label for closing the shortcut editor.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get settingsShortcutEditorCancel;
-
-  /// Button label for saving a shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Save'**
-  String get settingsShortcutEditorSave;
-
-  /// Button label while a shortcut mutation is running.
-  ///
-  /// In en, this message translates to:
-  /// **'Saving…'**
-  String get settingsShortcutEditorSaving;
-
-  /// Button label for deleting the shortcut being edited.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete'**
-  String get settingsShortcutEditorDelete;
 
   /// Friendly display name for the three-finger swipe-up gesture.
   ///
@@ -6173,30 +3534,6 @@ abstract class AppLocalizations {
   /// **'Focus window below'**
   String get settingsShortcutActionFocusDown;
 
-  /// Display name for swapping a tiled window to the left.
-  ///
-  /// In en, this message translates to:
-  /// **'Swap window left'**
-  String get settingsShortcutActionSwapLeft;
-
-  /// Display name for swapping a tiled window to the right.
-  ///
-  /// In en, this message translates to:
-  /// **'Swap window right'**
-  String get settingsShortcutActionSwapRight;
-
-  /// Display name for swapping a tiled window upward.
-  ///
-  /// In en, this message translates to:
-  /// **'Swap window upward'**
-  String get settingsShortcutActionSwapUp;
-
-  /// Display name for swapping a tiled window downward.
-  ///
-  /// In en, this message translates to:
-  /// **'Swap window downward'**
-  String get settingsShortcutActionSwapDown;
-
   /// Display name for switching to the previous monitor-local workspace.
   ///
   /// In en, this message translates to:
@@ -6233,132 +3570,6 @@ abstract class AppLocalizations {
   /// **'Move window to workspace {workspace}'**
   String settingsShortcutActionMoveToWorkspace(int workspace);
 
-  /// English UI text for settingsLayoutDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Control the spacing reserved around ordinary and maximized windows.'**
-  String get settingsLayoutDescription;
-
-  /// English UI text for settingsLayoutSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop layout'**
-  String get settingsLayoutSection;
-
-  /// English UI text for settingsLayoutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Give every window room to breathe.'**
-  String get settingsLayoutTitle;
-
-  /// Explains the available desktop window layouts.
-  ///
-  /// In en, this message translates to:
-  /// **'Stacking lets windows overlap. Tiling divides the desktop dynamically. Scrolling follows focus along a strip; its axis is configured per display and follows rotation by default.'**
-  String get settingsWindowLayoutDescription;
-
-  /// Label for the Dwindle tiling window layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Tiling'**
-  String get settingsWindowLayoutDwindle;
-
-  /// Label for the freely overlapping window layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Stacking'**
-  String get settingsWindowLayoutStacking;
-
-  /// Label for the focus-following adaptive-axis scrolling layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Scrolling'**
-  String get settingsWindowLayoutScrolling;
-
-  /// Title for choosing how desktop windows are arranged.
-  ///
-  /// In en, this message translates to:
-  /// **'Window layout'**
-  String get settingsWindowLayoutTitle;
-
-  /// Heading for mouse-wheel navigation in the scrolling window layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Super + mouse wheel'**
-  String get settingsScrollingLayoutWheelTitle;
-
-  /// Explains the scrolling-layout mouse-wheel shortcut.
-  ///
-  /// In en, this message translates to:
-  /// **'Hold Super and turn the mouse wheel to scroll the window strip.'**
-  String get settingsScrollingLayoutWheelDescription;
-
-  /// Label for the scrolling-layout mouse-wheel speed slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Wheel speed'**
-  String get settingsScrollingLayoutWheelSpeed;
-
-  /// Label for choosing the scrolling-layout direction of a wheel-up gesture.
-  ///
-  /// In en, this message translates to:
-  /// **'Wheel up moves'**
-  String get settingsScrollingLayoutWheelUpDirection;
-
-  /// Choice that maps mouse-wheel up to leftward scrolling-layout travel.
-  ///
-  /// In en, this message translates to:
-  /// **'Left'**
-  String get settingsScrollingLayoutWheelUpLeft;
-
-  /// Choice that maps mouse-wheel up to rightward scrolling-layout travel.
-  ///
-  /// In en, this message translates to:
-  /// **'Right'**
-  String get settingsScrollingLayoutWheelUpRight;
-
-  /// Heading for monitor-local workspace settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspaces'**
-  String get settingsWorkspacesTitle;
-
-  /// Toggle which enables monitor-local workspaces.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable workspaces'**
-  String get settingsWorkspacesEnable;
-
-  /// Explanation of Larks's monitor-local workspace model.
-  ///
-  /// In en, this message translates to:
-  /// **'Each monitor switches workspaces independently. Minimized windows remain available across every workspace on their monitor.'**
-  String get settingsWorkspacesDescription;
-
-  /// Label for the number of workspaces per monitor.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace count'**
-  String get settingsWorkspaceCount;
-
-  /// Label for choosing the direction of workspace transition motion.
-  ///
-  /// In en, this message translates to:
-  /// **'Switching direction'**
-  String get settingsWorkspaceSwitchingOrientation;
-
-  /// Label for horizontal workspace transition motion.
-  ///
-  /// In en, this message translates to:
-  /// **'Horizontal'**
-  String get settingsWorkspaceSwitchingHorizontal;
-
-  /// Label for vertical workspace transition motion.
-  ///
-  /// In en, this message translates to:
-  /// **'Vertical'**
-  String get settingsWorkspaceSwitchingVertical;
-
   /// Accessible and visible label for a numbered workspace.
   ///
   /// In en, this message translates to:
@@ -6383,881 +3594,11 @@ abstract class AppLocalizations {
   /// **'empty'**
   String get workspaceEmpty;
 
-  /// Short uppercase status label indicating immediate application.
-  ///
-  /// In en, this message translates to:
-  /// **'LIVE'**
-  String get settingsLiveBadge;
-
-  /// Accessibility label for the live-change status badge.
-  ///
-  /// In en, this message translates to:
-  /// **'Changes are applied in real time'**
-  String get settingsLiveChangesSemanticsLabel;
-
-  /// English UI text for settingsLoadingAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading application audio…'**
-  String get settingsLoadingAudio;
-
-  /// English UI text for settingsLockBackdropDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Control wallpaper darkness and blur while locked.'**
-  String get settingsLockBackdropDescription;
-
-  /// English UI text for settingsLockBackdropTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Backdrop'**
-  String get settingsLockBackdropTitle;
-
-  /// English UI text for settingsLockInformationDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose which useful details remain visible before sign-in.'**
-  String get settingsLockInformationDescription;
-
-  /// English UI text for settingsLockInformationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop status'**
-  String get settingsLockInformationTitle;
-
-  /// English UI text for settingsLockMotionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Animate the desktop lock screen when it appears.'**
-  String get settingsLockMotionDescription;
-
-  /// English UI text for settingsLockMotionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock screen motion'**
-  String get settingsLockMotionTitle;
-
-  /// English UI text for settingsLockPreviewDate.
-  ///
-  /// In en, this message translates to:
-  /// **'Thursday 23 July'**
-  String get settingsLockPreviewDate;
-
-  /// English UI text for settingsLockPreviewSemantics.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock screen preview'**
-  String get settingsLockPreviewSemantics;
-
-  /// English UI text for settingsLockPreviewStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'CPU 18% · GPU 12% · 52°C'**
-  String get settingsLockPreviewStatus;
-
-  /// English UI text for settingsLockPreviewTime.
-  ///
-  /// In en, this message translates to:
-  /// **'22:41'**
-  String get settingsLockPreviewTime;
-
-  /// English UI text for settingsLockScreenDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The main display presents an intentional sign-in stage while secondary displays remain calm and informative.'**
-  String get settingsLockScreenDescription;
-
-  /// English UI text for settingsLockScreenSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock screen'**
-  String get settingsLockScreenSection;
-
-  /// English UI text for settingsLockScreenTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A desktop lock screen, not a stretched phone.'**
-  String get settingsLockScreenTitle;
-
-  /// English UI text for settingsMasterOutputDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the current desktop output volume.'**
-  String get settingsMasterOutputDescription;
-
-  /// English UI text for settingsMasterOutputTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Master output'**
-  String get settingsMasterOutputTitle;
-
-  /// English UI text for settingsMaximizedSpacingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep a small margin around maximized windows.'**
-  String get settingsMaximizedSpacingDescription;
-
-  /// English UI text for settingsMaximizedSpacingTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Maximized spacing'**
-  String get settingsMaximizedSpacingTitle;
-
-  /// Description for automatic live UI reload.
-  ///
-  /// In en, this message translates to:
-  /// **'Let Larks watch the workspace and reload successful source changes. Available when the native tooling bridge is installed.'**
-  String get settingsDeveloperAutoReloadDescription;
-
-  /// Title for automatic live UI reload.
-  ///
-  /// In en, this message translates to:
-  /// **'Reload when files change'**
-  String get settingsDeveloperAutoReloadTitle;
-
-  /// Action which builds the workspace in release mode and activates it.
-  ///
-  /// In en, this message translates to:
-  /// **'Build & activate optimized'**
-  String get settingsDeveloperBuildOptimized;
-
-  /// Description for UI build and recovery controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Promote the current workspace to an optimized shell, or return to a known working UI without restarting the Wayland session.'**
-  String get settingsDeveloperBuildRecoveryDescription;
-
-  /// Heading for UI build and recovery controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Build & recovery'**
-  String get settingsDeveloperBuildRecoveryTitle;
-
-  /// Developer settings page description.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit the complete Flutter desktop, reload it live, then promote it to an optimized build.'**
-  String get settingsDeveloperDescription;
-
-  /// Heading for live development diagnostics.
-  ///
-  /// In en, this message translates to:
-  /// **'Connection & diagnostics'**
-  String get settingsDeveloperDiagnosticsTitle;
-
-  /// Instructions for attaching VSCodium to the live Flutter shell.
-  ///
-  /// In en, this message translates to:
-  /// **'Open the Flutter shell workspace in VSCodium, choose “Attach to Larks live UI” in Run and Debug, then save changed Dart files to reload the desktop. Native compositor changes require a normal rebuild.'**
-  String get settingsDeveloperEditorAttachDescription;
-
-  /// Description for enabling live UI development.
-  ///
-  /// In en, this message translates to:
-  /// **'Run the selected workspace with the Dart VM service available for VSCodium and Flutter tooling.'**
-  String get settingsDeveloperEnableDescription;
-
-  /// Title for enabling live UI development.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable live UI development'**
-  String get settingsDeveloperEnableTitle;
-
-  /// Label preceding the Flutter runtime generation number.
-  ///
-  /// In en, this message translates to:
-  /// **'Generation'**
-  String get settingsDeveloperGeneration;
-
-  /// Action which hot reloads Dart source changes.
-  ///
-  /// In en, this message translates to:
-  /// **'Hot reload'**
-  String get settingsDeveloperHotReload;
-
-  /// Action which hot restarts the Dart isolate.
-  ///
-  /// In en, this message translates to:
-  /// **'Hot restart'**
-  String get settingsDeveloperHotRestart;
-
-  /// Heading for live UI development controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Live session'**
-  String get settingsDeveloperLiveControlsTitle;
-
-  /// Label for a user-built optimized Flutter shell.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom optimized'**
-  String get settingsDeveloperModeCustom;
-
-  /// Label for the JIT Flutter shell development mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Live development'**
-  String get settingsDeveloperModeLive;
-
-  /// Label for the packaged Larks Flutter shell.
-  ///
-  /// In en, this message translates to:
-  /// **'Official optimized'**
-  String get settingsDeveloperModeOfficial;
-
-  /// Label shown before native UI development state is known.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting'**
-  String get settingsDeveloperModeUnavailable;
-
-  /// Empty state for live UI diagnostics.
-  ///
-  /// In en, this message translates to:
-  /// **'No diagnostics reported.'**
-  String get settingsDeveloperNoDiagnostics;
-
-  /// Performance warning shown for live UI development.
-  ///
-  /// In en, this message translates to:
-  /// **'Live development uses a JIT Flutter engine and debug checks. Frame pacing and game performance will be lower until you return to an optimized build.'**
-  String get settingsDeveloperPerformanceWarning;
-
-  /// Action which requests fresh live development state.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh status'**
-  String get settingsDeveloperRefreshStatus;
-
-  /// Recovery action which activates the packaged shell.
-  ///
-  /// In en, this message translates to:
-  /// **'Restore official UI'**
-  String get settingsDeveloperRestoreOfficial;
-
-  /// Recovery action which activates the previous working shell.
-  ///
-  /// In en, this message translates to:
-  /// **'Revert last working'**
-  String get settingsDeveloperRevertLastWorking;
-
-  /// Heading for the active Flutter shell runtime.
-  ///
-  /// In en, this message translates to:
-  /// **'Flutter shell runtime'**
-  String get settingsDeveloperRuntimeTitle;
-
-  /// Eyebrow for the Developer settings page.
-  ///
-  /// In en, this message translates to:
-  /// **'Developer'**
-  String get settingsDeveloperSection;
-
-  /// Action which creates, prepares, selects, and starts the version-matched Larks UI source.
-  ///
-  /// In en, this message translates to:
-  /// **'Create and start editable UI'**
-  String get settingsDeveloperSetupAction;
-
-  /// Description of automatic Larks UI development setup.
-  ///
-  /// In en, this message translates to:
-  /// **'Clone the version-matched Larks source from GitHub into ~/LarksUI, prepare it with the pinned toolchain, and enter live development.'**
-  String get settingsDeveloperSetupDescription;
-
-  /// Progress message while automatic UI development setup is running.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing the editable UI. The shell will switch automatically when it is ready…'**
-  String get settingsDeveloperSetupRunning;
-
-  /// Message shown when the optional UI development package is absent.
-  ///
-  /// In en, this message translates to:
-  /// **'Install larks-ui-development to enable automatic setup.'**
-  String get settingsDeveloperSetupUnavailable;
-
-  /// Action which validates and selects a Flutter source workspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Use this workspace'**
-  String get settingsDeveloperUseWorkspace;
-
-  /// Label for the local Dart VM service URI.
-  ///
-  /// In en, this message translates to:
-  /// **'Dart VM service'**
-  String get settingsDeveloperVmServiceTitle;
-
-  /// Fallback while UI development state is loading.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for native runtime status…'**
-  String get settingsDeveloperWaitingForStatus;
-
-  /// Description for the live UI source workspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Select a Flutter project containing pubspec.yaml and lib/main.dart. Source changes can replace any shell UI that does not require a new native protocol.'**
-  String get settingsDeveloperWorkspaceDescription;
-
-  /// Accessible label for the Flutter workspace path field.
-  ///
-  /// In en, this message translates to:
-  /// **'Flutter source workspace'**
-  String get settingsDeveloperWorkspaceFieldLabel;
-
-  /// Example path shown in the Flutter workspace field.
-  ///
-  /// In en, this message translates to:
-  /// **'/home/you/LarksUI/dart_shell'**
-  String get settingsDeveloperWorkspaceHint;
-
-  /// Status for an absent or invalid Flutter workspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Needs setup'**
-  String get settingsDeveloperWorkspaceNotReady;
-
-  /// Status for a valid Flutter workspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get settingsDeveloperWorkspaceReady;
-
-  /// Heading for Flutter source workspace selection.
-  ///
-  /// In en, this message translates to:
-  /// **'Source workspace'**
-  String get settingsDeveloperWorkspaceTitle;
-
-  /// Button label for adding an application environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get settingsEnvironmentAdd;
-
-  /// Accessibility label for the green plus on a set environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Added to launched applications'**
-  String get settingsEnvironmentAddedStatus;
-
-  /// Technical explanation shown in Add Variable mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Inject a literal value when Larks executes an application. An empty value is preserved as an empty string.'**
-  String get settingsEnvironmentAddModeDescription;
-
-  /// Name of the default environment scope applied to every direct Larks application launch.
-  ///
-  /// In en, this message translates to:
-  /// **'All applications'**
-  String get settingsEnvironmentAllApplications;
-
-  /// Technical subtitle for the all-applications environment scope.
-  ///
-  /// In en, this message translates to:
-  /// **'Default launch environment'**
-  String get settingsEnvironmentAllApplicationsDescription;
-
-  /// Count of default environment rules inherited by a selected application.
-  ///
-  /// In en, this message translates to:
-  /// **'Inherits {count} all-app rules'**
-  String settingsEnvironmentApplicationInherited(int count);
-
-  /// Placeholder for filtering the application environment scope list.
-  ///
-  /// In en, this message translates to:
-  /// **'Search applications or desktop IDs'**
-  String get settingsEnvironmentApplicationSearchHint;
-
-  /// Title for the application environment scope list.
-  ///
-  /// In en, this message translates to:
-  /// **'Applications'**
-  String get settingsEnvironmentApplicationsTitle;
-
-  /// Error shown when desktop entries cannot be loaded for per-application environment settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Installed applications could not be loaded.'**
-  String get settingsEnvironmentApplicationsUnavailable;
-
-  /// Tooltip for returning from a narrow application environment editor to the application list.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to applications'**
-  String get settingsEnvironmentBackToApplications;
-
-  /// Button label for cancelling application environment editing.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get settingsEnvironmentCancel;
-
-  /// Button label for clearing every environment override in the selected scope.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear'**
-  String get settingsEnvironmentClearScope;
-
-  /// Tooltip for deleting an application environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete {variable}'**
-  String settingsEnvironmentDeleteVariable(String variable);
-
-  /// Tooltip for editing an application environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit {variable}'**
-  String settingsEnvironmentEditVariable(String variable);
-
-  /// Instructions for the application environment editor.
-  ///
-  /// In en, this message translates to:
-  /// **'Set a value, leave it empty to pass an empty string, or choose Remove to keep the variable out of the child process.'**
-  String get settingsEnvironmentEditorDescription;
-
-  /// Title shown while editing an existing environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit {variable}'**
-  String settingsEnvironmentEditorEditTitle(String variable);
-
-  /// Title for the application environment editor.
-  ///
-  /// In en, this message translates to:
-  /// **'Add an override'**
-  String get settingsEnvironmentEditorTitle;
-
-  /// Description shown when there are no application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a variable above to change the environment of subsequently launched applications.'**
-  String get settingsEnvironmentEmptyDescription;
-
-  /// Title shown when there are no application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'No overrides'**
-  String get settingsEnvironmentEmptyTitle;
-
-  /// Value label for an environment variable set to an empty string.
-  ///
-  /// In en, this message translates to:
-  /// **'Empty string'**
-  String get settingsEnvironmentEmptyValue;
-
-  /// Accessibility label for the red minus on a hidden environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden from launched applications'**
-  String get settingsEnvironmentHiddenStatus;
-
-  /// Button label for hiding an inherited application environment variable.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide'**
-  String get settingsEnvironmentHide;
-
-  /// Technical explanation shown in Hide Variable mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Strip an inherited variable immediately before exec. The application behaves as if that name was never exported.'**
-  String get settingsEnvironmentHideModeDescription;
-
-  /// Validation error for a duplicate application environment variable.
-  ///
-  /// In en, this message translates to:
-  /// **'That variable already has an override.'**
-  String get settingsEnvironmentNameDuplicate;
-
-  /// Example environment variable name.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. MOZ_ENABLE_WAYLAND'**
-  String get settingsEnvironmentNameHint;
-
-  /// Validation error for an invalid environment variable name.
-  ///
-  /// In en, this message translates to:
-  /// **'Use letters, numbers, and underscores, beginning with a letter or underscore.'**
-  String get settingsEnvironmentNameInvalid;
-
-  /// Field label for an application environment variable name.
-  ///
-  /// In en, this message translates to:
-  /// **'Variable name'**
-  String get settingsEnvironmentNameLabel;
-
-  /// Validation error for an empty environment variable name.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a variable name.'**
-  String get settingsEnvironmentNameRequired;
-
-  /// Tooltip for an application rule that replaces an all-applications rule with the same variable name.
-  ///
-  /// In en, this message translates to:
-  /// **'Overrides the all-applications rule'**
-  String get settingsEnvironmentOverridesDefault;
-
-  /// Tab label for setting an application environment variable.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Variable'**
-  String get settingsEnvironmentModeAdd;
-
-  /// Tab label for removing an inherited application environment variable.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide Variable'**
-  String get settingsEnvironmentModeHide;
-
-  /// Description of the remove-from-child environment option.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks will remove this inherited variable before starting the application.'**
-  String get settingsEnvironmentRemoveDescription;
-
-  /// Label for an environment override whose value is null.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from launched applications'**
-  String get settingsEnvironmentRemoveLabel;
-
-  /// Value label for an environment variable removed before launch.
-  ///
-  /// In en, this message translates to:
-  /// **'Removed from child environment'**
-  String get settingsEnvironmentRemovedValue;
-
-  /// Explains the scope and timing of application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'These overrides apply only to applications and shortcut commands started by Larks. They affect subsequent launches, not XDG autostart entries, systemd services, D-Bus services, or Larks itself.'**
-  String get settingsEnvironmentScopeDescription;
-
-  /// Title for the application environment scope explanation.
-  ///
-  /// In en, this message translates to:
-  /// **'Launch scope'**
-  String get settingsEnvironmentScopeTitle;
-
-  /// Eyebrow label for the application environment page.
-  ///
-  /// In en, this message translates to:
-  /// **'Applications'**
-  String get settingsEnvironmentSection;
-
-  /// Title text for the application environment page.
-  ///
-  /// In en, this message translates to:
-  /// **'Customize the environment of applications launched by Larks.'**
-  String get settingsEnvironmentTitle;
-
-  /// Button label for updating an application environment override.
-  ///
-  /// In en, this message translates to:
-  /// **'Update variable'**
-  String get settingsEnvironmentUpdate;
-
-  /// Fallback name for a configured desktop-file ID that is no longer installed.
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable application'**
-  String get settingsEnvironmentUnavailableApplication;
-
-  /// Example application environment variable value.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. 1'**
-  String get settingsEnvironmentValueHint;
-
-  /// Field label for an application environment variable value.
-  ///
-  /// In en, this message translates to:
-  /// **'Value'**
-  String get settingsEnvironmentValueLabel;
-
-  /// Validation error for an environment value containing NUL.
-  ///
-  /// In en, this message translates to:
-  /// **'Values cannot contain a NUL character.'**
-  String get settingsEnvironmentValueNul;
-
-  /// Validation error for an oversized environment value.
-  ///
-  /// In en, this message translates to:
-  /// **'The value is too long.'**
-  String get settingsEnvironmentValueTooLong;
-
-  /// Count of configured application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} configured'**
-  String settingsEnvironmentVariablesStatus(int count);
-
-  /// Title for the list of configured application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'Configured overrides'**
-  String get settingsEnvironmentVariablesTitle;
-
-  /// English UI text for settingsMinutes.
-  ///
-  /// In en, this message translates to:
-  /// **'{minutes} min'**
-  String settingsMinutes(int minutes);
-
-  /// Label for the About destination in Settings navigation.
-  ///
-  /// In en, this message translates to:
-  /// **'About'**
-  String get settingsNavigationAbout;
-
-  /// English UI text for settingsNavigationAnimations.
-  ///
-  /// In en, this message translates to:
-  /// **'Animations'**
-  String get settingsNavigationAnimations;
-
-  /// English UI text for settingsNavigationAppearance.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get settingsNavigationAppearance;
-
-  /// English UI text for settingsNavigationAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio'**
-  String get settingsNavigationAudio;
-
-  /// English UI text for settingsNavigationBluetooth.
-  ///
-  /// In en, this message translates to:
-  /// **'Bluetooth'**
-  String get settingsNavigationBluetooth;
-
-  /// English UI text for settingsNavigationDesktopLayout.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop layout'**
-  String get settingsNavigationDesktopLayout;
-
-  /// Label for the Developer destination in Settings navigation.
-  ///
-  /// In en, this message translates to:
-  /// **'Developer'**
-  String get settingsNavigationDeveloper;
-
-  /// Settings navigation label for application environment overrides.
-  ///
-  /// In en, this message translates to:
-  /// **'App environment'**
-  String get settingsNavigationEnvironment;
-
-  /// English UI text for settingsNavigationDisplays.
-  ///
-  /// In en, this message translates to:
-  /// **'Displays & video'**
-  String get settingsNavigationDisplays;
-
-  /// Label for the Language destination in Settings navigation.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get settingsNavigationLanguage;
-
-  /// Settings navigation label for physical keyboard configuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Keyboard'**
-  String get settingsNavigationKeyboard;
-
-  /// Settings navigation label for mouse and touchpad configuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Mouse & touchpad'**
-  String get settingsNavigationTouchpad;
-
-  /// Settings navigation label for configured shortcuts.
-  ///
-  /// In en, this message translates to:
-  /// **'Shortcuts'**
-  String get settingsNavigationShortcuts;
-
-  /// English UI text for settingsNavigationLockScreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock screen'**
-  String get settingsNavigationLockScreen;
-
-  /// English UI text for settingsNavigationNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Network'**
-  String get settingsNavigationNetwork;
-
-  /// English UI text for settingsNavigationOverlays.
-  ///
-  /// In en, this message translates to:
-  /// **'Overlays'**
-  String get settingsNavigationOverlays;
-
-  /// English UI text for settingsNavigationPower.
-  ///
-  /// In en, this message translates to:
-  /// **'Power'**
-  String get settingsNavigationPower;
-
-  /// English UI text for settingsNavigationSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Settings'**
-  String get settingsNavigationSection;
-
-  /// English UI text for settingsNetworkDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage Wi-Fi and connect to nearby networks.'**
-  String get settingsNetworkDescription;
-
-  /// English UI text for settingsNetworkSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Network'**
-  String get settingsNetworkSection;
-
-  /// English UI text for settingsNetworkStatusCaptivePortal.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign-in required'**
-  String get settingsNetworkStatusCaptivePortal;
-
-  /// English UI text for settingsNetworkStatusConnecting.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting…'**
-  String get settingsNetworkStatusConnecting;
-
-  /// English UI text for settingsNetworkStatusDisabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi is off'**
-  String get settingsNetworkStatusDisabled;
-
-  /// English UI text for settingsNetworkStatusDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnected'**
-  String get settingsNetworkStatusDisconnected;
-
-  /// English UI text for settingsNetworkStatusLimited.
-  ///
-  /// In en, this message translates to:
-  /// **'Limited connection'**
-  String get settingsNetworkStatusLimited;
-
-  /// English UI text for settingsNetworkStatusLocal.
-  ///
-  /// In en, this message translates to:
-  /// **'Local network only'**
-  String get settingsNetworkStatusLocal;
-
-  /// English UI text for settingsNetworkStatusOnline.
-  ///
-  /// In en, this message translates to:
-  /// **'Online'**
-  String get settingsNetworkStatusOnline;
-
-  /// English UI text for settingsNetworkStatusUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Network unavailable'**
-  String get settingsNetworkStatusUnavailable;
-
-  /// English UI text for settingsNetworkTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Network connections.'**
-  String get settingsNetworkTitle;
-
-  /// English UI text for settingsNetworkUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Network controls are unavailable.'**
-  String get settingsNetworkUnavailable;
-
-  /// English UI text for settingsNoApplicationAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'No applications are playing audio.'**
-  String get settingsNoApplicationAudio;
-
   /// English UI text for settingsNoBluetoothDevices.
   ///
   /// In en, this message translates to:
   /// **'No Bluetooth devices found.'**
   String get settingsNoBluetoothDevices;
-
-  /// English UI text for settingsNoNetworks.
-  ///
-  /// In en, this message translates to:
-  /// **'No networks found.'**
-  String get settingsNoNetworks;
-
-  /// English UI text for settingsNotificationOverlayDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Position notification banners.'**
-  String get settingsNotificationOverlayDescription;
-
-  /// English UI text for settingsNotificationOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Notifications'**
-  String get settingsNotificationOverlayTitle;
-
-  /// English UI text for settingsOneHour.
-  ///
-  /// In en, this message translates to:
-  /// **'1 hour'**
-  String get settingsOneHour;
-
-  /// English UI text for settingsOuterPadding.
-  ///
-  /// In en, this message translates to:
-  /// **'Outer padding'**
-  String get settingsOuterPadding;
-
-  /// English UI text for settingsOutputVolume.
-  ///
-  /// In en, this message translates to:
-  /// **'Output volume'**
-  String get settingsOutputVolume;
-
-  /// English UI text for settingsOverlaysDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the position and size of launchers, notifications, and system feedback.'**
-  String get settingsOverlaysDescription;
-
-  /// English UI text for settingsOverlaysSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Overlays'**
-  String get settingsOverlaysSection;
-
-  /// English UI text for settingsOverlaysTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Put shell controls where they belong.'**
-  String get settingsOverlaysTitle;
 
   /// English UI text for settingsPaired.
   ///
@@ -7265,425 +3606,11 @@ abstract class AppLocalizations {
   /// **'Paired'**
   String get settingsPaired;
 
-  /// English UI text for settingsPanelMotionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Tune the speed and travel of launcher and dashboard transitions.'**
-  String get settingsPanelMotionDescription;
-
-  /// English UI text for settingsPanelMotionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Panel motion'**
-  String get settingsPanelMotionTitle;
-
-  /// English UI text for settingsPanelOpacity.
-  ///
-  /// In en, this message translates to:
-  /// **'Panel opacity'**
-  String get settingsPanelOpacity;
-
-  /// English UI text for settingsPanelTravel.
-  ///
-  /// In en, this message translates to:
-  /// **'Panel travel'**
-  String get settingsPanelTravel;
-
-  /// English UI text for settingsPasswordRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Password required'**
-  String get settingsPasswordRequired;
-
   /// English UI text for settingsPercent.
   ///
   /// In en, this message translates to:
   /// **'{percent}%'**
   String settingsPercent(int percent);
-
-  /// English UI text for settingsPixels.
-  ///
-  /// In en, this message translates to:
-  /// **'{pixels} px'**
-  String settingsPixels(int pixels);
-
-  /// English UI text for settingsPowerDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Control display timeout behavior and idle inhibition.'**
-  String get settingsPowerDescription;
-
-  /// English UI text for settingsPowerSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Power'**
-  String get settingsPowerSection;
-
-  /// English UI text for settingsPowerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Power that respects your workflow.'**
-  String get settingsPowerTitle;
-
-  /// English UI text for settingsRefresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get settingsRefresh;
-
-  /// English UI text for settingsResetPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset page'**
-  String get settingsResetPage;
-
-  /// English UI text for settingsScan.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan'**
-  String get settingsScan;
-
-  /// English UI text for settingsScanning.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanning…'**
-  String get settingsScanning;
-
-  /// English UI text for settingsScreenAnchor.
-  ///
-  /// In en, this message translates to:
-  /// **'Screen anchor'**
-  String get settingsScreenAnchor;
-
-  /// English UI text for settingsShapeDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Scale every shell corner while preserving the hierarchy between windows, panels, cards, and controls.'**
-  String get settingsShapeDescription;
-
-  /// English UI text for settingsShapeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shape'**
-  String get settingsShapeTitle;
-
-  /// Slider label for the global shell corner-radius scale.
-  ///
-  /// In en, this message translates to:
-  /// **'Corner roundness'**
-  String get settingsCornerRoundness;
-
-  /// Title for the desktop-wide colour-scheme preference.
-  ///
-  /// In en, this message translates to:
-  /// **'Colour scheme'**
-  String get settingsColorSchemeTitle;
-
-  /// Dark colour-scheme choice.
-  ///
-  /// In en, this message translates to:
-  /// **'Dark'**
-  String get settingsColorSchemeDark;
-
-  /// Light colour-scheme choice.
-  ///
-  /// In en, this message translates to:
-  /// **'Light'**
-  String get settingsColorSchemeLight;
-
-  /// Choice that lets applications select their own colour scheme.
-  ///
-  /// In en, this message translates to:
-  /// **'No preference'**
-  String get settingsColorSchemeNoPreference;
-
-  /// Explanation for an explicit dark or light desktop preference.
-  ///
-  /// In en, this message translates to:
-  /// **'Use the same colour scheme across Larks and supported applications.'**
-  String get settingsColorSchemeDescription;
-
-  /// Explanation of the no-preference state and Larks's concrete fallback.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks keeps its default dark appearance while applications choose their own.'**
-  String get settingsColorSchemeNoPreferenceDescription;
-
-  /// English UI text for settingsShellAccentChoose.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose accent color'**
-  String get settingsShellAccentChoose;
-
-  /// English UI text for settingsShellAccentCustom.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom color'**
-  String get settingsShellAccentCustom;
-
-  /// English UI text for settingsShellAccentDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The accent colors focused windows, controls, and active shell surfaces.'**
-  String get settingsShellAccentDescription;
-
-  /// English UI text for settingsShellAccentTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shell accent'**
-  String get settingsShellAccentTitle;
-
-  /// English UI text for settingsShellAccentWallpaper.
-  ///
-  /// In en, this message translates to:
-  /// **'From wallpaper'**
-  String get settingsShellAccentWallpaper;
-
-  /// English UI text for settingsShowSystemStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Show performance and power status'**
-  String get settingsShowSystemStatus;
-
-  /// English UI text for settingsShowSystemStatusDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Show CPU, GPU, battery, and temperature information on the desktop lock screen.'**
-  String get settingsShowSystemStatusDescription;
-
-  /// English UI text for settingsSignalStrength.
-  ///
-  /// In en, this message translates to:
-  /// **'Signal: {strength}%'**
-  String settingsSignalStrength(int strength);
-
-  /// English UI text for settingsStorageLocation.
-  ///
-  /// In en, this message translates to:
-  /// **'Settings are stored in\n~/.config/larks/settings.json'**
-  String get settingsStorageLocation;
-
-  /// Clarifies that multiple bars are cloned rather than stretched.
-  ///
-  /// In en, this message translates to:
-  /// **'Each selected display gets its own bar. The bar never spans displays.'**
-  String get settingsSystemBarCloneHint;
-
-  /// Explanation of system bar edge and multi-display behavior.
-  ///
-  /// In en, this message translates to:
-  /// **'Place the bar on any edge and show an independent copy on every selected display.'**
-  String get settingsSystemBarDescription;
-
-  /// Resolution and scale shown for one display.
-  ///
-  /// In en, this message translates to:
-  /// **'{width} × {height} · {scale}×'**
-  String settingsSystemBarDisplayDetails(int width, int height, String scale);
-
-  /// Accessibility value for an unselected system bar display.
-  ///
-  /// In en, this message translates to:
-  /// **'System bar not shown on {displayName}'**
-  String settingsSystemBarDisplayNotSelectedSemantics(String displayName);
-
-  /// Accessibility value for a selected system bar display.
-  ///
-  /// In en, this message translates to:
-  /// **'System bar shown on {displayName}'**
-  String settingsSystemBarDisplaySelectedSemantics(String displayName);
-
-  /// Uppercase label above the system bar display choices.
-  ///
-  /// In en, this message translates to:
-  /// **'DISPLAYS'**
-  String get settingsSystemBarDisplaysLabel;
-
-  /// Count of displays selected to show a system bar.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 display selected} other{{count} displays selected}}'**
-  String settingsSystemBarDisplaysSelected(int count);
-
-  /// Label for placing the system bar at the bottom edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom'**
-  String get settingsSystemBarEdgeBottom;
-
-  /// Uppercase label above the system bar edge choices.
-  ///
-  /// In en, this message translates to:
-  /// **'EDGE'**
-  String get settingsSystemBarEdgeLabel;
-
-  /// Label for placing the system bar at the left edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Left'**
-  String get settingsSystemBarEdgeLeft;
-
-  /// Label for placing the system bar at the right edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Right'**
-  String get settingsSystemBarEdgeRight;
-
-  /// Label for placing the system bar at the top edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Top'**
-  String get settingsSystemBarEdgeTop;
-
-  /// Accessibility hint explaining why the last selected display cannot be removed.
-  ///
-  /// In en, this message translates to:
-  /// **'Select another display before removing this one.'**
-  String get settingsSystemBarLastDisplayHint;
-
-  /// Badge identifying the compositor's main display.
-  ///
-  /// In en, this message translates to:
-  /// **'MAIN'**
-  String get settingsSystemBarMainDisplay;
-
-  /// Title of the system bar placement setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop system bar'**
-  String get settingsSystemBarTitle;
-
-  /// Message shown while display topology is unavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Display information is not available yet.'**
-  String get settingsSystemBarUnavailable;
-
-  /// English UI text for settingsTwoHours.
-  ///
-  /// In en, this message translates to:
-  /// **'2 hours'**
-  String get settingsTwoHours;
-
-  /// Label for the automatic suspend timeout.
-  ///
-  /// In en, this message translates to:
-  /// **'Suspend after'**
-  String get settingsSuspendTimeout;
-
-  /// English UI text for settingsUnfocusedWindows.
-  ///
-  /// In en, this message translates to:
-  /// **'Unfocused windows'**
-  String get settingsUnfocusedWindows;
-
-  /// English UI text for settingsUseSystemWallpaper.
-  ///
-  /// In en, this message translates to:
-  /// **'Use system wallpaper'**
-  String get settingsUseSystemWallpaper;
-
-  /// English UI text for settingsUseSystemWallpaperDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The lock screen follows wallpaper changes and per-output assignments.'**
-  String get settingsUseSystemWallpaperDescription;
-
-  /// Action that opens the shell wallpaper selector.
-  ///
-  /// In en, this message translates to:
-  /// **'Change'**
-  String get settingsWallpaperChoose;
-
-  /// Explanation of the wallpaper appearance setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the image shown behind the shell and on the lock screen.'**
-  String get settingsWallpaperDescription;
-
-  /// Accessibility label for the current wallpaper thumbnail.
-  ///
-  /// In en, this message translates to:
-  /// **'Current wallpaper preview'**
-  String get settingsWallpaperPreviewSemantics;
-
-  /// Title of the wallpaper appearance setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallpaper'**
-  String get settingsWallpaperTitle;
-
-  /// English UI text for settingsWidth.
-  ///
-  /// In en, this message translates to:
-  /// **'Width'**
-  String get settingsWidth;
-
-  /// English UI text for settingsWifiEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi enabled'**
-  String get settingsWifiEnabled;
-
-  /// English UI text for settingsWifiEnabledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow Larks to scan for and connect to wireless networks.'**
-  String get settingsWifiEnabledDescription;
-
-  /// English UI text for settingsWifiTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi'**
-  String get settingsWifiTitle;
-
-  /// English UI text for settingsWindowCloseEffectDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the animation used when a desktop window closes.'**
-  String get settingsWindowCloseEffectDescription;
-
-  /// English UI text for settingsWindowCloseEffectTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Window closing effect'**
-  String get settingsWindowCloseEffectTitle;
-
-  /// Explanation of the minimized-window placement setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep minimized windows as live previews on the desktop, or glide them beyond the screen edge until restored.'**
-  String get settingsWindowMinimizationDescription;
-
-  /// Choice that places minimized windows on the desktop.
-  ///
-  /// In en, this message translates to:
-  /// **'On desktop'**
-  String get settingsWindowMinimizationDesktop;
-
-  /// Choice that places minimized windows beyond the screen edge.
-  ///
-  /// In en, this message translates to:
-  /// **'Off-screen'**
-  String get settingsWindowMinimizationOffscreen;
-
-  /// Title for the minimized-window placement setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Window minimization'**
-  String get settingsWindowMinimizationTitle;
-
-  /// English UI text for settingsWindowOpacityDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Control the opacity of focused and unfocused windows.'**
-  String get settingsWindowOpacityDescription;
-
-  /// English UI text for settingsWindowOpacityTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Window opacity'**
-  String get settingsWindowOpacityTitle;
 
   /// English UI text for shortDate.
   ///
@@ -7691,23 +3618,11 @@ abstract class AppLocalizations {
   /// **'{weekday}, {day} {month}'**
   String shortDate(String weekday, int day, String month);
 
-  /// English UI text for statusBarLiveTime.
-  ///
-  /// In en, this message translates to:
-  /// **'{time} · LIVE'**
-  String statusBarLiveTime(String time);
-
   /// English UI text for statusUnknown.
   ///
   /// In en, this message translates to:
   /// **'Unknown'**
   String get statusUnknown;
-
-  /// English UI text for statusWaiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting'**
-  String get statusWaiting;
 
   /// English UI text for temperatureCelsius.
   ///
@@ -7751,53 +3666,11 @@ abstract class AppLocalizations {
   /// **'--.-'**
   String get valueUnavailable;
 
-  /// English UI text for voltageVolts.
-  ///
-  /// In en, this message translates to:
-  /// **'{voltage} V'**
-  String voltageVolts(String voltage);
-
   /// English UI text for volumeTitle.
   ///
   /// In en, this message translates to:
   /// **'Volume'**
   String get volumeTitle;
-
-  /// English UI text for wallpaperAlignBottom.
-  ///
-  /// In en, this message translates to:
-  /// **'Bottom'**
-  String get wallpaperAlignBottom;
-
-  /// English UI text for wallpaperAlignHorizontalCenter.
-  ///
-  /// In en, this message translates to:
-  /// **'Horizontal center'**
-  String get wallpaperAlignHorizontalCenter;
-
-  /// English UI text for wallpaperAlignLeft.
-  ///
-  /// In en, this message translates to:
-  /// **'Left'**
-  String get wallpaperAlignLeft;
-
-  /// English UI text for wallpaperAlignRight.
-  ///
-  /// In en, this message translates to:
-  /// **'Right'**
-  String get wallpaperAlignRight;
-
-  /// English UI text for wallpaperAlignTop.
-  ///
-  /// In en, this message translates to:
-  /// **'Top'**
-  String get wallpaperAlignTop;
-
-  /// English UI text for wallpaperAlignVerticalCenter.
-  ///
-  /// In en, this message translates to:
-  /// **'Vertical center'**
-  String get wallpaperAlignVerticalCenter;
 
   /// English UI text for wallpaperAllDisplays.
   ///
@@ -8075,54 +3948,6 @@ abstract class AppLocalizations {
   /// **'Wednesday'**
   String get weekdayWednesday;
 
-  /// English UI text for wifiAuthorizationMayBeRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Authorization may be required.'**
-  String get wifiAuthorizationMayBeRequired;
-
-  /// English UI text for wifiCloseDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Close Wi-Fi details'**
-  String get wifiCloseDetails;
-
-  /// English UI text for wifiConnectNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect to {networkName}, {status}, signal {strength}%'**
-  String wifiConnectNetwork(String networkName, String status, int strength);
-
-  /// English UI text for wifiDisconnectNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect from {networkName}'**
-  String wifiDisconnectNetwork(String networkName);
-
-  /// English UI text for wifiDismissError.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss Wi-Fi error'**
-  String get wifiDismissError;
-
-  /// English UI text for wifiForgetNetwork.
-  ///
-  /// In en, this message translates to:
-  /// **'Forget {networkName}'**
-  String wifiForgetNetwork(String networkName);
-
-  /// English UI text for wifiHardwareBlocked.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi is hardware blocked'**
-  String get wifiHardwareBlocked;
-
-  /// English UI text for wifiHardwareBlockedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable the wireless hardware switch to continue.'**
-  String get wifiHardwareBlockedDescription;
-
   /// English UI text for wifiHardwareDisabled.
   ///
   /// In en, this message translates to:
@@ -8165,149 +3990,11 @@ abstract class AppLocalizations {
   /// **'No Wi-Fi adapter'**
   String get wifiNoAdapter;
 
-  /// English UI text for wifiNoAdapterDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi controls will appear when an adapter is available.'**
-  String get wifiNoAdapterDescription;
-
-  /// English UI text for wifiNoNetworks.
-  ///
-  /// In en, this message translates to:
-  /// **'No networks found'**
-  String get wifiNoNetworks;
-
-  /// English UI text for wifiNoNetworksDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Start a scan to find nearby networks.'**
-  String get wifiNoNetworksDescription;
-
   /// English UI text for wifiOff.
   ///
   /// In en, this message translates to:
   /// **'Wi-Fi is off'**
   String get wifiOff;
-
-  /// English UI text for wifiOffDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn it on to see nearby networks.'**
-  String get wifiOffDescription;
-
-  /// English UI text for wifiOperationFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi could not complete the request.'**
-  String get wifiOperationFailed;
-
-  /// English UI text for wifiPasswordField.
-  ///
-  /// In en, this message translates to:
-  /// **'Password for {networkName}'**
-  String wifiPasswordField(String networkName);
-
-  /// English UI text for wifiPasswordFor.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the password for {networkName}'**
-  String wifiPasswordFor(String networkName);
-
-  /// English UI text for wifiPasswordRequirements.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a password containing at least 8 characters.'**
-  String get wifiPasswordRequirements;
-
-  /// English UI text for wifiPermissionLimited.
-  ///
-  /// In en, this message translates to:
-  /// **'Network permissions are limited.'**
-  String get wifiPermissionLimited;
-
-  /// English UI text for wifiSavedOutOfRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved · out of range'**
-  String get wifiSavedOutOfRange;
-
-  /// English UI text for wifiSavedWithSecurity.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved · {security}'**
-  String wifiSavedWithSecurity(String security);
-
-  /// English UI text for wifiScanNetworks.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan for Wi-Fi networks'**
-  String get wifiScanNetworks;
-
-  /// English UI text for wifiScanningDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Nearby networks will appear automatically.'**
-  String get wifiScanningDescription;
-
-  /// English UI text for wifiScanningNetworks.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanning for Wi-Fi networks…'**
-  String get wifiScanningNetworks;
-
-  /// English UI text for wifiSecurityEnhancedOpen.
-  ///
-  /// In en, this message translates to:
-  /// **'Enhanced Open'**
-  String get wifiSecurityEnhancedOpen;
-
-  /// English UI text for wifiSecurityEnterprise.
-  ///
-  /// In en, this message translates to:
-  /// **'Enterprise'**
-  String get wifiSecurityEnterprise;
-
-  /// English UI text for wifiSecurityOpen.
-  ///
-  /// In en, this message translates to:
-  /// **'Open'**
-  String get wifiSecurityOpen;
-
-  /// English UI text for wifiSecurityUnsupported.
-  ///
-  /// In en, this message translates to:
-  /// **'Unsupported security'**
-  String get wifiSecurityUnsupported;
-
-  /// English UI text for wifiSecurityWep.
-  ///
-  /// In en, this message translates to:
-  /// **'WEP'**
-  String get wifiSecurityWep;
-
-  /// English UI text for wifiSecurityWpa3Personal.
-  ///
-  /// In en, this message translates to:
-  /// **'WPA3 Personal'**
-  String get wifiSecurityWpa3Personal;
-
-  /// English UI text for wifiSecurityWpaPersonal.
-  ///
-  /// In en, this message translates to:
-  /// **'WPA/WPA2 Personal'**
-  String get wifiSecurityWpaPersonal;
-
-  /// English UI text for wifiServiceUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Network service is unavailable'**
-  String get wifiServiceUnavailable;
-
-  /// English UI text for wifiServiceUnavailableDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Wi-Fi controls will return when the network service starts.'**
-  String get wifiServiceUnavailableDescription;
 
   /// English UI text for wifiServiceUnavailableShort.
   ///
@@ -8321,30 +4008,6 @@ abstract class AppLocalizations {
   /// **'Sign-in required'**
   String get wifiSignInRequired;
 
-  /// English UI text for wifiTurnOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn Wi-Fi off'**
-  String get wifiTurnOff;
-
-  /// English UI text for wifiTurnOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn Wi-Fi on'**
-  String get wifiTurnOn;
-
-  /// English UI text for wifiWepRequirements.
-  ///
-  /// In en, this message translates to:
-  /// **'WEP keys must contain between 5 and 64 characters.'**
-  String get wifiWepRequirements;
-
-  /// English UI text for windowSwitcherPosition.
-  ///
-  /// In en, this message translates to:
-  /// **'{position} / {total}'**
-  String windowSwitcherPosition(int position, int total);
-
   /// English UI text for windowSwitcherSelected.
   ///
   /// In en, this message translates to:
@@ -8357,245 +4020,11 @@ abstract class AppLocalizations {
   /// **'Window {windowId}'**
   String windowUntitled(int windowId);
 
-  /// Glass appearance tuning: Advanced.
-  ///
-  /// In en, this message translates to:
-  /// **'Glass tuning'**
-  String get settingsGlassAdvanced;
-
-  /// Glass appearance tuning: Reset.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset glass'**
-  String get settingsGlassReset;
-
-  /// Glass appearance tuning: TuningDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Changes apply immediately. The defaults preserve the original glass effect.'**
-  String get settingsGlassTuningDescription;
-
-  /// Glass appearance tuning: BevelWidth.
-  ///
-  /// In en, this message translates to:
-  /// **'Bevel width'**
-  String get settingsGlassBevelWidth;
-
-  /// Glass appearance tuning: RefractionDepth.
-  ///
-  /// In en, this message translates to:
-  /// **'Refraction depth'**
-  String get settingsGlassRefractionDepth;
-
-  /// Glass appearance tuning: RimWidth.
-  ///
-  /// In en, this message translates to:
-  /// **'Highlight width'**
-  String get settingsGlassRimWidth;
-
-  /// Glass appearance tuning: RimFalloff.
-  ///
-  /// In en, this message translates to:
-  /// **'Highlight falloff'**
-  String get settingsGlassRimFalloff;
-
-  /// Glass appearance tuning: OppositeLight.
-  ///
-  /// In en, this message translates to:
-  /// **'Opposite-edge light'**
-  String get settingsGlassOppositeLight;
-
-  /// Width of the glass highlight in pixels, including fractional values.
-  ///
-  /// In en, this message translates to:
-  /// **'{width} px'**
-  String settingsGlassRimPixels(String width);
-
   /// Brief lock screen feedback when a fingerprint does not match.
   ///
   /// In en, this message translates to:
   /// **'Fingerprint not recognized'**
   String get lockFingerprintNotRecognized;
-
-  /// Fingerprint settings: fingerprintSection
-  ///
-  /// In en, this message translates to:
-  /// **'Fingerprint'**
-  String get fingerprintSection;
-
-  /// Fingerprint settings: fingerprintPinPrompt
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your lock PIN to manage fingerprints.'**
-  String get fingerprintPinPrompt;
-
-  /// Fingerprint settings: fingerprintPin
-  ///
-  /// In en, this message translates to:
-  /// **'PIN'**
-  String get fingerprintPin;
-
-  /// Fingerprint settings: fingerprintContinue
-  ///
-  /// In en, this message translates to:
-  /// **'Continue'**
-  String get fingerprintContinue;
-
-  /// Fingerprint settings: fingerprintDescription
-  ///
-  /// In en, this message translates to:
-  /// **'Use your enrolled fingers to unlock Larks.'**
-  String get fingerprintDescription;
-
-  /// Fingerprint settings: fingerprintEmptyTitle
-  ///
-  /// In en, this message translates to:
-  /// **'No fingerprints enrolled'**
-  String get fingerprintEmptyTitle;
-
-  /// Fingerprint settings: fingerprintEmptyDescription
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a finger below to enroll your first fingerprint.'**
-  String get fingerprintEmptyDescription;
-
-  /// Fingerprint settings: fingerprintChooseFinger
-  ///
-  /// In en, this message translates to:
-  /// **'Finger to enroll'**
-  String get fingerprintChooseFinger;
-
-  /// Fingerprint settings: fingerprintEnroll
-  ///
-  /// In en, this message translates to:
-  /// **'Enroll fingerprint'**
-  String get fingerprintEnroll;
-
-  /// Fingerprint settings: fingerprintAdd
-  ///
-  /// In en, this message translates to:
-  /// **'Add fingerprint'**
-  String get fingerprintAdd;
-
-  /// Fingerprint settings: fingerprintPinNotSet
-  ///
-  /// In en, this message translates to:
-  /// **'Set a lock PIN first.'**
-  String get fingerprintPinNotSet;
-
-  /// Fingerprint settings: fingerprintExpired
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your PIN again to continue.'**
-  String get fingerprintExpired;
-
-  /// Fingerprint settings: fingerprintPreparing
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing the fingerprint reader…'**
-  String get fingerprintPreparing;
-
-  /// Fingerprint settings: fingerprintTouchSensor
-  ///
-  /// In en, this message translates to:
-  /// **'Touch and lift your selected finger on the sensor.'**
-  String get fingerprintTouchSensor;
-
-  /// Fingerprint settings: fingerprintEnrolled
-  ///
-  /// In en, this message translates to:
-  /// **'Fingerprint enrolled. You can now use it to unlock Larks.'**
-  String get fingerprintEnrolled;
-
-  /// Fingerprint settings: fingerprintCancelled
-  ///
-  /// In en, this message translates to:
-  /// **'Enrollment cancelled.'**
-  String get fingerprintCancelled;
-
-  /// Fingerprint settings: fingerprintDuplicate
-  ///
-  /// In en, this message translates to:
-  /// **'This fingerprint is already enrolled. Choose another finger.'**
-  String get fingerprintDuplicate;
-
-  /// Fingerprint settings: fingerprintRetry
-  ///
-  /// In en, this message translates to:
-  /// **'Lift your finger and touch the sensor again, adjusting its position.'**
-  String get fingerprintRetry;
-
-  /// Fingerprint settings: fingerprintUnavailable
-  ///
-  /// In en, this message translates to:
-  /// **'Fingerprint management could not complete. Check the reader and try again.'**
-  String get fingerprintUnavailable;
-
-  /// Fingerprint settings: fingerprintProgress
-  ///
-  /// In en, this message translates to:
-  /// **'{completed} of {total} scans'**
-  String fingerprintProgress(int completed, int total);
-
-  /// Fingerprint settings: fingerprintLeftThumb
-  ///
-  /// In en, this message translates to:
-  /// **'Left thumb'**
-  String get fingerprintLeftThumb;
-
-  /// Fingerprint settings: fingerprintLeftIndex
-  ///
-  /// In en, this message translates to:
-  /// **'Left index finger'**
-  String get fingerprintLeftIndex;
-
-  /// Fingerprint settings: fingerprintLeftMiddle
-  ///
-  /// In en, this message translates to:
-  /// **'Left middle finger'**
-  String get fingerprintLeftMiddle;
-
-  /// Fingerprint settings: fingerprintLeftRing
-  ///
-  /// In en, this message translates to:
-  /// **'Left ring finger'**
-  String get fingerprintLeftRing;
-
-  /// Fingerprint settings: fingerprintLeftLittle
-  ///
-  /// In en, this message translates to:
-  /// **'Left little finger'**
-  String get fingerprintLeftLittle;
-
-  /// Fingerprint settings: fingerprintRightThumb
-  ///
-  /// In en, this message translates to:
-  /// **'Right thumb'**
-  String get fingerprintRightThumb;
-
-  /// Fingerprint settings: fingerprintRightIndex
-  ///
-  /// In en, this message translates to:
-  /// **'Right index finger'**
-  String get fingerprintRightIndex;
-
-  /// Fingerprint settings: fingerprintRightMiddle
-  ///
-  /// In en, this message translates to:
-  /// **'Right middle finger'**
-  String get fingerprintRightMiddle;
-
-  /// Fingerprint settings: fingerprintRightRing
-  ///
-  /// In en, this message translates to:
-  /// **'Right ring finger'**
-  String get fingerprintRightRing;
-
-  /// Fingerprint settings: fingerprintRightLittle
-  ///
-  /// In en, this message translates to:
-  /// **'Right little finger'**
-  String get fingerprintRightLittle;
 
   /// Mobile connectivity and SIM authentication UI.
   ///
@@ -8626,24 +4055,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to change mobile data'**
   String get mobileChangeFailed;
-
-  /// Mobile connectivity and SIM authentication UI.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock SIM'**
-  String get simPinTitle;
-
-  /// Mobile connectivity and SIM authentication UI.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock SIM'**
-  String get simPinUnlock;
-
-  /// Mobile connectivity and SIM authentication UI.
-  ///
-  /// In en, this message translates to:
-  /// **'Later'**
-  String get simPinLater;
 
   /// SIM PIN bouncer prompt (Android's kg_sim_pin_instructions).
   ///
@@ -8723,461 +4134,17 @@ abstract class AppLocalizations {
   /// **'Reset window width'**
   String get settingsShortcutActionResetWindowWidth;
 
-  /// Appearance card heading for color scheme and accent.
-  ///
-  /// In en, this message translates to:
-  /// **'Theme'**
-  String get settingsAppearanceTheme;
-
-  /// Appearance card heading for window shape and focus.
-  ///
-  /// In en, this message translates to:
-  /// **'Windows'**
-  String get settingsAppearanceWindows;
-
-  /// Appearance card heading for transparency and its effects.
-  ///
-  /// In en, this message translates to:
-  /// **'Transparency'**
-  String get settingsAppearanceTransparency;
-
-  /// Disclosure for detailed transparency controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced effects'**
-  String get settingsAppearanceAdvancedEffects;
-
-  /// Summary of advanced glass controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Color, optics, lighting and rendering.'**
-  String get settingsAppearanceAdvancedEffectsDescription;
-
-  /// Summary of advanced blur controls.
-  ///
-  /// In en, this message translates to:
-  /// **'Fine-tune where the effect is applied.'**
-  String get settingsAppearanceCompositingDescription;
-
-  /// Advanced glass color controls heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Color'**
-  String get settingsAppearanceColorEffects;
-
-  /// Advanced glass optical controls heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Optics'**
-  String get settingsAppearanceOptics;
-
-  /// Advanced glass lighting controls heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Lighting'**
-  String get settingsAppearanceLighting;
-
-  /// Advanced glass rendering controls heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Rendering'**
-  String get settingsAppearanceRendering;
-
-  /// Disclosure for application-provided cursors.
-  ///
-  /// In en, this message translates to:
-  /// **'Application cursors'**
-  String get settingsAppearanceCursorAdvanced;
-
-  /// Tooltip for Appearance actions menu.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance actions'**
-  String get settingsAppearanceActions;
-
-  /// Action to reset Appearance settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset appearance'**
-  String get settingsResetAppearance;
-
-  /// Action to reset glass effects while preserving appearance and all three opacity settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset glass effects'**
-  String get settingsResetGlassEffects;
-
-  /// Wallpaper card: Default
-  ///
-  /// In en, this message translates to:
-  /// **'Larks default'**
-  String get settingsWallpaperDefault;
-
-  /// Wallpaper card: Live
-  ///
-  /// In en, this message translates to:
-  /// **'Live / app-managed wallpaper'**
-  String get settingsWallpaperLive;
-
-  /// Wallpaper card: Static
-  ///
-  /// In en, this message translates to:
-  /// **'Static wallpaper'**
-  String get settingsWallpaperStatic;
-
-  /// Wallpaper card: LiveDescription
-  ///
-  /// In en, this message translates to:
-  /// **'A wallpaper app is drawing this desktop. Choosing a fallback image will not stop it.'**
-  String get settingsWallpaperLiveDescription;
-
-  /// Wallpaper card: ChooseFallback
-  ///
-  /// In en, this message translates to:
-  /// **'Choose fallback image'**
-  String get settingsWallpaperChooseFallback;
-
-  /// Wallpaper card: PreviewUnavailable
-  ///
-  /// In en, this message translates to:
-  /// **'Preview unavailable'**
-  String get settingsWallpaperPreviewUnavailable;
-
-  /// Caption for the saved fallback image without a filename.
-  ///
-  /// In en, this message translates to:
-  /// **'Fallback image'**
-  String get settingsWallpaperFallback;
-
-  /// Wallpaper card: Display
-  ///
-  /// In en, this message translates to:
-  /// **'Display · {name}'**
-  String settingsWallpaperDisplay(String name);
-
-  /// Label for the wallpaper applied in appearance settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Applied wallpaper'**
-  String get settingsWallpaperApplied;
-
   /// Shown for a shortcut whose plugin action is currently unavailable.
   ///
   /// In en, this message translates to:
   /// **'Provider unavailable'**
   String get settingsShortcutProviderUnavailable;
 
-  /// Progress label for the first welcome wizard step.
+  /// Title of the password prompt on a phone
   ///
   /// In en, this message translates to:
-  /// **'Welcome'**
-  String get welcomeStart;
-
-  /// Button to begin setup from the welcome screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Get started'**
-  String get welcomeGetStarted;
-
-  /// Introduction to the welcome wizard and its setup steps.
-  ///
-  /// In en, this message translates to:
-  /// **'Make yourself at home. We will walk through the essential shortcuts, help you choose a window layout, and make the desktop feel like yours. You can change these preferences later in Settings.'**
-  String get welcomeStartDescription;
-
-  /// Welcome wizard: Title.
-  ///
-  /// In en, this message translates to:
-  /// **'Welcome to Larks'**
-  String get welcomeTitle;
-
-  /// Welcome wizard: Shortcuts.
-  ///
-  /// In en, this message translates to:
-  /// **'Shortcuts'**
-  String get welcomeShortcuts;
-
-  /// Welcome wizard: Layout.
-  ///
-  /// In en, this message translates to:
-  /// **'Layout'**
-  String get welcomeLayout;
-
-  /// Welcome wizard: Appearance.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get welcomeAppearance;
-
-  /// Welcome wizard: Support.
-  ///
-  /// In en, this message translates to:
-  /// **'Support'**
-  String get welcomeSupport;
-
-  /// Welcome wizard: Next.
-  ///
-  /// In en, this message translates to:
-  /// **'Next'**
-  String get welcomeNext;
-
-  /// Welcome wizard: Previous.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous'**
-  String get welcomePrevious;
-
-  /// Welcome wizard: Finish.
-  ///
-  /// In en, this message translates to:
-  /// **'Start using Larks'**
-  String get welcomeFinish;
-
-  /// Welcome wizard: ExitSetup.
-  ///
-  /// In en, this message translates to:
-  /// **'Exit setup'**
-  String get welcomeExitSetup;
-
-  /// Welcome wizard: Exit.
-  ///
-  /// In en, this message translates to:
-  /// **'Exit'**
-  String get welcomeExit;
-
-  /// Welcome wizard: Cancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get welcomeCancel;
-
-  /// Welcome wizard: ExitMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'The setup won\'\'t appear again, you can open it from your launcher.'**
-  String get welcomeExitMessage;
-
-  /// Welcome wizard: Intro.
-  ///
-  /// In en, this message translates to:
-  /// **'A different desktop. A few keys to make it yours.'**
-  String get welcomeIntro;
-
-  /// Welcome wizard: ShortcutsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'These are your current bindings. You can change them later in Settings → Shortcuts.'**
-  String get welcomeShortcutsDescription;
-
-  /// Welcome wizard: Kill.
-  ///
-  /// In en, this message translates to:
-  /// **'Kill / close the focused window'**
-  String get welcomeKill;
-
-  /// Welcome wizard: Move.
-  ///
-  /// In en, this message translates to:
-  /// **'Move a window'**
-  String get welcomeMove;
-
-  /// Welcome wizard: Resize.
-  ///
-  /// In en, this message translates to:
-  /// **'Resize a window'**
-  String get welcomeResize;
-
-  /// Welcome wizard: MoveGesture.
-  ///
-  /// In en, this message translates to:
-  /// **'Super + left-button drag'**
-  String get welcomeMoveGesture;
-
-  /// Welcome wizard: ResizeGesture.
-  ///
-  /// In en, this message translates to:
-  /// **'Super + right-button drag'**
-  String get welcomeResizeGesture;
-
-  /// Welcome wizard: PointerHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Hold Super (the Windows key) and drag anywhere on a window. These pointer gestures are built in.'**
-  String get welcomePointerHint;
-
-  /// Welcome wizard: Unbound.
-  ///
-  /// In en, this message translates to:
-  /// **'Not assigned'**
-  String get welcomeUnbound;
-
-  /// Welcome wizard: Retry.
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get welcomeRetry;
-
-  /// Welcome wizard: ShortcutsError.
-  ///
-  /// In en, this message translates to:
-  /// **'Your shortcuts could not be loaded.'**
-  String get welcomeShortcutsError;
-
-  /// Welcome wizard: LayoutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Make room for the way you work.'**
-  String get welcomeLayoutTitle;
-
-  /// Welcome wizard: Instant.
-  ///
-  /// In en, this message translates to:
-  /// **'Try a choice. Your desktop changes immediately.'**
-  String get welcomeInstant;
-
-  /// Welcome wizard: StackingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Place and overlap windows freely.'**
-  String get welcomeStackingDescription;
-
-  /// Welcome wizard: DwindleDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Windows tile into a balanced, branching layout.'**
-  String get welcomeDwindleDescription;
-
-  /// Welcome wizard: ScrollingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'A flowing strip of windows with room to keep going.'**
-  String get welcomeScrollingDescription;
-
-  /// Welcome wizard: AppearanceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A desktop that feels like you.'**
-  String get welcomeAppearanceTitle;
-
-  /// Welcome wizard: Material.
-  ///
-  /// In en, this message translates to:
-  /// **'Window material'**
-  String get welcomeMaterial;
-
-  /// Welcome wizard: Glass.
-  ///
-  /// In en, this message translates to:
-  /// **'Glass'**
-  String get welcomeGlass;
-
-  /// Welcome wizard: Blur.
-  ///
-  /// In en, this message translates to:
-  /// **'Blur'**
-  String get welcomeBlur;
-
-  /// Welcome wizard: Nothing.
-  ///
-  /// In en, this message translates to:
-  /// **'None'**
-  String get welcomeNothing;
-
-  /// Welcome wizard: Theme.
-  ///
-  /// In en, this message translates to:
-  /// **'Theme'**
-  String get welcomeTheme;
-
-  /// Welcome wizard: Light.
-  ///
-  /// In en, this message translates to:
-  /// **'Light'**
-  String get welcomeLight;
-
-  /// Welcome wizard: Dark.
-  ///
-  /// In en, this message translates to:
-  /// **'Dark'**
-  String get welcomeDark;
-
-  /// Welcome wizard: SupportTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help Larks become what comes next.'**
-  String get welcomeSupportTitle;
-
-  /// Welcome wizard: SupportDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks is built with care, curiosity, and the belief that a desktop can be different. If it feels like home, your support helps keep it growing.'**
-  String get welcomeSupportDescription;
-
-  /// Welcome wizard: SupportOptional.
-  ///
-  /// In en, this message translates to:
-  /// **'Always optional. Thank you for giving Larks a place on your desktop.'**
-  String get welcomeSupportOptional;
-
-  /// Donation button; the destination follows the active language.
-  ///
-  /// In en, this message translates to:
-  /// **'Donate'**
-  String get welcomeDonate;
-
-  /// Welcome wizard: Sponsors.
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub Sponsors'**
-  String get welcomeSponsors;
-
-  /// Welcome wizard: Repository.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore Larks on GitHub'**
-  String get welcomeRepository;
-
-  /// Welcome wizard: LinksPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Donation links will be available soon.'**
-  String get welcomeLinksPending;
-
-  /// Welcome wizard: LinkError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not open your browser. Please try again.'**
-  String get welcomeLinkError;
-
-  /// Welcome wizard: SaveError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not save setup completion. Please try again.'**
-  String get welcomeSaveError;
-
-  /// Welcome wizard: WorkspaceDisabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspaces are currently disabled. Enable them in Settings → Layout to use these bindings.'**
-  String get welcomeWorkspaceDisabled;
-
-  /// Welcome shortcut concept group heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop essentials'**
-  String get welcomeDesktopUsage;
-
-  /// Welcome shortcut concept group heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspaces'**
-  String get welcomeWorkspaces;
-
-  /// Welcome shortcut concept group heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Tiling and keyboard control'**
-  String get welcomeTiling;
+  /// **'Confirm it’s you'**
+  String get polkitTitle;
 
   /// Authentication prompt text.
   ///
@@ -9293,1007 +4260,6 @@ abstract class AppLocalizations {
   /// **'An app'**
   String get accessUnknownApp;
 
-  /// Plugin Manager: AppTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks Plugins'**
-  String get pluginsAppTitle;
-
-  /// Plugin Manager: Title.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugins'**
-  String get pluginsTitle;
-
-  /// Plugin Manager: Installed.
-  ///
-  /// In en, this message translates to:
-  /// **'Installed'**
-  String get pluginsInstalled;
-
-  /// Plugin Manager: Discover.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover'**
-  String get pluginsDiscover;
-
-  /// Plugin Manager: Activity.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity'**
-  String get pluginsActivity;
-
-  /// Plugin Manager: Library.
-  ///
-  /// In en, this message translates to:
-  /// **'Library'**
-  String get pluginsLibrary;
-
-  /// Plugin Manager: Preferences.
-  ///
-  /// In en, this message translates to:
-  /// **'Preferences'**
-  String get pluginsPreferences;
-
-  /// Plugin Manager: SearchInstalled.
-  ///
-  /// In en, this message translates to:
-  /// **'Search installed'**
-  String get pluginsSearchInstalled;
-
-  /// Plugin Manager: Search.
-  ///
-  /// In en, this message translates to:
-  /// **'Search plugins'**
-  String get pluginsSearch;
-
-  /// Plugin Manager: ClearSearch.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear search'**
-  String get pluginsClearSearch;
-
-  /// Plugin Manager: AddTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a plugin from a repository link'**
-  String get pluginsAddTooltip;
-
-  /// Plugin Manager: AddToolbar.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Plugin'**
-  String get pluginsAddToolbar;
-
-  /// Plugin Manager: MoreActions.
-  ///
-  /// In en, this message translates to:
-  /// **'More actions'**
-  String get pluginsMoreActions;
-
-  /// Plugin Manager: Refresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get pluginsRefresh;
-
-  /// Plugin Manager: InstalledTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Installed plugins'**
-  String get pluginsInstalledTitle;
-
-  /// Plugin Manager: InstalledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the plugins that make up your desktop.'**
-  String get pluginsInstalledDescription;
-
-  /// Plugin Manager: NoneInstalled.
-  ///
-  /// In en, this message translates to:
-  /// **'No plugins installed'**
-  String get pluginsNoneInstalled;
-
-  /// Plugin Manager: NoneInstalledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover plugins for your desktop, or add one using a repository link.'**
-  String get pluginsNoneInstalledDescription;
-
-  /// Plugin Manager: DiscoverAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover Plugins'**
-  String get pluginsDiscoverAction;
-
-  /// Plugin Manager: UseDefaults.
-  ///
-  /// In en, this message translates to:
-  /// **'Use Larks defaults'**
-  String get pluginsUseDefaults;
-
-  /// Plugin Manager: NoMatches.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching plugins'**
-  String get pluginsNoMatches;
-
-  /// Plugin Manager: NoMatchesDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Try another name or clear your search.'**
-  String get pluginsNoMatchesDescription;
-
-  /// Plugin Manager: AutomaticTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Included automatically'**
-  String get pluginsAutomaticTitle;
-
-  /// Plugin Manager: AutomaticDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'These keep your selected plugins working.'**
-  String get pluginsAutomaticDescription;
-
-  /// Plugin Manager: DiscoverMore.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover more plugins'**
-  String get pluginsDiscoverMore;
-
-  /// Plugin Manager: PreparingDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing your desktop'**
-  String get pluginsPreparingDesktop;
-
-  /// Plugin Manager: PreparingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks is getting everything ready. You can leave this window open or come back later.'**
-  String get pluginsPreparingDescription;
-
-  /// Plugin Manager: TryAgain.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get pluginsTryAgain;
-
-  /// Plugin Manager: FallbackDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Customize your desktop with this plugin.'**
-  String get pluginsFallbackDescription;
-
-  /// Plugin Manager: Selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected'**
-  String get pluginsSelected;
-
-  /// Plugin Manager: NotSelected.
-  ///
-  /// In en, this message translates to:
-  /// **'Not selected'**
-  String get pluginsNotSelected;
-
-  /// Plugin Manager: DesktopOptions.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop options'**
-  String get pluginsDesktopOptions;
-
-  /// Plugin Manager: DesktopOptionsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Updates, compatibility and recovery'**
-  String get pluginsDesktopOptionsDescription;
-
-  /// Plugin Manager: CheckUpdates.
-  ///
-  /// In en, this message translates to:
-  /// **'Check for plugin updates'**
-  String get pluginsCheckUpdates;
-
-  /// Plugin Manager: CheckCompatibility.
-  ///
-  /// In en, this message translates to:
-  /// **'Check compatibility'**
-  String get pluginsCheckCompatibility;
-
-  /// Plugin Manager: Undo.
-  ///
-  /// In en, this message translates to:
-  /// **'Undo last change'**
-  String get pluginsUndo;
-
-  /// Plugin Manager: Restore.
-  ///
-  /// In en, this message translates to:
-  /// **'Restore default desktop'**
-  String get pluginsRestore;
-
-  /// Plugin Manager: CheckSelection.
-  ///
-  /// In en, this message translates to:
-  /// **'Check your selection'**
-  String get pluginsCheckSelection;
-
-  /// Plugin Manager: StartupFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved plugins could not start'**
-  String get pluginsStartupFailed;
-
-  /// Plugin Manager: ChangeFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Change couldn’t be completed'**
-  String get pluginsChangeFailed;
-
-  /// Plugin Manager: SelectionChanged.
-  ///
-  /// In en, this message translates to:
-  /// **'Your selection has changed'**
-  String get pluginsSelectionChanged;
-
-  /// Plugin Manager: Paused.
-  ///
-  /// In en, this message translates to:
-  /// **'Your plugins are paused'**
-  String get pluginsPaused;
-
-  /// Plugin Manager: PendingReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Pending actions are ready'**
-  String get pluginsPendingReady;
-
-  /// Plugin Manager: PreparingSupport.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing plugin support'**
-  String get pluginsPreparingSupport;
-
-  /// Plugin Manager: ViewDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'View details'**
-  String get pluginsViewDetails;
-
-  /// Plugin Manager: Discard.
-  ///
-  /// In en, this message translates to:
-  /// **'Discard'**
-  String get pluginsDiscard;
-
-  /// Plugin Manager: SwitchNow.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch now'**
-  String get pluginsSwitchNow;
-
-  /// Plugin Manager: DismissError.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss error'**
-  String get pluginsDismissError;
-
-  /// Plugin Manager: InProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'In progress'**
-  String get pluginsInProgress;
-
-  /// Plugin Manager: DiscoverTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover plugins'**
-  String get pluginsDiscoverTitle;
-
-  /// Plugin Manager: DiscoverDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Add new features and make your desktop your own.'**
-  String get pluginsDiscoverDescription;
-
-  /// Plugin Manager: NothingFound.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing found yet'**
-  String get pluginsNothingFound;
-
-  /// Plugin Manager: NothingFoundDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Try another search, or add a plugin using its repository link.'**
-  String get pluginsNothingFoundDescription;
-
-  /// Plugin Manager: Official.
-  ///
-  /// In en, this message translates to:
-  /// **'Made for Larks'**
-  String get pluginsOfficial;
-
-  /// Plugin Manager: Community.
-  ///
-  /// In en, this message translates to:
-  /// **'From the community'**
-  String get pluginsCommunity;
-
-  /// Plugin Manager: RefreshDiscoveries.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh discoveries'**
-  String get pluginsRefreshDiscoveries;
-
-  /// Plugin Manager: NoCommunity.
-  ///
-  /// In en, this message translates to:
-  /// **'No community plugins are listed yet. Add a plugin using its repository link.'**
-  String get pluginsNoCommunity;
-
-  /// Plugin Manager: AddRepository.
-  ///
-  /// In en, this message translates to:
-  /// **'Add from a repository'**
-  String get pluginsAddRepository;
-
-  /// Plugin Manager: AddRepositoryDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Use a Git link to install a plugin from its developer.'**
-  String get pluginsAddRepositoryDescription;
-
-  /// Plugin Manager: AddLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Add from a link'**
-  String get pluginsAddLink;
-
-  /// Plugin Manager: DiscoveryFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Some discoveries couldn’t be loaded. Try refreshing again.'**
-  String get pluginsDiscoveryFailed;
-
-  /// Plugin Manager: ByLarks.
-  ///
-  /// In en, this message translates to:
-  /// **'By Larks'**
-  String get pluginsByLarks;
-
-  /// Plugin Manager: CommunityPlugin.
-  ///
-  /// In en, this message translates to:
-  /// **'Community plugin'**
-  String get pluginsCommunityPlugin;
-
-  /// Plugin Manager: SelectedDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected for your desktop'**
-  String get pluginsSelectedDesktop;
-
-  /// Plugin Manager: Select.
-  ///
-  /// In en, this message translates to:
-  /// **'Select plugin'**
-  String get pluginsSelect;
-
-  /// Plugin Manager: RecentActivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Recent activity'**
-  String get pluginsRecentActivity;
-
-  /// Plugin Manager: ActivityDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Installation progress and changes to your desktop.'**
-  String get pluginsActivityDescription;
-
-  /// Plugin Manager: NoActivity.
-  ///
-  /// In en, this message translates to:
-  /// **'No activity yet'**
-  String get pluginsNoActivity;
-
-  /// Plugin Manager: NoActivityDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugin installations and desktop changes will appear here.'**
-  String get pluginsNoActivityDescription;
-
-  /// Plugin Manager: Completed.
-  ///
-  /// In en, this message translates to:
-  /// **'Completed'**
-  String get pluginsCompleted;
-
-  /// Plugin Manager: NeedsAttention.
-  ///
-  /// In en, this message translates to:
-  /// **'Needs attention'**
-  String get pluginsNeedsAttention;
-
-  /// Plugin Manager: NoCandidates.
-  ///
-  /// In en, this message translates to:
-  /// **'No plugin package candidates were found in this repository.'**
-  String get pluginsNoCandidates;
-
-  /// Plugin Manager: BringNew.
-  ///
-  /// In en, this message translates to:
-  /// **'Bring something new.'**
-  String get pluginsBringNew;
-
-  /// Plugin Manager: TrustDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste a repository link to find its plugins. Plugins become part of your desktop, so choose code you trust.'**
-  String get pluginsTrustDescription;
-
-  /// Plugin Manager: LocalDirectory.
-  ///
-  /// In en, this message translates to:
-  /// **'Local package or repository directory'**
-  String get pluginsLocalDirectory;
-
-  /// Plugin Manager: RepositoryLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Repository link'**
-  String get pluginsRepositoryLink;
-
-  /// Plugin Manager: AdvancedOptions.
-  ///
-  /// In en, this message translates to:
-  /// **'Advanced options'**
-  String get pluginsAdvancedOptions;
-
-  /// Plugin Manager: GitRef.
-  ///
-  /// In en, this message translates to:
-  /// **'Branch, tag, or commit (optional)'**
-  String get pluginsGitRef;
-
-  /// Plugin Manager: LocalDevelopment.
-  ///
-  /// In en, this message translates to:
-  /// **'Local development'**
-  String get pluginsLocalDevelopment;
-
-  /// Plugin Manager: UseLocal.
-  ///
-  /// In en, this message translates to:
-  /// **'Use a local development checkout'**
-  String get pluginsUseLocal;
-
-  /// Plugin Manager: Choose.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a plugin'**
-  String get pluginsChoose;
-
-  /// Plugin Manager: IncludeDependencies.
-  ///
-  /// In en, this message translates to:
-  /// **'We’ll include anything this plugin needs automatically.'**
-  String get pluginsIncludeDependencies;
-
-  /// Plugin Manager: Finding.
-  ///
-  /// In en, this message translates to:
-  /// **'Finding plugins…'**
-  String get pluginsFinding;
-
-  /// Plugin Manager: Find.
-  ///
-  /// In en, this message translates to:
-  /// **'Find plugins'**
-  String get pluginsFind;
-
-  /// Plugin Manager: Add.
-  ///
-  /// In en, this message translates to:
-  /// **'Add plugin'**
-  String get pluginsAdd;
-
-  /// Plugin Manager: YourPlugins.
-  ///
-  /// In en, this message translates to:
-  /// **'Your plugins'**
-  String get pluginsYourPlugins;
-
-  /// Plugin Manager: LogLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'The build log could not be loaded.'**
-  String get pluginsLogLoadFailed;
-
-  /// Plugin Manager: TechnicalDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Technical details'**
-  String get pluginsTechnicalDetails;
-
-  /// Plugin Manager: BuildLog.
-  ///
-  /// In en, this message translates to:
-  /// **'Build log'**
-  String get pluginsBuildLog;
-
-  /// Plugin Manager: NoBuildOutput.
-  ///
-  /// In en, this message translates to:
-  /// **'No build output was recorded.'**
-  String get pluginsNoBuildOutput;
-
-  /// Plugin Manager: Close.
-  ///
-  /// In en, this message translates to:
-  /// **'Close'**
-  String get pluginsClose;
-
-  /// Plugin Manager: Done.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get pluginsDone;
-
-  /// Plugin Manager: Apply.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply plugins'**
-  String get pluginsApply;
-
-  /// Plugin Manager: Build.
-  ///
-  /// In en, this message translates to:
-  /// **'Build plugins'**
-  String get pluginsBuild;
-
-  /// Plugin Manager: CheckChanges.
-  ///
-  /// In en, this message translates to:
-  /// **'Check your changes'**
-  String get pluginsCheckChanges;
-
-  /// Plugin Manager: Enable.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable plugin'**
-  String get pluginsEnable;
-
-  /// Plugin Manager: Disable.
-  ///
-  /// In en, this message translates to:
-  /// **'Disable plugin'**
-  String get pluginsDisable;
-
-  /// Plugin Manager: Update.
-  ///
-  /// In en, this message translates to:
-  /// **'Update plugins'**
-  String get pluginsUpdate;
-
-  /// Plugin Manager: Rebuild.
-  ///
-  /// In en, this message translates to:
-  /// **'Rebuild plugins'**
-  String get pluginsRebuild;
-
-  /// Plugin Manager: Setup.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up plugins'**
-  String get pluginsSetup;
-
-  /// Plugin Manager: ChooseDefaults.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose default plugins'**
-  String get pluginsChooseDefaults;
-
-  /// Plugin Manager: ActivityFallback.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugin activity'**
-  String get pluginsActivityFallback;
-
-  /// Plugin Manager: Working.
-  ///
-  /// In en, this message translates to:
-  /// **'Working on your changes'**
-  String get pluginsWorking;
-
-  /// Plugin Manager: ApplyChanges.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply changes'**
-  String get pluginsApplyChanges;
-
-  /// Plugin Manager: ApplyPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply pending actions'**
-  String get pluginsApplyPending;
-
-  /// Plugin Manager: ApplySelectionUpdates.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply your selection changes and pending updates to your desktop.'**
-  String get pluginsApplySelectionUpdates;
-
-  /// Plugin Manager: ApplySelection.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply your plugin selection changes to your desktop.'**
-  String get pluginsApplySelection;
-
-  /// Plugin Manager: ApplyUnchanged.
-  ///
-  /// In en, this message translates to:
-  /// **'Your switches are unchanged. Pending plugin updates need to be applied to your desktop.'**
-  String get pluginsApplyUnchanged;
-
-  /// Plugin Manager: StaleSelection.
-  ///
-  /// In en, this message translates to:
-  /// **'The selection changed elsewhere. Discard your draft to load the latest selection.'**
-  String get pluginsStaleSelection;
-
-  /// Plugin Manager: Updated.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks was updated.'**
-  String get pluginsUpdated;
-
-  /// Plugin Manager: FailureEngine.
-  ///
-  /// In en, this message translates to:
-  /// **'Your applied plugins are saved, but this session uses a different Flutter engine. Use a Larks session with the matching engine to load them again.'**
-  String get pluginsFailureEngine;
-
-  /// Plugin Manager: FailureVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'Your saved plugins were built for another Larks version. Rebuild them with the matching installed build tools.'**
-  String get pluginsFailureVersion;
-
-  /// Plugin Manager: FailurePanel.
-  ///
-  /// In en, this message translates to:
-  /// **'More than one desktop panel is selected. Keep one enabled, then apply again.'**
-  String get pluginsFailurePanel;
-
-  /// Plugin Manager: FailureConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'Multiple plugins provide the same feature. Choose one, then apply again. Details identify the conflicting plugins.'**
-  String get pluginsFailureConflict;
-
-  /// Plugin Manager: FailureMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'A required desktop feature is missing. Enable a plugin that provides it, then apply again.'**
-  String get pluginsFailureMissing;
-
-  /// Plugin Manager: FailureLogin.
-  ///
-  /// In en, this message translates to:
-  /// **'Log out and back into Larks once to finish the update. Your choices are saved.'**
-  String get pluginsFailureLogin;
-
-  /// Plugin Manager: FailureWorker.
-  ///
-  /// In en, this message translates to:
-  /// **'The background operation stopped unexpectedly. Check Activity before trying again.'**
-  String get pluginsFailureWorker;
-
-  /// Plugin Manager: FailureDownload.
-  ///
-  /// In en, this message translates to:
-  /// **'A download failed. Check your connection and try again.'**
-  String get pluginsFailureDownload;
-
-  /// Plugin Manager: FailureGeneric.
-  ///
-  /// In en, this message translates to:
-  /// **'This change could not be completed. Open details to see the cause.'**
-  String get pluginsFailureGeneric;
-
-  /// Plugin Manager: ToolsUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugin tools are temporarily unavailable. Retrying automatically.'**
-  String get pluginsToolsUnavailable;
-
-  /// Plugin Manager: DartCompatible.
-  ///
-  /// In en, this message translates to:
-  /// **'Compatible Dart is required'**
-  String get pluginsDartCompatible;
-
-  /// Plugin Manager: DartRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Dart is required'**
-  String get pluginsDartRequired;
-
-  /// Plugin Manager: ToolsAttention.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugin tools need attention'**
-  String get pluginsToolsAttention;
-
-  /// Plugin Manager: SetupFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparation could not finish. See Activity for details, then try again.'**
-  String get pluginsSetupFailed;
-
-  /// Plugin Manager: WaitingStart.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting to start'**
-  String get pluginsWaitingStart;
-
-  /// Plugin Manager: CloseWhileWorking.
-  ///
-  /// In en, this message translates to:
-  /// **'You can close this window. We’ll keep going.'**
-  String get pluginsCloseWhileWorking;
-
-  /// Plugin Manager: PreparingPlugins.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing your plugins'**
-  String get pluginsPreparingPlugins;
-
-  /// Plugin Manager: CheckingCompatibility.
-  ///
-  /// In en, this message translates to:
-  /// **'Checking plugin compatibility'**
-  String get pluginsCheckingCompatibility;
-
-  /// Plugin Manager: PreparingBuild.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing your desktop build'**
-  String get pluginsPreparingBuild;
-
-  /// Plugin Manager: CompilingSources.
-  ///
-  /// In en, this message translates to:
-  /// **'Compiling Dart sources'**
-  String get pluginsCompilingSources;
-
-  /// Plugin Manager: Optimizing.
-  ///
-  /// In en, this message translates to:
-  /// **'Optimizing and generating native code'**
-  String get pluginsOptimizing;
-
-  /// Plugin Manager: PreparingAssets.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing assets'**
-  String get pluginsPreparingAssets;
-
-  /// Plugin Manager: LoadingDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading your saved desktop'**
-  String get pluginsLoadingDesktop;
-
-  /// Plugin Manager: CompilingDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Compiling your desktop'**
-  String get pluginsCompilingDesktop;
-
-  /// Plugin Manager: VerifyingDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Verifying your desktop'**
-  String get pluginsVerifyingDesktop;
-
-  /// Plugin Manager: SwitchingPause.
-  ///
-  /// In en, this message translates to:
-  /// **'Switching when you pause'**
-  String get pluginsSwitchingPause;
-
-  /// Plugin Manager: ApplyingDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'Applying and checking your desktop'**
-  String get pluginsApplyingDesktop;
-
-  /// Plugin Manager: VerifyingTools.
-  ///
-  /// In en, this message translates to:
-  /// **'Verifying plugin tools'**
-  String get pluginsVerifyingTools;
-
-  /// Plugin Manager: PreparingTools.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing plugin tools'**
-  String get pluginsPreparingTools;
-
-  /// Plugin Manager: ConfigurationDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose plugins from your library, then apply your changes together. Larks takes care of preparing everything your desktop needs.\n\nYou can also add plugins using a repository link. Previous working desktops remain available in the desktop menu.'**
-  String get pluginsConfigurationDescription;
-
-  /// Plugin Manager: SelectedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{0 selected} =1{1 selected} other{{count} selected}}'**
-  String pluginsSelectedCount(int count);
-
-  /// Plugin Manager: SwitchSemantics.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} plugin'**
-  String pluginsSwitchSemantics(String name);
-
-  /// Plugin Manager: CandidateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} · {path}'**
-  String pluginsCandidateLabel(String name, String path);
-
-  /// Plugin Manager: StepsComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{completed} of {total} steps complete'**
-  String pluginsStepsComplete(int completed, int total);
-
-  /// Plugin Manager: Step.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {step} of {total} · {label}'**
-  String pluginsStep(int step, int total, String label);
-
-  /// Plugin Manager: Elapsed.
-  ///
-  /// In en, this message translates to:
-  /// **'{stage} · {clock} elapsed'**
-  String pluginsElapsed(String stage, String clock);
-
-  /// Plugin Manager: InstalledVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'Larks {version} is installed.'**
-  String pluginsInstalledVersion(String version);
-
-  /// Plugin Manager: RebuildDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'{introduction} Rebuild your plugins to bring them back, with all their settings. No need to log out.'**
-  String pluginsRebuildDescription(String introduction);
-
-  /// Plugin Manager: DartIncompatible.
-  ///
-  /// In en, this message translates to:
-  /// **'Dart {installed} is installed, but Larks requires {constraint}. Install a compatible Dart package and make sure dart is available in PATH, then try again.'**
-  String pluginsDartIncompatible(String installed, String constraint);
-
-  /// Plugin Manager: DartInstall.
-  ///
-  /// In en, this message translates to:
-  /// **'Install Dart with your system package manager. Larks recommends Dart {expected}. Make sure dart is available in PATH, then try again.'**
-  String pluginsDartInstall(String expected);
-
-  /// Plugin Manager: ProviderConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'{feature} is provided by {plugins}. {owner} accepts at most {maximum} providers. Disable extra plugins before applying.'**
-  String pluginsProviderConflict(
-    String feature,
-    String plugins,
-    String owner,
-    int maximum,
-  );
-
-  /// Plugin Manager: ProviderMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'{owner} needs at least {minimum} providers for {feature}. Enable a compatible plugin before applying.'**
-  String pluginsProviderMissing(String owner, int minimum, String feature);
-
-  /// Plugin Manager: InvalidDeclaration.
-  ///
-  /// In en, this message translates to:
-  /// **'{plugins} has invalid compatibility declarations. Open details to see the cause.'**
-  String pluginsInvalidDeclaration(String plugins);
-
-  /// Plugin Manager compatibility declaration or preflight failure summary.
-  ///
-  /// In en, this message translates to:
-  /// **'Plugin compatibility information needs attention. Check your selection and open details before applying again.'**
-  String get pluginsFailureDeclaration;
-
-  /// Plugin Manager: DesktopFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop'**
-  String get pluginsDesktopFeature;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Keyboard & touchpad display'**
-  String get inputDeckTitle;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Keyboard & touchpad'**
-  String get inputDeckHeading;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Use touch display as keyboard and touchpad'**
-  String get inputDeckEnable;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a touch display to configure this mode.'**
-  String get inputDeckUnavailable;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Use {output} for input whenever another display is available. Disconnect the external display to return to tablet mode.'**
-  String inputDeckEnableDescription(String output);
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready when a second display is connected and powered on.'**
-  String get inputDeckWaiting;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Touch display'**
-  String get inputDeckTouchDisplay;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Display to use for keyboard and touchpad input.'**
-  String get inputDeckTouchDisplayDescription;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Keyboard size'**
-  String get inputDeckKeyboardSize;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Touchpad width'**
-  String get inputDeckTouchpadWidth;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Touchpad height'**
-  String get inputDeckTouchpadHeight;
-
   /// Touch display keyboard and touchpad mode.
   ///
   /// In en, this message translates to:
@@ -10309,44 +4275,104 @@ abstract class AppLocalizations {
   /// Touch display keyboard and touchpad mode.
   ///
   /// In en, this message translates to:
-  /// **'Content follows the movement of your fingers.'**
-  String get inputDeckNaturalScrollDescription;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'CPU chart'**
-  String get inputDeckCpuChart;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Show processor usage above the keyboard.'**
-  String get inputDeckCpuDescription;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'GPU charts'**
-  String get inputDeckGpuCharts;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Show usage for GPUs that report it.'**
-  String get inputDeckGpuDescription;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Use as display'**
-  String get inputDeckUseAsDisplay;
-
-  /// Touch display keyboard and touchpad mode.
-  ///
-  /// In en, this message translates to:
   /// **'Touchpad'**
   String get inputDeckTouchpad;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone mode'**
+  String get touchpadPhoneMode;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen off'**
+  String get touchpadScreenOff;
+
+  /// Shown dimly for a moment on the dark phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Double tap to turn the screen on'**
+  String get touchpadScreenOffHint;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Pointer'**
+  String get touchpadPointer;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Stats'**
+  String get touchpadStats;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard'**
+  String get touchpadKeyboard;
+
+  /// Button beside the open keyboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide touchpad'**
+  String get touchpadHide;
+
+  /// Button beside the open keyboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Show touchpad'**
+  String get touchpadShow;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'App drawer'**
+  String get touchpadLauncher;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Settings'**
+  String get touchpadPanel;
+
+  /// A mouse button under the touchpad.
+  ///
+  /// In en, this message translates to:
+  /// **'Left button'**
+  String get touchpadLeft;
+
+  /// A mouse button under the touchpad.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle button'**
+  String get touchpadMiddle;
+
+  /// A mouse button under the touchpad.
+  ///
+  /// In en, this message translates to:
+  /// **'Right button'**
+  String get touchpadRight;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get touchpadBack;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get touchpadHome;
+
+  /// The phone as touchpad beside a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Recents'**
+  String get touchpadRecents;
 
   /// Touch display keyboard and touchpad mode.
   ///
@@ -10354,17 +4380,35 @@ abstract class AppLocalizations {
   /// **'Touchpad. One finger moves the pointer. Tap to click. Two fingers scroll or tap for right click. Double tap and hold to drag.'**
   String get inputDeckTouchpadHint;
 
-  /// Touch display keyboard and touchpad mode.
+  /// Lock screen of a monitor.
   ///
   /// In en, this message translates to:
-  /// **'Left click'**
-  String get inputDeckLeftClick;
+  /// **'Enter password'**
+  String get lockEnterPassword;
 
-  /// Touch display keyboard and touchpad mode.
+  /// Lock screen of a monitor.
   ///
   /// In en, this message translates to:
-  /// **'Right click'**
-  String get inputDeckRightClick;
+  /// **'Back'**
+  String get lockBack;
+
+  /// Lock screen of a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to unlock'**
+  String get lockClickToUnlock;
+
+  /// Lock screen of a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: nothing is locked. Esc closes it.'**
+  String get lockPreviewHint;
+
+  /// Lock screen of a monitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview the lock screen'**
+  String get lockPreviewAction;
 
   /// Title above the lock screen PIN entry.
   ///
@@ -10378,23 +4422,11 @@ abstract class AppLocalizations {
   /// **'Enter PIN to open {applicationName}'**
   String lockEnterPinToOpen(String applicationName);
 
-  /// Screen reader label for the lock screen PIN dots.
-  ///
-  /// In en, this message translates to:
-  /// **'PIN, {entered} of {length} digits entered'**
-  String lockPinProgress(int entered, int length);
-
   /// Screen reader label for the hidden PIN field.
   ///
   /// In en, this message translates to:
   /// **'PIN, obscured'**
   String get lockPinObscured;
-
-  /// Shown after a rejected lock screen PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Wrong PIN'**
-  String get lockWrongPin;
 
   /// Switches the lock screen from the PIN to the account password.
   ///
@@ -10414,108 +4446,6 @@ abstract class AppLocalizations {
   /// **'Use PIN'**
   String get lockUsePin;
 
-  /// Lock screen PIN keypad key that removes the last digit.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete'**
-  String get lockPinDelete;
-
-  /// Lock screen settings section for the optional unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'PIN'**
-  String get settingsLockPinTitle;
-
-  /// Lock screen settings row title.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock with a PIN'**
-  String get settingsLockPinLabel;
-
-  /// Lock screen settings row description.
-  ///
-  /// In en, this message translates to:
-  /// **'Type a short numeric PIN on the lock screen instead of your password. The password still unlocks too, and everything else keeps asking for it.'**
-  String get settingsLockPinDescription;
-
-  /// Status of the unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'On, {length} digits'**
-  String settingsLockPinOn(int length);
-
-  /// Status when no unlock PIN is set.
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get settingsLockPinOff;
-
-  /// Button that starts creating an unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up PIN'**
-  String get settingsLockPinSetUp;
-
-  /// Button that replaces the unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Change PIN'**
-  String get settingsLockPinChange;
-
-  /// Button that removes the unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove PIN'**
-  String get settingsLockPinRemove;
-
-  /// Button that saves a new unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Save PIN'**
-  String get settingsLockPinSave;
-
-  /// Field for the account password before changing the PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Account password'**
-  String get settingsLockPinPassword;
-
-  /// Field for the new unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'New PIN'**
-  String get settingsLockPinNew;
-
-  /// Field that repeats the new unlock PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm PIN'**
-  String get settingsLockPinConfirm;
-
-  /// Helper text under the new PIN field.
-  ///
-  /// In en, this message translates to:
-  /// **'4 to 16 digits'**
-  String get settingsLockPinLengthHint;
-
-  /// Error when the confirmation differs from the new PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'The PINs don’t match'**
-  String get settingsLockPinMismatch;
-
-  /// Error when the account password is rejected.
-  ///
-  /// In en, this message translates to:
-  /// **'Wrong password'**
-  String get settingsLockPinWrongPassword;
-
-  /// Error when larksd could not save or remove the PIN.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn’t change the PIN. Try again.'**
-  String get settingsLockPinUnavailable;
-
   /// A time on a 12-hour clock: 5:45 PM.
   ///
   /// In en, this message translates to:
@@ -10534,71 +4464,11 @@ abstract class AppLocalizations {
   /// **'PM'**
   String get timeAfternoon;
 
-  /// Label for the Permissions destination in Settings navigation.
-  ///
-  /// In en, this message translates to:
-  /// **'Permissions'**
-  String get settingsNavigationPermissions;
-
-  /// Heading of the Permissions page in Settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Permissions'**
-  String get settingsPermissionsSection;
-
-  /// Description of the Permissions page in Settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what apps may do. An app appears here once it has asked.'**
-  String get settingsPermissionsTitle;
-
   /// Permissions page: the permission to receive Larks's shortcut keys.
   ///
   /// In en, this message translates to:
   /// **'Keyboard shortcuts'**
   String get settingsPermissionsKeyboardShortcutsTitle;
-
-  /// Permissions page: explains the keyboard shortcuts permission.
-  ///
-  /// In en, this message translates to:
-  /// **'While it has focus, an allowed app receives the keys Larks uses for its own shortcuts, such as Super.'**
-  String get settingsPermissionsKeyboardShortcutsDescription;
-
-  /// Permissions page: no app has asked for this permission.
-  ///
-  /// In en, this message translates to:
-  /// **'No app has asked yet.'**
-  String get settingsPermissionsNone;
-
-  /// Permissions page: xdg-permission-store could not be reached.
-  ///
-  /// In en, this message translates to:
-  /// **'Permissions can’t be read: the portal permission store is not available.'**
-  String get settingsPermissionsUnavailable;
-
-  /// Permissions page: storing an answer failed.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn’t save the change.'**
-  String get settingsPermissionsSaveFailed;
-
-  /// Permissions page: ask the next time the app wants the permission.
-  ///
-  /// In en, this message translates to:
-  /// **'Ask'**
-  String get settingsPermissionAsk;
-
-  /// Permissions page: always allow the permission.
-  ///
-  /// In en, this message translates to:
-  /// **'Always allow'**
-  String get settingsPermissionAllow;
-
-  /// Permissions page: never allow the permission.
-  ///
-  /// In en, this message translates to:
-  /// **'Never allow'**
-  String get settingsPermissionDeny;
 
   /// Shell action and panel title: the color tuning editor.
   ///
@@ -11038,29 +4908,11 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 device} other{{count} devices}}'**
   String quickSettingsHotspotDevices(int count);
 
-  /// Quick Settings text: quickSettingsVpnHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap a VPN to connect or disconnect'**
-  String get quickSettingsVpnHint;
-
   /// Title of the list the VPN tile shows when several VPNs are saved (quick_settings_vpn_connect_dialog_title).
   ///
   /// In en, this message translates to:
   /// **'Connect to VPN'**
   String get quickSettingsVpnConnectTitle;
-
-  /// Quick Settings text: quickSettingsAddVpn.
-  ///
-  /// In en, this message translates to:
-  /// **'Add VPN'**
-  String get quickSettingsAddVpn;
-
-  /// Quick Settings text: quickSettingsNoVpns.
-  ///
-  /// In en, this message translates to:
-  /// **'No VPNs saved'**
-  String get quickSettingsNoVpns;
 
   /// Quick Settings text: quickSettingsNfc.
   ///
@@ -11158,12 +5010,6 @@ abstract class AppLocalizations {
   /// **'Wi-Fi is off'**
   String get quickSettingsWifiIsOff;
 
-  /// Internet dialog subtitle on a locked phone.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock to view networks'**
-  String get quickSettingsUnlockToViewNetworks;
-
   /// Internet dialog subtitle while scanning with no networks yet.
   ///
   /// In en, this message translates to:
@@ -11205,12 +5051,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable 5G'**
   String get quickSettingsEnable5g;
-
-  /// Internet dialog: hotspot row while it starts.
-  ///
-  /// In en, this message translates to:
-  /// **'Turning on…'**
-  String get quickSettingsHotspotTurningOn;
 
   /// Internet dialog: hotspot row summary with clients.
   ///
@@ -11499,6 +5339,456 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thunderstorm'**
   String get weatherStorm;
+
+  /// English UI text for launcherAllApps.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get launcherAllApps;
+
+  /// English UI text for launcherTabCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get launcherTabCategories;
+
+  /// English UI text for launcherTabTiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Tiles'**
+  String get launcherTabTiles;
+
+  /// English UI text for launcherTabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'A–Z'**
+  String get launcherTabAll;
+
+  /// English UI text for launcherFolderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold an app and drop it on another to make a folder'**
+  String get launcherFolderHint;
+
+  /// English UI text for launcherFolderDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag an app to move it, or out of the folder to take it out'**
+  String get launcherFolderDragHint;
+
+  /// English UI text for launcherCategoryProductivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Productivity & finance'**
+  String get launcherCategoryProductivity;
+
+  /// English UI text for launcherCategoryInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet'**
+  String get launcherCategoryInternet;
+
+  /// English UI text for launcherCategoryCommunication.
+  ///
+  /// In en, this message translates to:
+  /// **'Communication'**
+  String get launcherCategoryCommunication;
+
+  /// English UI text for launcherCategoryGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get launcherCategoryGames;
+
+  /// English UI text for launcherCategoryMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Music & video'**
+  String get launcherCategoryMedia;
+
+  /// English UI text for launcherCategoryPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos & images'**
+  String get launcherCategoryPhotos;
+
+  /// English UI text for launcherCategoryDevelopment.
+  ///
+  /// In en, this message translates to:
+  /// **'Development'**
+  String get launcherCategoryDevelopment;
+
+  /// English UI text for launcherCategoryUtilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get launcherCategoryUtilities;
+
+  /// English UI text for launcherCategorySystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get launcherCategorySystem;
+
+  /// English UI text for launcherCategoryAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Android apps'**
+  String get launcherCategoryAndroid;
+
+  /// English UI text for launcherCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get launcherCategoryOther;
+
+  /// English UI text for desktopMenuPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to taskbar'**
+  String get desktopMenuPin;
+
+  /// English UI text for desktopMenuUnpin.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from taskbar'**
+  String get desktopMenuUnpin;
+
+  /// English UI text for desktopMenuNewWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'New window'**
+  String get desktopMenuNewWindow;
+
+  /// English UI text for desktopMenuOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get desktopMenuOpen;
+
+  /// English UI text for desktopMenuCloseWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Close window'**
+  String get desktopMenuCloseWindow;
+
+  /// English UI text for desktopMenuCloseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Close all windows'**
+  String get desktopMenuCloseAll;
+
+  /// English UI text for desktopMenuWallpaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Change wallpaper'**
+  String get desktopMenuWallpaper;
+
+  /// English UI text for desktopMenuSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get desktopMenuSettings;
+
+  /// English UI text for desktopMenuShowDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Show desktop'**
+  String get desktopMenuShowDesktop;
+
+  /// Desktop quick settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit tiles'**
+  String get desktopQuickSettingsEdit;
+
+  /// Desktop quick settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound settings'**
+  String get desktopSoundSettings;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar'**
+  String get desktopCalendarTitle;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Open calendar'**
+  String get desktopCalendarOpen;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get desktopCalendarPrevious;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get desktopCalendarNext;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard'**
+  String get desktopClipboardTitle;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get desktopBack;
+
+  /// Desktop bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all windows'**
+  String get desktopShowOverview;
+
+  /// Puts a window in full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get desktopWindowFullScreen;
+
+  /// Makes a window as large as the desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get desktopWindowMaximize;
+
+  /// Puts a window on half of the desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize'**
+  String get desktopWindowResize;
+
+  /// English UI text for desktopMenuTaskbar.
+  ///
+  /// In en, this message translates to:
+  /// **'Taskbar settings'**
+  String get desktopMenuTaskbar;
+
+  /// English UI text for taskbarHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the taskbar'**
+  String get taskbarHide;
+
+  /// English UI text for deskMenuNewFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get deskMenuNewFolder;
+
+  /// English UI text for deskMenuArrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Arrange by name'**
+  String get deskMenuArrange;
+
+  /// English UI text for deskMenuWidgets.
+  ///
+  /// In en, this message translates to:
+  /// **'Widgets'**
+  String get deskMenuWidgets;
+
+  /// English UI text for deskMenuLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock layout'**
+  String get deskMenuLock;
+
+  /// English UI text for deskMenuUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock layout'**
+  String get deskMenuUnlock;
+
+  /// English UI text for deskMenuAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to desktop'**
+  String get deskMenuAdd;
+
+  /// English UI text for deskMenuRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from desktop'**
+  String get deskMenuRemove;
+
+  /// English UI text for deskMenuRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get deskMenuRename;
+
+  /// English UI text for deskMenuTrashEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty trash'**
+  String get deskMenuTrashEmpty;
+
+  /// English UI text for deskTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Trash'**
+  String get deskTrash;
+
+  /// English UI text for deskTrashConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete for good'**
+  String get deskTrashConfirm;
+
+  /// Volume page of the desktop panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get deskSoundOutput;
+
+  /// Volume page of the desktop panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get deskSoundInput;
+
+  /// Volume page of the desktop panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio will play on'**
+  String get deskSoundPlaysOn;
+
+  /// Volume page of the desktop panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current mic is'**
+  String get deskSoundMic;
+
+  /// Volume page of the desktop panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Device'**
+  String get deskSoundConnect;
+
+  /// Hint where the name of a desktop folder is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Name'**
+  String get deskFolderName;
+
+  /// English UI text for deskFolderEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag apps onto the folder'**
+  String get deskFolderEmpty;
+
+  /// English UI text for deskClock.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock'**
+  String get deskClock;
+
+  /// English UI text for deskWidgetsWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting Android…'**
+  String get deskWidgetsWaiting;
+
+  /// Adds a desk, in the overview.
+  ///
+  /// In en, this message translates to:
+  /// **'New desk'**
+  String get deskAdd;
+
+  /// Removes a desk; its windows move to the one before.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove desk'**
+  String get deskRemove;
+
+  /// A desk by its number, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Desk {number}'**
+  String deskNumber(int number);
+
+  /// English UI text for clipboardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard'**
+  String get clipboardTitle;
+
+  /// English UI text for shortcutListSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get shortcutListSystem;
+
+  /// English UI text for shortcutListWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows'**
+  String get shortcutListWindows;
+
+  /// English UI text for shortcutListDesks.
+  ///
+  /// In en, this message translates to:
+  /// **'Desks'**
+  String get shortcutListDesks;
+
+  /// English UI text for shortcutListInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Input'**
+  String get shortcutListInput;
+
+  /// English UI text for shortcutListApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get shortcutListApps;
+
+  /// English UI text for shortcutListCustomize.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize'**
+  String get shortcutListCustomize;
+
+  /// English UI text for shortcutListSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search shortcuts'**
+  String get shortcutListSearch;
+
+  /// English UI text for shortcutListEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No shortcuts here'**
+  String get shortcutListEmpty;
+
+  /// English UI text for screenshotModeWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get screenshotModeWindow;
+
+  /// English UI text for screenshotModeArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Area'**
+  String get screenshotModeArea;
+
+  /// English UI text for screenshotModeScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get screenshotModeScreen;
 }
 
 class _AppLocalizationsDelegate

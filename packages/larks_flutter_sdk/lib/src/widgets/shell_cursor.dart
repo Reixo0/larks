@@ -7,11 +7,10 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../models/larks_drag_icon.dart';
-import '../diagnostics/cursor_benchmark.dart';
 import '../models/larks_cursor_state.dart';
 import '../models/larks_window.dart';
 import '../models/display_layout.dart';
-import '../theme/cursor_themes.dart';
+import '../theme/pointer_shapes.dart';
 import 'retained_translation.dart';
 import 'window_surface_tree.dart';
 
@@ -22,7 +21,6 @@ import 'window_surface_tree.dart';
 abstract final class ShellMouseCursors {
   static const MouseCursor normal = _ShellMouseCursor(ShellCursorKind.normal);
   static const MouseCursor help = _ShellMouseCursor(ShellCursorKind.help);
-  static const MouseCursor working = _ShellMouseCursor(ShellCursorKind.working);
   static const MouseCursor text = _ShellMouseCursor(ShellCursorKind.text);
   static const MouseCursor link = _ShellMouseCursor(ShellCursorKind.link);
   static const MouseCursor busy = _ShellMouseCursor(ShellCursorKind.busy);
@@ -48,11 +46,6 @@ abstract final class ShellMouseCursors {
     ShellCursorKind.diagonalNeSwResize,
   );
   static const MouseCursor move = _ShellMouseCursor(ShellCursorKind.move);
-  static const MouseCursor alternate = _ShellMouseCursor(
-    ShellCursorKind.alternate,
-  );
-  static const MouseCursor person = _ShellMouseCursor(ShellCursorKind.person);
-  static const MouseCursor pin = _ShellMouseCursor(ShellCursorKind.pin);
 }
 
 String _normalizeShellCursorShape(String shape) {
@@ -81,7 +74,7 @@ ShellCursorArtworkSource shellCursorArtworkSource({
 }
 
 /// Resolves native Wayland/XCursor names and Flutter system cursor names to
-/// the closest artwork supplied by the active shell cursor theme.
+/// the closest of Android's pointers.
 ShellCursorKind shellCursorKindForPlatformShape(String shape) {
   return switch (_normalizeShellCursorShape(shape)) {
     'help' || 'question-arrow' || 'dnd-ask' => ShellCursorKind.help,
@@ -90,20 +83,19 @@ ShellCursorKind shellCursorKindForPlatformShape(String shape) {
     'hand1' ||
     'hand2' ||
     'click' => ShellCursorKind.link,
-    'progress' || 'working' || 'left-ptr-watch' => ShellCursorKind.working,
-    'wait' || 'watch' || 'busy' => ShellCursorKind.busy,
-    'cell' ||
-    'crosshair' ||
-    'precise' ||
-    'precision' ||
-    'zoom-in' ||
-    'zoom-out' ||
-    'zoomin' ||
-    'zoomout' => ShellCursorKind.precision,
-    'text' ||
-    'vertical-text' ||
-    'verticaltext' ||
-    'xterm' => ShellCursorKind.text,
+    'progress' ||
+    'working' ||
+    'left-ptr-watch' ||
+    'wait' ||
+    'watch' ||
+    'busy' => ShellCursorKind.busy,
+    'cell' => ShellCursorKind.cell,
+    'crosshair' || 'precise' || 'precision' => ShellCursorKind.precision,
+    'zoom-in' || 'zoomin' => ShellCursorKind.zoomIn,
+    'zoom-out' || 'zoomout' => ShellCursorKind.zoomOut,
+    'context-menu' || 'contextmenu' => ShellCursorKind.contextMenu,
+    'text' || 'xterm' => ShellCursorKind.text,
+    'vertical-text' || 'verticaltext' => ShellCursorKind.verticalText,
     'handwriting' || 'pencil' || 'nwpen' => ShellCursorKind.handwriting,
     'invalid' ||
     'no-drop' ||
@@ -148,20 +140,15 @@ ShellCursorKind shellCursorKindForPlatformShape(String shape) {
     'resizeuprightdownleft' ||
     'resizeupright' ||
     'resizedownleft' => ShellCursorKind.diagonalNeSwResize,
+    'grab' || 'openhand' => ShellCursorKind.grab,
+    'grabbing' || 'closedhand' || 'dnd-move' => ShellCursorKind.grabbing,
     'move' ||
-    'grab' ||
-    'grabbing' ||
     'all-scroll' ||
     'allscroll' ||
     'all-resize' ||
     'allresize' => ShellCursorKind.move,
-    'alias' ||
-    'copy' ||
-    'alternate' ||
-    'up-arrow' ||
-    'uparrow' => ShellCursorKind.alternate,
-    'person' => ShellCursorKind.person,
-    'pin' || 'location' || 'loc' => ShellCursorKind.pin,
+    'copy' || 'dnd-copy' => ShellCursorKind.copy,
+    'alias' || 'dnd-link' => ShellCursorKind.alias,
     _ => ShellCursorKind.normal,
   };
 }
@@ -170,7 +157,6 @@ class ShellCursorHost extends StatefulWidget {
   const ShellCursorHost({
     super.key,
     required this.child,
-    this.theme = ShellCursorThemes.bibataModernIce,
     this.platformCursorShapes,
     this.platformCursorStates,
     this.platformCursorPositions,
@@ -179,11 +165,9 @@ class ShellCursorHost extends StatefulWidget {
     this.displayLayout,
     this.cursorSize = shellCursorDefaultSize,
     this.onCursorStatePresented,
-    this.benchmarkSocket,
   });
 
   final Widget child;
-  final ShellCursorThemeData theme;
   final Stream<String>? platformCursorShapes;
   final Stream<LarksCursorState>? platformCursorStates;
   final Stream<Offset>? platformCursorPositions;
@@ -194,14 +178,12 @@ class ShellCursorHost extends StatefulWidget {
   /// Target size of the longest cursor-artwork edge in physical pixels.
   final double cursorSize;
   final ValueChanged<int>? onCursorStatePresented;
-  final String? benchmarkSocket;
 
   @override
   State<ShellCursorHost> createState() => _ShellCursorHostState();
 }
 
-class _ShellCursorHostState extends State<ShellCursorHost>
-    with SingleTickerProviderStateMixin {
+class _ShellCursorHostState extends State<ShellCursorHost> {
   final _cursorController = _ShellCursorController.instance;
   final _cursorTranslation = ValueNotifier<Offset>(Offset.zero);
   Offset? _position;
@@ -215,9 +197,6 @@ class _ShellCursorHostState extends State<ShellCursorHost>
   LarksCursorState? _platformCursorState;
   int _pendingCursorAckEpoch = 0;
   bool _cursorAckScheduled = false;
-  ShellCursorThemeData? _precacheTheme;
-  CursorBenchmark? _benchmark;
-  Offset? _physicalPosition;
 
   @override
   void initState() {
@@ -229,50 +208,11 @@ class _ShellCursorHostState extends State<ShellCursorHost>
     _subscribeToPlatformCursorStates();
     _subscribeToPlatformCursorPositions();
     _subscribeToPlatformDragIcons();
-    final socket = widget.benchmarkSocket;
-    if (socket != null && socket.isNotEmpty) {
-      final benchmark = CursorBenchmark(
-        vsync: this,
-        layout: () => widget.displayLayout,
-        available: () =>
-            mounted &&
-            _physicalPosition != null &&
-            !widget.hideCursor &&
-            _visible &&
-            _platformCursorState?.kind != LarksCursorStateKind.hidden &&
-            _dragIcon == null &&
-            !(_platformCursorState?.dragActive ?? false),
-        move: _setPosition,
-        restore: () {
-          if (mounted && _physicalPosition != null) {
-            _setPosition(_physicalPosition!);
-          }
-        },
-      );
-      _benchmark = benchmark;
-      unawaited(
-        benchmark.listen(socket).catchError((Object error) {
-          debugPrint('Cursor benchmark unavailable: $error');
-        }),
-      );
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _precacheCursorAssets();
   }
 
   @override
   void didUpdateWidget(covariant ShellCursorHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.displayLayout?.epoch != widget.displayLayout?.epoch ||
-        oldWidget.hideCursor != widget.hideCursor ||
-        oldWidget.theme != widget.theme ||
-        oldWidget.cursorSize != widget.cursorSize) {
-      _benchmark?.cancel('scene_configuration_changed');
-    }
     if (oldWidget.platformCursorShapes != widget.platformCursorShapes) {
       unawaited(_platformCursorSubscription?.cancel());
       _subscribeToPlatformCursorShapes();
@@ -289,16 +229,10 @@ class _ShellCursorHostState extends State<ShellCursorHost>
       unawaited(_platformDragIconSubscription?.cancel());
       _subscribeToPlatformDragIcons();
     }
-    if (oldWidget.theme == widget.theme) {
-      return;
-    }
-    _precacheTheme = null;
-    _precacheCursorAssets();
   }
 
   @override
   void dispose() {
-    _benchmark?.dispose();
     unawaited(_platformCursorSubscription?.cancel());
     unawaited(_platformCursorStateSubscription?.cancel());
     unawaited(_platformPositionSubscription?.cancel());
@@ -306,17 +240,6 @@ class _ShellCursorHostState extends State<ShellCursorHost>
     _cursorController.removeListener(_handleCursorKindChanged);
     _cursorTranslation.dispose();
     super.dispose();
-  }
-
-  void _precacheCursorAssets() {
-    if (identical(_precacheTheme, widget.theme) ||
-        !widget.theme.usesImageFrames) {
-      return;
-    }
-    _precacheTheme = widget.theme;
-    for (final provider in widget.theme.imageProviders) {
-      unawaited(precacheImage(provider, context));
-    }
   }
 
   void _handleCursorKindChanged() {
@@ -399,7 +322,7 @@ class _ShellCursorHostState extends State<ShellCursorHost>
     if (!mounted || !position.dx.isFinite || !position.dy.isFinite) {
       return;
     }
-    _acceptPhysicalPosition(position);
+    _setPosition(position);
   }
 
   void _updatePosition(PointerEvent event) {
@@ -407,15 +330,7 @@ class _ShellCursorHostState extends State<ShellCursorHost>
         event.localPosition == _position) {
       return;
     }
-    _acceptPhysicalPosition(event.localPosition);
-  }
-
-  void _acceptPhysicalPosition(Offset position) {
-    if (_physicalPosition != position) {
-      _physicalPosition = position;
-      _benchmark?.cancel('physical_pointer_moved');
-    }
-    if (!(_benchmark?.running ?? false)) _setPosition(position);
+    _setPosition(event.localPosition);
   }
 
   void _setPosition(Offset position) {
@@ -552,10 +467,8 @@ class _ShellCursorHostState extends State<ShellCursorHost>
                     child: ExcludeSemantics(
                       child: RepaintBoundary(
                         child: ShellCursorArtwork(
-                          theme: widget.theme,
                           kind: !dragActive ? _kind : ShellCursorKind.normal,
-                          longestEdge: artworkExtent,
-                          anchorAtHotspot: true,
+                          extent: artworkExtent,
                         ),
                       ),
                     ),
@@ -625,21 +538,16 @@ class _ClientCursorSurfaceTree extends StatelessWidget {
 /// previews. Imported ANI steps may carry different durations and hotspots;
 /// every frame therefore schedules its own successor instead of using a fixed
 /// periodic tick.
+/// The pointer itself, [extent] a side, with its point at the top left corner.
 class ShellCursorArtwork extends StatefulWidget {
   const ShellCursorArtwork({
-    required this.theme,
     required this.kind,
-    required this.longestEdge,
-    this.anchorAtHotspot = false,
-    this.running = true,
+    required this.extent,
     super.key,
   });
 
-  final ShellCursorThemeData theme;
   final ShellCursorKind kind;
-  final double longestEdge;
-  final bool anchorAtHotspot;
-  final bool running;
+  final double extent;
 
   @override
   State<ShellCursorArtwork> createState() => _ShellCursorArtworkState();
@@ -649,24 +557,18 @@ class _ShellCursorArtworkState extends State<ShellCursorArtwork> {
   Timer? _timer;
   int _frame = 0;
 
-  ShellCursorRoleData get _role => widget.theme.roleFor(widget.kind);
-
   @override
   void initState() {
     super.initState();
-    _scheduleNextFrame();
+    _turn();
   }
 
   @override
   void didUpdateWidget(covariant ShellCursorArtwork oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.theme != widget.theme || oldWidget.kind != widget.kind) {
+    if (oldWidget.kind != widget.kind) {
       _frame = 0;
-    }
-    if (oldWidget.theme != widget.theme ||
-        oldWidget.kind != widget.kind ||
-        oldWidget.running != widget.running) {
-      _scheduleNextFrame();
+      _turn();
     }
   }
 
@@ -676,53 +578,46 @@ class _ShellCursorArtworkState extends State<ShellCursorArtwork> {
     super.dispose();
   }
 
-  void _scheduleNextFrame() {
+  void _turn() {
     _timer?.cancel();
-    _timer = null;
-    final role = _role;
-    if (!widget.running || !role.isAnimated) {
-      return;
-    }
-    final duration = role.frameDurationAt(_frame);
-    if (duration.inMicroseconds <= 0) {
-      return;
-    }
-    _timer = Timer(duration, () {
-      if (!mounted || !widget.running) {
-        return;
-      }
-      setState(() => _frame = (_frame + 1) % role.effectiveFrameCount);
-      _scheduleNextFrame();
-    });
+    _timer = widget.kind != ShellCursorKind.busy
+        ? null
+        : Timer.periodic(PointerShape.waitingFrame, (_) {
+            setState(() => _frame = (_frame + 1) % PointerShape.waitingFrames);
+          });
   }
 
   @override
   Widget build(BuildContext context) {
-    final role = _role;
-    final nativeSize = role.size;
-    final nativeExtent = nativeSize.width > nativeSize.height
-        ? nativeSize.width
-        : nativeSize.height;
-    final requestedExtent =
-        widget.longestEdge.isFinite && widget.longestEdge > 0
-        ? widget.longestEdge
+    final extent = widget.extent.isFinite && widget.extent > 0
+        ? widget.extent
         : shellCursorDefaultSize;
-    final scale = requestedExtent / nativeExtent;
-    final artworkSize = nativeSize * scale;
-    final hotspot = role.hotspotAt(_frame);
-    final artwork = Image(
-      image: widget.theme.imageProvider(widget.kind, _frame)!,
-      width: artworkSize.width,
-      height: artworkSize.height,
-      filterQuality: FilterQuality.none,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
+    return Transform.translate(
+      offset:
+          -PointerShape.hotspotOf(widget.kind) * (extent / PointerShape.extent),
+      child: CustomPaint(
+        size: Size.square(extent),
+        painter: _PointerPainter(widget.kind, _frame),
+      ),
     );
-    if (!widget.anchorAtHotspot) {
-      return artwork;
-    }
-    return Transform.translate(offset: -hotspot * scale, child: artwork);
   }
+}
+
+class _PointerPainter extends CustomPainter {
+  const _PointerPainter(this.kind, this.frame);
+
+  final ShellCursorKind kind;
+  final int frame;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / PointerShape.extent);
+    PointerShape.paint(canvas, kind, frame);
+  }
+
+  @override
+  bool shouldRepaint(_PointerPainter old) =>
+      old.kind != kind || old.frame != frame;
 }
 
 double _cursorOutputScale(
@@ -836,20 +731,25 @@ String _flutterCursorKind(ShellCursorKind kind) {
   return switch (kind) {
     ShellCursorKind.normal => 'basic',
     ShellCursorKind.help => 'help',
-    ShellCursorKind.working => 'progress',
-    ShellCursorKind.text => 'text',
     ShellCursorKind.link => 'click',
+    ShellCursorKind.text => 'text',
+    ShellCursorKind.verticalText => 'verticalText',
     ShellCursorKind.busy => 'wait',
     ShellCursorKind.precision => 'precise',
-    ShellCursorKind.handwriting => 'handwriting',
+    ShellCursorKind.cell => 'cell',
     ShellCursorKind.unavailable => 'forbidden',
+    ShellCursorKind.copy => 'copy',
+    ShellCursorKind.alias => 'alias',
+    ShellCursorKind.contextMenu => 'contextMenu',
+    ShellCursorKind.grab => 'grab',
+    ShellCursorKind.grabbing => 'grabbing',
+    ShellCursorKind.move => 'move',
+    ShellCursorKind.handwriting => 'handwriting',
+    ShellCursorKind.zoomIn => 'zoomIn',
+    ShellCursorKind.zoomOut => 'zoomOut',
     ShellCursorKind.verticalResize => 'resizeUpDown',
     ShellCursorKind.horizontalResize => 'resizeLeftRight',
     ShellCursorKind.diagonalNwSeResize => 'resizeUpLeftDownRight',
     ShellCursorKind.diagonalNeSwResize => 'resizeUpRightDownLeft',
-    ShellCursorKind.move => 'move',
-    ShellCursorKind.alternate => 'alias',
-    ShellCursorKind.person => 'person',
-    ShellCursorKind.pin => 'pin',
   };
 }

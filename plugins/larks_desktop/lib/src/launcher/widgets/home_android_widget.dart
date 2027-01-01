@@ -12,9 +12,16 @@ import '../launcher_profile.dart';
 
 /// An Android app's widget in its cells: the picture LarksDroid draws of it.
 class HomeAndroidWidget extends ConsumerStatefulWidget {
-  const HomeAndroidWidget({super.key, required this.widget});
+  const HomeAndroidWidget({
+    super.key,
+    required this.widget,
+    this.onDesk = false,
+  });
 
   final HomeWidget widget;
+
+  /// On a monitor's desktop, without home's gestures around it.
+  final bool onDesk;
 
   /// Launcher3 DeviceProfile.MIN_WIDGET_PADDING_DP, less the cells' own
   /// spacing, which an upright phone has none of.
@@ -95,9 +102,10 @@ class _HomeAndroidWidgetState extends ConsumerState<HomeAndroidWidget> {
                         ..scrolls = (() => _widgets.scrolls(_id))
                         ..blocked = (() =>
                             _pending ||
-                            interactions == null ||
-                            interactions.resize.active ||
-                            interactions.drag.active)
+                            (interactions == null
+                                ? !widget.onDesk
+                                : interactions.resize.active ||
+                                      interactions.drag.active))
                         ..onTouch = (action, at) => _widgets.touch(
                           _id,
                           action,
@@ -164,7 +172,10 @@ class _WidgetTouch extends OneSequenceGestureRecognizer {
 
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
-      _pointer == null && !blocked() && super.isPointerAllowed(event);
+      _pointer == null &&
+      event.buttons == kPrimaryButton &&
+      !blocked() &&
+      super.isPointerAllowed(event);
 
   @override
   void addAllowedPointer(PointerDownEvent event) {

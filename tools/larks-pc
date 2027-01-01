@@ -98,11 +98,7 @@ COMPOSITOR_ROOT="$ROOT/compositor"
 MANIFEST="$COMPOSITOR_ROOT/Cargo.toml"
 BUNDLE="${LARKS_PC_BUNDLE:-$ROOT/dart_shell/build/linux/$LARKS_FLUTTER_ARCH/release/bundle}"
 BUNDLE_ASSEMBLY="${LARKS_PC_BUNDLE_ASSEMBLY:-$BUILD_ROOT/flutter/release}"
-SETTINGS_BUNDLE="${LARKS_PC_SETTINGS_BUNDLE:-$ROOT/settings_app/build/linux/$LARKS_FLUTTER_ARCH/release/bundle}"
-SETTINGS_BINARY="${LARKS_SETTINGS_BINARY:-$SETTINGS_BUNDLE/larks-settings}"
-SETTINGS_DESKTOP_SOURCE="$ROOT/packaging/arch/dev.larks.Settings.desktop"
 USER_DATA_HOME="${XDG_DATA_HOME:-${HOME:?HOME is required}/.local/share}"
-SETTINGS_DESKTOP_FILE="${LARKS_SETTINGS_DESKTOP_FILE:-$USER_DATA_HOME/applications/dev.larks.Settings.desktop}"
 ENGINE="${LARKS_PC_ENGINE:-$BUNDLE/lib/libflutter_engine.so}"
 ICU_DATA="$FLUTTER_SDK_ROOT/bin/cache/artifacts/engine/$LARKS_FLUTTER_PLATFORM/icudtl.dat"
 PREBUILT_ENGINE_DIR="$ROOT/prebuilt/flutter-engine/$LARKS_FLUTTER_PLATFORM-release"
@@ -140,7 +136,7 @@ SUSPEND_MODE_HOOK_SOURCE="$ROOT/packaging/larks-suspend-mode"
 SUSPEND_MODE_HOOK_FILE="${LARKS_SUSPEND_MODE_HOOK_FILE:-/usr/lib/systemd/system-sleep/larks-suspend-mode}"
 PORTAL_TEMPLATE="$ROOT/dev/larks-portals.conf.in"
 PORTAL_FILE="${LARKS_PORTAL_FILE:-/usr/share/xdg-desktop-portal/larks-portals.conf}"
-LARKS_PORTAL_DESCRIPTOR_SOURCE="$ROOT/packaging/arch/larks.portal"
+LARKS_PORTAL_DESCRIPTOR_SOURCE="$ROOT/packaging/larks.portal"
 LARKS_PORTAL_DESCRIPTOR="${LARKS_PORTAL_DESCRIPTOR:-/usr/local/share/xdg-desktop-portal/portals/larks.portal}"
 LARKS_PORTAL_DBUS_TEMPLATE="$ROOT/dev/org.freedesktop.impl.portal.desktop.larks.service.in"
 LARKS_PORTAL_DBUS_SERVICE="${LARKS_PORTAL_DBUS_SERVICE:-/usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.larks.service}"
@@ -188,22 +184,11 @@ Usage: tools/larks-pc COMMAND
 Commands:
   bootstrap         Validate or provision Flutter, then fetch Rust crates
   bundle            Build only the native Dart/Flutter bundle
-  settings          Build only the standalone Flutter Settings application
-  welcome           Build the Settings/Welcome host and install the Welcome launcher
-  install-welcome-entry
-                    Install the Welcome launcher entry
   refresh           Build the bundle and reload its Flutter runtime in this session
   kms-refresh       Re-evaluate the live KMS topology without ending the session
   compositor        Build the release Rust compositor and larksctl
   build             Build the bundle, release compositor, and larksctl
-  arch-package      Build an installable Arch Linux package
-  debian-package    Build installable Debian-family packages
-  fedora-package    Build installable Fedora RPM packages
-  opensuse-package  Build installable openSUSE RPM packages
-  alpine-package    Build installable Alpine Linux APK packages
-  native-packages   Build Debian-family and Fedora packages from one payload
   flutter-test      Run lock-matched Flutter shell tests; forwards remaining arguments
-  plugin-manager    Build the separate Plugin Manager app and backend
   polkit-agent      Build the Rust Polkit agent and native Flutter test dialog
   polkit-agent-run  Run the development agent; its dialog opens on authentication requests
   compositor-test   Run compositor and Rust embedder tests without a debug engine
@@ -220,8 +205,6 @@ Commands:
                     Run the staged engine test (normally invoked by a display manager)
   doctor            Show prerequisites and built artifact state
   install-session   Add the display-manager entry and Larks portal routing
-  install-settings-entry
-                    Refresh the local Settings entry for this user
   install-engine-test-session
                     Add a separate display-manager entry for the staged engine test
   remove-session    Remove that session and portal configuration
@@ -312,110 +295,6 @@ require_managed_config_or_absent() {
         return
     fi
     die "refusing to replace unrecognized $label: $path"
-}
-
-render_settings_desktop_entry() {
-    local destination="$1"
-    {
-        printf '# Installed by %s/larks-pc\n' "$SCRIPT_DIR"
-        sed \
-            -e "s|^Exec=.*|Exec=$SETTINGS_BINARY|" \
-            -e "s|^TryExec=.*|TryExec=$SETTINGS_BINARY|" \
-            "$SETTINGS_DESKTOP_SOURCE"
-    } >"$destination"
-}
-
-require_managed_settings_desktop_or_absent() {
-    [[ -e "$SETTINGS_DESKTOP_FILE" || -L "$SETTINGS_DESKTOP_FILE" ]] \
-        || return 0
-    grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" \
-        "$SETTINGS_DESKTOP_FILE" \
-        || die "refusing to replace unrecognized Settings desktop entry: $SETTINGS_DESKTOP_FILE"
-}
-
-install_settings_desktop_entry() {
-    require_file "$SETTINGS_DESKTOP_SOURCE"
-    require_file "$SETTINGS_BINARY"
-    [[ -x "$SETTINGS_BINARY" ]] \
-        || die "Settings application is not executable: $SETTINGS_BINARY"
-    require_managed_settings_desktop_or_absent
-
-    local rendered
-    rendered="$(mktemp)"
-    render_settings_desktop_entry "$rendered"
-    if [[ -e "$SETTINGS_DESKTOP_FILE" ]] \
-        && cmp -s -- "$rendered" "$SETTINGS_DESKTOP_FILE"; then
-        rm -f -- "$rendered"
-        return
-    fi
-    if install -Dm644 -- "$rendered" "$SETTINGS_DESKTOP_FILE"; then
-        :
-    else
-        local status=$?
-        rm -f -- "$rendered"
-        return "$status"
-    fi
-    rm -f -- "$rendered"
-    printf 'Installed %s\n' "$SETTINGS_DESKTOP_FILE"
-}
-
-install_welcome_desktop_entries() {
-    require_file "$SETTINGS_BINARY"
-    local config_home="${XDG_CONFIG_HOME:-${HOME:?HOME is required}/.config}"
-    local destination="$USER_DATA_HOME/applications/dev.larks.Welcome.desktop"
-    local old_autostart="$config_home/autostart/dev.larks.Welcome.desktop"
-    if [[ -e "$destination" || -L "$destination" ]]; then
-        grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" "$destination" \
-            || die "refusing to replace unrecognized Welcome entry: $destination"
-    fi
-    local rendered
-    rendered="$(mktemp)"
-    {
-        printf '# Installed by %s/larks-pc\n' "$SCRIPT_DIR"
-        sed -e "s|^Exec=.*|Exec=$SETTINGS_BINARY --welcome|" \
-            -e "s|^TryExec=.*|TryExec=$SETTINGS_BINARY|" \
-            "$ROOT/packaging/dev.larks.Welcome.desktop"
-    } > "$rendered"
-    install -Dm644 -- "$rendered" "$destination"
-    rm -f -- "$rendered"
-    # Startup is compositor-owned now. Remove only this checkout's old entry.
-    if [[ -f "$old_autostart" ]] && grep -Fqx \
-        "# Installed by $SCRIPT_DIR/larks-pc" "$old_autostart"; then
-        rm -f -- "$old_autostart"
-    fi
-}
-
-remove_welcome_desktop_entries() {
-    local config_home="${XDG_CONFIG_HOME:-${HOME:?HOME is required}/.config}"
-    local destination
-    for destination in "$USER_DATA_HOME/applications/dev.larks.Welcome.desktop" \
-        "$config_home/autostart/dev.larks.Welcome.desktop"; do
-        if [[ -f "$destination" ]] && grep -Fqx \
-            "# Installed by $SCRIPT_DIR/larks-pc" "$destination"; then
-            rm -f -- "$destination"
-        fi
-    done
-}
-
-install_plugin_manager_desktop_entry() {
-    local binary="$ROOT/plugin_manager_app/build/linux/$LARKS_FLUTTER_ARCH/release/bundle/larks-plugin-manager"
-    local destination="$USER_DATA_HOME/applications/dev.larks.PluginManager.desktop"
-    [[ -x "$binary" ]] || return 0
-    if [[ -e "$destination" || -L "$destination" ]]; then
-        grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" "$destination" \
-            || die "refusing to replace unrecognized Plugins desktop entry: $destination"
-    fi
-    local rendered
-    rendered="$(mktemp)"
-    {
-        printf '# Installed by %s/larks-pc\n' "$SCRIPT_DIR"
-        sed -e "s|^Exec=.*|Exec=$binary|" -e "s|^TryExec=.*|TryExec=$binary|" \
-            "$ROOT/packaging/dev.larks.PluginManager.desktop"
-    } > "$rendered"
-    if ! cmp -s -- "$rendered" "$destination"; then
-        install -Dm644 -- "$rendered" "$destination"
-    fi
-    rm -f -- "$rendered"
 }
 
 tracked_changes_match_revision() {
@@ -885,97 +764,6 @@ run_polkit_agent() {
         --engine "$bundle/lib/libflutter_engine.so"
 }
 
-build_settings() (
-    prepare_flutter_toolchain
-    prepare_sdk_package
-    "$ROOT/tools/larks-flutter-engine" prepare-app-build
-    build_native_application settings_app larks-settings "$SETTINGS_BUNDLE"
-    require_file "$SETTINGS_BUNDLE/larks-settings"
-    require_file "$SETTINGS_BUNDLE/lib/libapp.so"
-    require_file "$SETTINGS_BUNDLE/lib/libflutter_engine.so"
-    printf '\nBuilt %s\n' "$SETTINGS_BUNDLE/larks-settings"
-)
-
-build_plugin_manager() (
-    prepare_flutter_toolchain
-    prepare_sdk_package
-    "$ROOT/tools/larks-flutter-engine" prepare-app-build
-    local dart="$FLUTTER_SDK_ROOT/bin/cache/dart-sdk/bin/dart"
-    mkdir -p -- "$BUILD_ROOT/plugin-manager"
-    (
-        cd -- "$ROOT/packages/larks_plugin_manager"
-        "$dart" pub get --enforce-lockfile
-        "$dart" compile exe bin/larks_plugins.dart \
-            --output="$BUILD_ROOT/plugin-manager/larks-plugins.new"
-        mv -f -- "$BUILD_ROOT/plugin-manager/larks-plugins.new" "$BUILD_ROOT/plugin-manager/larks-plugins"
-    )
-    # The manager runs the Dart it finds first on PATH, and a development kit
-    # attests this SDK's compiler: tools/larks-plugins puts it first.
-    ln -sfn -- "$(dirname -- "$dart")" "$BUILD_ROOT/plugin-manager/dart-bin"
-    local app_bundle="$ROOT/plugin_manager_app/build/linux/$LARKS_FLUTTER_ARCH/release/bundle"
-    # Keep metadata beside the native application after publishing its bundle.
-    python3 - "$BUILD_ROOT/plugin-manager" "$RUST_TARGET/release/larksctl" \
-        "$app_bundle" <<'PYMETA'
-import json, os, pathlib, sys
-backend, control, app = map(pathlib.Path, sys.argv[1:])
-def publish(target, value):
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + '.new')
-    temporary.write_text(json.dumps(value) + '\n')
-    temporary.replace(target)
-publish(backend / 'larks-plugins.installation.json', {
-    'schema': 1, 'buildKit': 'build-kit',
-    'larksctl': os.path.relpath(control, backend),
-})
-publish(app.parent / 'larks-plugin-manager.installation.json', {
-    'schema': 1, 'application': 'larks-plugin-manager',
-    'backend': str((backend / 'larks-plugins').resolve()),
-})
-PYMETA
-    build_native_application plugin_manager_app larks-plugin-manager "$app_bundle"
-    install -m644 -- "$app_bundle/../larks-plugin-manager.installation.json" "$app_bundle/larks-plugin-manager.installation.json"
-    require_file "$ROOT/plugin_manager_app/build/linux/$LARKS_FLUTTER_ARCH/release/bundle/larks-plugin-manager"
-    require_file "$app_bundle/larks-plugin-manager.installation.json"
-    # A versioned, release-only build kit travels with installed Larks. The
-    # manager copies it into its own cache before running Flutter commands.
-    local staging kit_id
-    local -a kit_provenance=()
-    ((FLUTTER_SDK_MANAGED)) || kit_provenance=(--provenance development)
-    staging="$(mktemp -d "$BUILD_ROOT/plugin-manager/preparing-kit.XXXXXX")"
-    trap 'rm -rf -- "$staging"' EXIT
-    "$ROOT/tools/prepare-larks-plugin-kit" \
-        "${kit_provenance[@]}" \
-        --flutter-root "$FLUTTER_SDK_ROOT" \
-        --engine-root "$LOCAL_ENGINE_SRC_PATH" \
-        --engine-target "$LOCAL_ENGINE_TARGET" \
-        --platform "$LARKS_FLUTTER_PLATFORM" --output "$staging/kit"
-    kit_id="$(sha256sum "$staging/kit/kit.json" | cut -d' ' -f1)"
-    mkdir -p -- "$BUILD_ROOT/plugin-manager/build-kits"
-    if [[ ! -d "$BUILD_ROOT/plugin-manager/build-kits/$kit_id" ]]; then
-        mv -- "$staging/kit" "$BUILD_ROOT/plugin-manager/build-kits/$kit_id"
-    fi
-    ln -s "build-kits/$kit_id" "$staging/build-kit"
-    mv -Tf -- "$staging/build-kit" "$BUILD_ROOT/plugin-manager/build-kit"
-    require_file "$BUNDLE/lib/libapp.so"
-    install -m644 -- \
-        "$BUILD_ROOT/plugin-manager/build-kit/runtime/.larks-ui-source.json" \
-        "$BUNDLE/.larks-ui-source.json"
-    # The compiled Flutter-tool snapshot is not byte-for-byte reproducible, so
-    # every rebuild can have a new kit identity. Only the atomically selected
-    # kit is a build output; retaining older copies quickly consumes gigabytes.
-    local cached_kit cached_id
-    while IFS= read -r -d '' cached_kit; do
-        cached_id="${cached_kit##*/}"
-        [[ "$cached_id" != "$kit_id" && "$cached_id" =~ ^[0-9a-f]{64}$ ]] \
-            || continue
-        chmod -R u+w -- "$cached_kit" 2>/dev/null || true
-        rm -rf --one-file-system -- "$cached_kit"
-    done < <(find "$BUILD_ROOT/plugin-manager/build-kits" \
-        -mindepth 1 -maxdepth 1 -type d -print0)
-
-    printf '\nBuilt Plugin Manager and backend at %s\n' "$BUILD_ROOT/plugin-manager/larks-plugins"
-)
-
 find_larks_pid() {
     local candidate found="" index
     local -a arguments=()
@@ -1060,8 +848,6 @@ build_compositor() {
 
 build_all() {
     build_bundle
-    build_settings
-    build_plugin_manager
     build_polkit_agent
     build_compositor
 }
@@ -1151,7 +937,7 @@ check_plugins() (
     "$ROOT/tools/larks-flutter-engine" prepare-app-build
     local dart="$FLUTTER_SDK_ROOT/bin/cache/dart-sdk/bin/dart"
     local package
-    for package in packages/larks_flutter_sdk plugins/larks_top_bar plugins/larks_desktop plugins/larks_launcher plugins/larks_clock plugins/larks_clock/ui plugins/larks_pets; do
+    for package in packages/larks_flutter_sdk plugins/larks_top_bar plugins/larks_desktop plugins/larks_launcher packages/larks_clock_ui plugins/larks_pets; do
         (
             cd -- "$ROOT/$package"
             "$FLUTTER" pub get --enforce-lockfile
@@ -1182,25 +968,6 @@ PYSDK
             fi
         )
     done
-    (
-        cd -- "$ROOT/packages/larks_plugin_manager"
-        "$dart" pub get --enforce-lockfile
-        "$dart" format --output=none --set-exit-if-changed lib bin test
-        "$dart" analyze --fatal-infos
-        # These files compile and launch detached worker fixtures. Serial files
-        # avoid competing compiler startups exhausting bounded readiness waits.
-        "$dart" test --concurrency=1
-    )
-    (
-        cd -- "$ROOT/plugin_manager_app"
-        "$FLUTTER" pub get --enforce-lockfile
-        "$dart" format --output=none --set-exit-if-changed lib tool
-        "$dart" analyze --fatal-infos
-        local check
-        for check in tool/check_*.dart; do
-            "$dart" run "$check"
-        done
-    )
 )
 
 test_all() {
@@ -1225,9 +992,6 @@ run_compositor() {
     require_pinned_engine warn
     require_file "$BUNDLE/data/icudtl.dat"
     require_file "$BUNDLE/lib/libapp.so"
-    require_file "$SETTINGS_BINARY"
-    [[ -x "$SETTINGS_BINARY" ]] \
-        || die "Settings application is not executable: $SETTINGS_BINARY"
     require_file "$OUTPUT_CONFIG"
     local -a xwayland_arguments=()
     if [[ "$PC_XWAYLAND" == 1 ]]; then
@@ -1255,14 +1019,6 @@ run_compositor() {
     unset NO_COLOR WLR_DRM_DEVICES AQ_DRM_DEVICES
     export LARKS_SHELL_PROFILE="$shell_profile"
     export DENIA_SHELL_PROFILE="$shell_profile"
-    export LARKS_SETTINGS_BINARY="$SETTINGS_BINARY"
-    # After a Larks update larksd rebuilds the user's plugins with the
-    # locally built Plugin Manager backend, when there is one, through the
-    # wrapper that runs it with the Dart SDK it was built with.
-    if [[ -z "${LARKS_PLUGINS_BINARY:-}" \
-        && -x "$BUILD_ROOT/plugin-manager/larks-plugins" ]]; then
-        export LARKS_PLUGINS_BINARY="$SCRIPT_DIR/larks-plugins"
-    fi
     export RUST_BACKTRACE=1
     export RUST_LOG="${LARKS_RUST_LOG-${DENIA_RUST_LOG-larksd=info,smithay=warn}}"
 
@@ -1330,9 +1086,6 @@ cancel_engine_test() {
 }
 
 run_display_manager_session() {
-    install_settings_desktop_entry
-    install_welcome_desktop_entries
-    install_plugin_manager_desktop_entry
     if [[ ! -e "$ENGINE_TEST_NEXT" && ! -L "$ENGINE_TEST_NEXT" ]]; then
         run_session
         return
@@ -1449,20 +1202,6 @@ show_session_state() {
         printf 'stale    %-18s %s (run install-session)\n' "session entry" "$SESSION_FILE"
     fi
 
-    if [[ ! -e "$SETTINGS_DESKTOP_FILE" ]]; then
-        printf 'missing  %-18s %s\n' \
-            "Settings desktop" "$SETTINGS_DESKTOP_FILE"
-    elif grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" \
-        "$SETTINGS_DESKTOP_FILE" \
-        && grep -Fqx "Exec=$SETTINGS_BINARY" "$SETTINGS_DESKTOP_FILE" \
-        && grep -Fqx "TryExec=$SETTINGS_BINARY" "$SETTINGS_DESKTOP_FILE"; then
-        printf 'ok       %-18s %s\n' \
-            "Settings desktop" "$SETTINGS_DESKTOP_FILE"
-    else
-        printf 'stale    %-18s %s (run install-session)\n' \
-            "Settings desktop" "$SETTINGS_DESKTOP_FILE"
-    fi
-
     if [[ ! -e "$SESSION_TARGET_FILE" ]]; then
         printf 'missing  %-18s %s\n' "session target" "$SESSION_TARGET_FILE"
     elif cmp -s -- "$SESSION_TARGET_SOURCE" "$SESSION_TARGET_FILE"; then
@@ -1519,7 +1258,6 @@ doctor() {
     show_path_state "Rust manifest" "$MANIFEST"
     show_flutter_bindings_state
     show_path_state "Dart bundle" "$BUNDLE/lib/libapp.so"
-    show_path_state "Settings application" "$SETTINGS_BINARY"
     show_engine_state
     show_path_state "larksd" "$BINARY"
     show_path_state "larksctl" "$CONTROL_BINARY"
@@ -1573,9 +1311,6 @@ install_session() {
     require_file "$PORTAL_BINARY"
     require_managed_config_or_absent "portal routing" "$PORTAL_FILE"
     require_managed_config_or_absent "wlr portal config" "$WLR_PORTAL_CONFIG"
-    install_settings_desktop_entry
-    install_welcome_desktop_entries
-    install_plugin_manager_desktop_entry
     if [[ -e "$SESSION_TARGET_FILE" ]] \
         && ! grep -Fqx 'BindsTo=graphical-session.target' "$SESSION_TARGET_FILE"; then
         die "refusing to replace unrecognized session target: $SESSION_TARGET_FILE"
@@ -1688,19 +1423,6 @@ remove_wlr_portal_config() {
     printf 'Removed %s\n' "$WLR_PORTAL_CONFIG"
 }
 
-remove_settings_desktop_entry() {
-    [[ -e "$SETTINGS_DESKTOP_FILE" || -L "$SETTINGS_DESKTOP_FILE" ]] \
-        || return 0
-    if ! grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" \
-        "$SETTINGS_DESKTOP_FILE"; then
-        printf 'warning  refusing to remove unrecognized Settings desktop entry %s\n' \
-            "$SETTINGS_DESKTOP_FILE" >&2
-        return
-    fi
-    rm -f -- "$SETTINGS_DESKTOP_FILE"
-    printf 'Removed %s\n' "$SETTINGS_DESKTOP_FILE"
-}
-
 remove_larks_portal_metadata() {
     if [[ -e "$LARKS_PORTAL_DESCRIPTOR" ]] \
         && ! cmp -s -- "$LARKS_PORTAL_DESCRIPTOR_SOURCE" "$LARKS_PORTAL_DESCRIPTOR"; then
@@ -1753,12 +1475,6 @@ remove_session() {
         remove_portal_entry
         remove_larks_portal_metadata
         remove_session_target
-        remove_settings_desktop_entry
-        remove_welcome_desktop_entries
-    local plugin_entry="$USER_DATA_HOME/applications/dev.larks.PluginManager.desktop"
-    if [[ -f "$plugin_entry" ]] && grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" "$plugin_entry"; then
-        rm -f -- "$plugin_entry"
-    fi
         remove_wlr_portal_config
         return
     fi
@@ -1769,35 +1485,20 @@ remove_session() {
     remove_portal_entry
     remove_larks_portal_metadata
     remove_session_target
-    remove_settings_desktop_entry
-    remove_welcome_desktop_entries
-    local plugin_entry="$USER_DATA_HOME/applications/dev.larks.PluginManager.desktop"
-    if [[ -f "$plugin_entry" ]] && grep -Fqx "# Installed by $SCRIPT_DIR/larks-pc" "$plugin_entry"; then
-        rm -f -- "$plugin_entry"
-    fi
     remove_wlr_portal_config
 }
 
 case "${1:-}" in
     bootstrap) bootstrap_dependencies ;;
     bundle) build_bundle ;;
-    settings) build_settings ;;
-    welcome) build_settings; install_welcome_desktop_entries ;;
     refresh) refresh_bundle ;;
     kms-refresh) request_kms_reconfigure ;;
     compositor) build_compositor ;;
     build) build_all ;;
-    arch-package) "$ROOT/tools/package-larks-arch" ;;
-    debian-package) "$ROOT/tools/package-larks-deb" ;;
-    fedora-package) "$ROOT/tools/package-larks-rpm" ;;
-    opensuse-package) "$ROOT/tools/package-larks-opensuse-rpm" ;;
-    alpine-package) "$ROOT/tools/package-larks-apk" ;;
-    native-packages) "$ROOT/tools/package-larks-native" ;;
     flutter-test)
         shift
         test_flutter "$@"
         ;;
-    plugin-manager) build_plugin_manager ;;
     polkit-agent) build_polkit_agent ;;
     polkit-agent-run) run_polkit_agent ;;
     compositor-test) test_compositor ;;
@@ -1815,9 +1516,6 @@ case "${1:-}" in
     engine-test-session) run_engine_test_session ;;
     doctor) doctor ;;
     install-session) install_session ;;
-    install-settings-entry) install_settings_desktop_entry ;;
-    install-welcome-entry) install_welcome_desktop_entries ;;
-    install-plugin-manager-entry) install_plugin_manager_desktop_entry ;;
     install-engine-test-session) install_engine_test_session ;;
     remove-session) remove_session ;;
     remove-engine-test-session) remove_engine_test_session ;;

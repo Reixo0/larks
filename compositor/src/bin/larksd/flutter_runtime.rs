@@ -205,21 +205,6 @@ impl FlutterRuntimeFactory {
         &self.bundle
     }
 
-    pub(super) fn with_engine(
-        bundle: &Path,
-        engine_bundle: &Path,
-        runtime: DartRuntimeMode,
-    ) -> Result<Self, Box<dyn Error>> {
-        let mut project = project_from_bundle(bundle, runtime)?;
-        let official = project_from_bundle(engine_bundle, DartRuntimeMode::Aot)?;
-        project.engine_library = official.engine_library;
-        let library = Arc::new(EngineLibrary::load(&project.engine_library)?);
-        Ok(Self {
-            bundle: bundle.to_owned(),
-            project,
-            library,
-        })
-    }
     pub fn new(bundle: &Path, runtime: DartRuntimeMode) -> Result<Self, Box<dyn Error>> {
         let project = project_from_bundle(bundle, runtime)?;
         let library = Arc::new(EngineLibrary::load(&project.engine_library)?);
@@ -634,12 +619,6 @@ fn encode_key_event(event: KeyboardRecord, output: &mut Vec<u8>) {
             event.modifiers, event.unicode,
         )
         .expect("writing JSON into a Vec cannot fail");
-    }
-}
-
-impl FlutterRuntime {
-    pub(super) fn has_produced_frame(&self) -> bool {
-        self.first_frame_received
     }
 }
 

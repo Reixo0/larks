@@ -414,6 +414,7 @@ fn from_edid(edid: &[u8]) -> DisplayColor {
     let correction = (!near_srgb)
         .then(|| srgb_to(primaries))
         .flatten()
+        .filter(holds_srgb)
         .map(|matrix| OutputColor {
             matrix: column_major(matrix),
             pq_white: 0.0,
@@ -425,6 +426,14 @@ fn from_edid(edid: &[u8]) -> DisplayColor {
         min_luminance: min,
     });
     DisplayColor { correction, hdr }
+}
+
+/// Whether the display reaches sRGB's own primaries. One that states less, as
+/// budget monitors do of their blue, would have them bent toward another hue
+/// (blue turning purple) by the clipped part of the correction.
+fn holds_srgb(matrix: &Matrix) -> bool {
+    const SLACK: f64 = 0.02;
+    matrix.iter().flatten().all(|&channel| channel >= -SLACK)
 }
 
 fn column_major(matrix: Matrix) -> [f32; 9] {
@@ -584,6 +593,19 @@ mod tests {
         assert!(parse_cube("LUT_3D_SIZE 99\n").is_err());
         assert!(parse_cube("0 0 0\n").is_err());
         assert!(parse_cube(&identity_cube(2).replace("1 1 1", "1 nan 1")).is_err());
+    }
+
+    #[test]
+    fn a_display_short_of_srgb_blue_keeps_its_own_colors() {
+        // A budget 24-inch monitor, as read from its EDID.
+        let weak_blue = [
+            (0.663, 0.328),
+            (0.271, 0.596),
+            (0.134, 0.124),
+            (0.313, 0.329),
+        ];
+        assert!(from_edid(&edid_with(weak_blue)).correction.is_none());
+        assert!(from_edid(&edid_with(QD_OLED)).correction.is_some());
     }
 
     #[test]

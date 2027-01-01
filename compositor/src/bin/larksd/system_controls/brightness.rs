@@ -15,6 +15,9 @@ trait BrightnessProvider {
 /// Fade steps: about one per frame at 120 Hz.
 const FADE_STEP: Duration = Duration::from_millis(8);
 
+/// The darkest level someone can choose: at 0 the phone's panel is black.
+const DARKEST: f64 = 0.01;
+
 struct BrightnessProviders {
     providers: Vec<Box<dyn BrightnessProvider>>,
     desired: HashMap<String, f64>,
@@ -122,9 +125,9 @@ impl BrightnessProviders {
         };
         self.dimmed.remove(connector);
         let target = match change {
-            BrightnessChange::Set(level) => level.clamp(0.0, 1.0),
+            BrightnessChange::Set(level) => level.clamp(DARKEST, 1.0),
             BrightnessChange::Adjust(delta) => {
-                (self.desired.get(connector).copied().unwrap_or(actual) + delta).clamp(0.0, 1.0)
+                (self.desired.get(connector).copied().unwrap_or(actual) + delta).clamp(DARKEST, 1.0)
             }
         };
         let _ = events.try_send(SystemControlEvent::BrightnessLevel {

@@ -67,29 +67,10 @@ StarryOS 的 [starry-kernel](https://github.com/rcore-os/tgoskits/tree/dev/os/St
 Linux 构建支持 **x86-64 和 ARM64**。
 在 1.0 之前，配置和开发接口可能会发生变化。
 
-目前官方 Linux 二进制软件包仅提供 x86-64 版本。对于下列发行版，
-请先查看[软件源配置脚本](install.sh)，再添加已签名的软件源：
+RedMagic 11 Pro 的软件包来自
+[nx809j-mainline](https://github.com/Reixo0/nx809j-mainline)。其他设备请
+[从源码构建](docs/BUILDING.md)，然后在显示管理器的会话菜单中选择 **Larks**。
 
-```sh
-curl -fsSL https://install.denialwm.org | sh
-```
-
-脚本会展示将要执行的操作，并在使用 `sudo` 前请求确认。
-完成后，运行对应发行版的命令来安装 Larks：
-
-| 发行版 | 安装命令 |
-| --- | --- |
-| Arch Linux / CachyOS / Omarchy 4.0 | `sudo pacman -Syu larks` |
-| Debian 13 / Ubuntu 24.04 LTS | `sudo apt update && sudo apt install larks` |
-| Fedora 44 | `sudo dnf install larks` |
-
-Alpine Linux 3.24 提供[已签名的 APK 软件包下载](docs/INSTALL.md#alpine-linux-324)。
-ARM64 支持[从源码构建](docs/BUILDING.md)；NixOS 和 Void Linux 也经过测试，
-但目前没有官方二进制软件包。
-
-安装完成后，在显示管理器的会话菜单中选择 **Larks**。
-
-[安装、更新与卸载](docs/INSTALL.md) ·
 [会话设置与渲染器选项](docs/SESSION_STARTUP.md)
 
 ## 修改桌面外壳

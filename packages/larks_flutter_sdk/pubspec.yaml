@@ -6,7 +6,6 @@ environment:
   sdk: ^3.13.0
   flutter: 3.47.5
 dependencies:
-  archive: ^3.6.1
   collection: ^1.19.1
   crypto: ^3.0.5
   dbus: ^0.7.14
@@ -37,23 +36,6 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-  - assets/cursors/bibata_modern_ice/alternate/
-  - assets/cursors/bibata_modern_ice/busy/
-  - assets/cursors/bibata_modern_ice/diagonal_nesw/
-  - assets/cursors/bibata_modern_ice/diagonal_nwse/
-  - assets/cursors/bibata_modern_ice/handwriting/
-  - assets/cursors/bibata_modern_ice/help/
-  - assets/cursors/bibata_modern_ice/horizontal_resize/
-  - assets/cursors/bibata_modern_ice/link/
-  - assets/cursors/bibata_modern_ice/move/
-  - assets/cursors/bibata_modern_ice/normal/
-  - assets/cursors/bibata_modern_ice/person/
-  - assets/cursors/bibata_modern_ice/pin/
-  - assets/cursors/bibata_modern_ice/precision/
-  - assets/cursors/bibata_modern_ice/text/
-  - assets/cursors/bibata_modern_ice/unavailable/
-  - assets/cursors/bibata_modern_ice/vertical_resize/
-  - assets/cursors/bibata_modern_ice/working/
   - assets/branding/larks-dark.svg
   - assets/icons/application-default-icon.svg
   - assets/wallpapers/trails-h-accent-9-dark.png

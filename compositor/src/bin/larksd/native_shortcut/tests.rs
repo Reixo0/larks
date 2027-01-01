@@ -20,9 +20,9 @@ fn v11_migrates_only_launcher_targets_preserving_user_deletions() {
             },
         ],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(1));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(2));
     assert_eq!(file.revision, 26);
-    assert_eq!(file.shortcuts.len(), 2);
+    assert_eq!(file.shortcuts.len(), 3);
     assert_eq!(file.shortcuts[0].shortcut, "Super+A");
     assert_eq!(
         file.shortcuts[0].target,
@@ -34,7 +34,23 @@ fn v11_migrates_only_launcher_targets_preserving_user_deletions() {
     file.version = 10;
     file.shortcuts.clear();
     migrate_shortcut_file(&mut file).unwrap();
-    assert_eq!(file.shortcuts.len(), SHORTCUT_V12_PLUGIN_ADDITIONS.len());
+    assert_eq!(
+        file.shortcuts.len(),
+        SHORTCUT_V12_PLUGIN_ADDITIONS.len() + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
+    );
+}
+
+#[test]
+fn v13_adds_the_shortcut_list_and_brings_back_nothing() {
+    let mut file = ShortcutFile {
+        version: 12,
+        revision: 4,
+        shortcuts: Vec::new(),
+    };
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(1));
+    assert_eq!(file.shortcuts.len(), 1);
+    assert_eq!(file.shortcuts[0].shortcut, "Super+Slash");
+    assert!(compile_shortcuts(&file).is_ok());
 }
 
 #[test]
@@ -47,9 +63,9 @@ fn v12_adds_color_tuning_only_where_the_trigger_is_free() {
         revision: 4,
         shortcuts: Vec::new(),
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(1));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(2));
     assert_eq!(file.revision, 5);
-    assert_eq!(file.shortcuts.len(), 1);
+    assert_eq!(file.shortcuts.len(), 2);
     assert_eq!(file.shortcuts[0].shortcut, "Super+Alt+P");
     assert_eq!(file.shortcuts[0].target, color_tuning);
     assert!(compile_shortcuts(&file).is_ok());
@@ -69,8 +85,9 @@ fn v12_adds_color_tuning_only_where_the_trigger_is_free() {
         revision: 4,
         shortcuts: vec![custom.clone()],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(0));
-    assert_eq!(file.shortcuts, vec![custom]);
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(1));
+    assert_eq!(file.shortcuts[0], custom);
+    assert_eq!(file.shortcuts[1].shortcut, "Super+Slash");
     assert!(
         default_shortcut_file()
             .shortcuts
@@ -225,14 +242,14 @@ fn v10_migration_preserves_custom_bindings_and_runs_only_once() {
         revision: 12,
         shortcuts: vec![custom.clone()],
     };
-    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(4));
+    assert_eq!(migrate_shortcut_file(&mut file).unwrap(), Some(5));
     assert_eq!(file.revision, 13);
     assert_eq!(file.shortcuts[0], custom);
-    assert_eq!(file.shortcuts.len(), 5);
+    assert_eq!(file.shortcuts.len(), 6);
     assert!(compile_shortcuts(&file).is_ok());
     file.shortcuts.pop();
     assert_eq!(migrate_shortcut_file(&mut file).unwrap(), None);
-    assert_eq!(file.shortcuts.len(), 4);
+    assert_eq!(file.shortcuts.len(), 5);
 }
 
 #[test]
@@ -327,6 +344,7 @@ fn v4_migration_relocates_the_legacy_maximize_binding_for_navigation() {
                 + SHORTCUT_V9_ADDITIONS.len()
                 + SHORTCUT_V10_ADDITIONS.len()
                 + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+                + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
         )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
@@ -341,10 +359,7 @@ fn v4_migration_relocates_the_legacy_maximize_binding_for_navigation() {
     };
     assert_eq!(action_for("Super+W"), Some(ShortcutAction::ToggleMaximize));
     assert_eq!(action_for("Super+Up"), Some(ShortcutAction::FocusUp));
-    assert_eq!(
-        action_for("Super+Ctrl+Right"),
-        Some(ShortcutAction::SwapRight)
-    );
+    assert_eq!(action_for("Super+Ctrl+Right"), None);
 }
 
 #[test]
@@ -391,6 +406,13 @@ fn v7_migration_removes_the_retired_workspace_overview_action() {
                 }
             },
             {
+                "shortcut": "Super+Ctrl+Left",
+                "target": {
+                    "type": "larksAction",
+                    "action": "swapLeft"
+                }
+            },
+            {
                 "shortcut": "Super+Alt+Right",
                 "target": {
                     "type": "larksAction",
@@ -400,17 +422,23 @@ fn v7_migration_removes_the_retired_workspace_overview_action() {
         ]
     });
 
-    assert_eq!(remove_retired_shortcut_actions(&mut document), 1);
+    assert_eq!(remove_retired_shortcut_actions(&mut document), 2);
     let mut file = serde_json::from_value::<ShortcutFile>(document).unwrap();
     assert_eq!(
         migrate_shortcut_file(&mut file).unwrap(),
-        Some(2 + SHORTCUT_V10_ADDITIONS.len() + SHORTCUT_V12_PLUGIN_ADDITIONS.len())
+        Some(
+            2 + SHORTCUT_V10_ADDITIONS.len()
+                + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+                + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
+        )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
     assert_eq!(file.revision, 13);
     assert_eq!(
         file.shortcuts.len(),
-        3 + SHORTCUT_V10_ADDITIONS.len() + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+        3 + SHORTCUT_V10_ADDITIONS.len()
+            + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+            + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
     );
     assert_eq!(file.shortcuts[0].shortcut, "Super+Alt+Right");
 }
@@ -430,7 +458,11 @@ fn v6_migration_adds_workspace_swipes_without_overwriting_user_bindings() {
 
     assert_eq!(
         migrate_shortcut_file(&mut file).unwrap(),
-        Some(3 + SHORTCUT_V10_ADDITIONS.len() + SHORTCUT_V12_PLUGIN_ADDITIONS.len())
+        Some(
+            3 + SHORTCUT_V10_ADDITIONS.len()
+                + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+                + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
+        )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
     assert_eq!(file.revision, 12);
@@ -475,7 +507,11 @@ fn v8_migration_inverts_only_the_saved_default_workspace_swipes() {
 
     assert_eq!(
         migrate_shortcut_file(&mut file).unwrap(),
-        Some(3 + SHORTCUT_V10_ADDITIONS.len() + SHORTCUT_V12_PLUGIN_ADDITIONS.len())
+        Some(
+            3 + SHORTCUT_V10_ADDITIONS.len()
+                + SHORTCUT_V12_PLUGIN_ADDITIONS.len()
+                + SHORTCUT_V13_PLUGIN_ADDITIONS.len()
+        )
     );
     assert_eq!(file.version, SHORTCUT_SCHEMA_VERSION);
     assert_eq!(file.revision, 15);
@@ -530,20 +566,6 @@ fn declined_contextual_workspace_shortcut_forwards_its_release() {
 }
 
 #[test]
-fn super_pointer_axis_suppresses_the_modifier_tap_action() {
-    let mut engine = ShortcutEngine::from_file(&default_shortcut_file()).unwrap();
-
-    assert_eq!(
-        engine.observe(KEY_LEFT_META, true),
-        ShortcutDisposition::Consume
-    );
-    engine.note_pointer_axis();
-    assert_eq!(
-        engine.observe(KEY_LEFT_META, false),
-        ShortcutDisposition::Consume
-    );
-}
-#[test]
 fn cancelling_a_virtual_modifier_hold_does_not_invoke_its_tap_action() {
     let mut file = default_shortcut_file();
     file.shortcuts = vec![ShortcutBinding {
@@ -564,4 +586,27 @@ fn cancelling_a_virtual_modifier_hold_does_not_invoke_its_tap_action() {
         engine.observe(KEY_LEFT_META, false),
         ShortcutDisposition::Consume
     );
+}
+
+#[test]
+fn alt_tab_switches_windows_and_shift_goes_back() {
+    let mut engine = ShortcutEngine::from_file(&default_shortcut_file()).unwrap();
+    engine.observe(KEY_LEFT_ALT, true);
+    assert_eq!(
+        engine.observe(KEY_TAB, true),
+        ShortcutDisposition::RequestWindowSwitcherNext
+    );
+    engine.observe(KEY_TAB, false);
+    engine.observe(KEY_LEFT_SHIFT, true);
+    assert_eq!(
+        engine.observe(KEY_TAB, true),
+        ShortcutDisposition::RequestWindowSwitcherPrevious
+    );
+    engine.observe(KEY_TAB, false);
+    engine.observe(KEY_LEFT_SHIFT, false);
+    assert_eq!(
+        engine.observe(KEY_LEFT_ALT, false),
+        ShortcutDisposition::RequestWindowSwitcherEnd { forward: true }
+    );
+    assert_eq!(engine.observe(KEY_TAB, true), ShortcutDisposition::Forward);
 }

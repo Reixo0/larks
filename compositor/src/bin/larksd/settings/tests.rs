@@ -45,18 +45,6 @@ fn shell_document(value: Value) -> String {
         .as_object_mut()
         .expect("test shell layout must be an object");
     layout
-        .entry("scrollingLayoutPreserveSwapSizes")
-        .or_insert(Value::Bool(true));
-    layout
-        .entry("windowLayout")
-        .or_insert_with(|| Value::String("stacking".to_owned()));
-    layout
-        .entry("scrollingLayoutWheelSpeed")
-        .or_insert(Value::from(DEFAULT_SCROLLING_LAYOUT_WHEEL_SPEED));
-    layout
-        .entry("scrollingLayoutWheelUpDirection")
-        .or_insert_with(|| Value::String("left".to_owned()));
-    layout
         .entry("workspacesEnabled")
         .or_insert(Value::Bool(false));
     layout
@@ -112,16 +100,6 @@ fn migrates_existing_shell_document_without_losing_sections() {
     );
     assert_eq!(document["appearance"]["allowClientCursorSurfaces"], true);
     assert_eq!(document["appearance"]["cursorSize"], DEFAULT_CURSOR_SIZE);
-    assert_eq!(document["layout"]["windowLayout"], "stacking");
-    assert_eq!(document["layout"]["scrollingLayoutPreserveSwapSizes"], true);
-    assert_eq!(
-        document["layout"]["scrollingLayoutWheelSpeed"],
-        DEFAULT_SCROLLING_LAYOUT_WHEEL_SPEED
-    );
-    assert_eq!(
-        document["layout"]["scrollingLayoutWheelUpDirection"],
-        "left"
-    );
     assert_eq!(document["layout"]["workspacesEnabled"], true);
     assert_eq!(document["layout"]["workspaceCount"], 4);
     assert_eq!(
@@ -129,7 +107,6 @@ fn migrates_existing_shell_document_without_losing_sections() {
         "horizontal"
     );
     assert_eq!(manager.workspace_settings(), WorkspaceSettings::default());
-    assert_eq!(manager.window_layout_kind(), WindowLayoutKind::Stacking);
     assert!(manager.allow_client_cursor_surfaces());
     assert_eq!(
         manager.theme_snapshot(),
@@ -261,105 +238,6 @@ fn shell_update_rejects_missing_or_unknown_color_scheme() {
 }
 
 #[test]
-fn window_layout_is_validated_and_persisted() {
-    let temporary = TemporaryDirectory::new("settings-window-layout");
-    let path = temporary.settings_path();
-    let mut manager = SettingsManager::load_path(path.clone()).unwrap();
-    let update = manager
-        .prepare_shell_update(
-            manager.revision(),
-            &shell_document(serde_json::json!({
-                "appearance": {"colorSchemePreference": "preferDark"},
-                "layout": {"windowLayout": "dwindle"}
-            })),
-        )
-        .unwrap();
-    manager.commit(update).unwrap();
-
-    assert_eq!(manager.window_layout_kind(), WindowLayoutKind::Dwindle);
-    assert_eq!(
-        SettingsManager::load_path(path)
-            .unwrap()
-            .window_layout_kind(),
-        WindowLayoutKind::Dwindle
-    );
-
-    let update = manager
-        .prepare_shell_update(
-            manager.revision(),
-            &shell_document(serde_json::json!({
-                "appearance": {"colorSchemePreference": "preferDark"},
-                "layout": {"windowLayout": "scrolling"}
-            })),
-        )
-        .unwrap();
-    manager.commit(update).unwrap();
-    assert_eq!(manager.window_layout_kind(), WindowLayoutKind::Scrolling);
-
-    for window_layout in [Value::String("columns".to_owned()), Value::Bool(true)] {
-        let document = shell_document(serde_json::json!({
-            "appearance": {"colorSchemePreference": "preferDark"},
-            "layout": {"windowLayout": window_layout}
-        }));
-        assert!(matches!(
-            manager.prepare_shell_update(manager.revision(), &document),
-            Err(SettingsError::Document(_))
-        ));
-    }
-}
-
-#[test]
-fn scrolling_layout_wheel_settings_are_validated_and_persisted() {
-    let temporary = TemporaryDirectory::new("settings-scrolling-layout-wheel");
-    let path = temporary.settings_path();
-    let mut manager = SettingsManager::load_path(path.clone()).unwrap();
-    let update = manager
-        .prepare_shell_update(
-            manager.revision(),
-            &shell_document(serde_json::json!({
-                "appearance": {"colorSchemePreference": "preferDark"},
-                "layout": {
-                    "scrollingLayoutWheelSpeed": 2.25,
-                    "scrollingLayoutWheelUpDirection": "right"
-                }
-            })),
-        )
-        .unwrap();
-    manager.commit(update).unwrap();
-
-    let configured = ScrollingLayoutWheelSettings {
-        speed: 2.25,
-        up_direction: ScrollingLayoutWheelUpDirection::Right,
-    };
-    assert_eq!(manager.scrolling_layout_wheel_settings(), configured);
-    assert_eq!(
-        SettingsManager::load_path(path)
-            .unwrap()
-            .scrolling_layout_wheel_settings(),
-        configured
-    );
-
-    for speed in [0.249, 4.001] {
-        let document = shell_document(serde_json::json!({
-            "appearance": {"colorSchemePreference": "preferDark"},
-            "layout": {"scrollingLayoutWheelSpeed": speed}
-        }));
-        assert!(matches!(
-            manager.prepare_shell_update(manager.revision(), &document),
-            Err(SettingsError::Document(_))
-        ));
-    }
-    let invalid_direction = shell_document(serde_json::json!({
-        "appearance": {"colorSchemePreference": "preferDark"},
-        "layout": {"scrollingLayoutWheelUpDirection": "up"}
-    }));
-    assert!(matches!(
-        manager.prepare_shell_update(manager.revision(), &invalid_direction),
-        Err(SettingsError::Document(_))
-    ));
-}
-
-#[test]
 fn touchpad_update_is_persistent_and_revisioned() {
     let temporary = TemporaryDirectory::new("settings-touchpad-update");
     let path = temporary.settings_path();
@@ -368,7 +246,6 @@ fn touchpad_update_is_persistent_and_revisioned() {
         tap_to_click_enabled: false,
         natural_scroll_enabled: true,
         scroll_speed_factor: 2.5,
-        scrolling_layout_swipe_speed_factor: 1.75,
     };
     let old_revision = manager.revision();
     let update = manager
@@ -486,22 +363,6 @@ fn rejects_touchpad_scroll_speed_outside_supported_range() {
     for scroll_speed_factor in [0.049, 5.001, f64::NAN] {
         let configured = TouchpadSettings {
             scroll_speed_factor,
-            ..TouchpadSettings::default()
-        };
-        assert!(matches!(
-            manager.prepare_touchpad_update(manager.revision(), configured),
-            Err(SettingsError::Touchpad(_))
-        ));
-    }
-}
-
-#[test]
-fn rejects_touchpad_scrolling_layout_swipe_speed_outside_supported_range() {
-    let temporary = TemporaryDirectory::new("settings-touchpad-scrolling-layout-swipe-speed");
-    let manager = SettingsManager::load_path(temporary.settings_path()).unwrap();
-    for scrolling_layout_swipe_speed_factor in [0.249, 4.001, f64::NAN] {
-        let configured = TouchpadSettings {
-            scrolling_layout_swipe_speed_factor,
             ..TouchpadSettings::default()
         };
         assert!(matches!(
@@ -791,43 +652,6 @@ fn gtk_input_method_policy_is_split_by_display_backend() {
 }
 
 #[test]
-fn scrolling_swap_size_setting_is_validated_and_persisted() {
-    let temporary = TemporaryDirectory::new("settings-scrolling-swap-size");
-    let path = temporary.settings_path();
-    let mut manager = SettingsManager::load_path(path.clone()).unwrap();
-    assert!(manager.scrolling_layout_preserve_swap_sizes());
-    for enabled in [false, true] {
-        let update = manager
-            .prepare_shell_update(
-                manager.revision(),
-                &shell_document(serde_json::json!({
-                    "appearance": {"colorSchemePreference": "preferDark"},
-                    "layout": {"scrollingLayoutPreserveSwapSizes": enabled}
-                })),
-            )
-            .unwrap();
-        manager.commit(update).unwrap();
-        assert_eq!(manager.scrolling_layout_preserve_swap_sizes(), enabled);
-        assert_eq!(
-            SettingsManager::load_path(path.clone())
-                .unwrap()
-                .scrolling_layout_preserve_swap_sizes(),
-            enabled
-        );
-    }
-    for invalid in [Value::Null, Value::from(1), Value::from("false")] {
-        let document = shell_document(serde_json::json!({
-            "appearance": {"colorSchemePreference": "preferDark"},
-            "layout": {"scrollingLayoutPreserveSwapSizes": invalid}
-        }));
-        assert!(matches!(
-            manager.prepare_shell_update(manager.revision(), &document),
-            Err(SettingsError::Document(_))
-        ));
-    }
-}
-
-#[test]
 fn keyboard_resize_step_defaults_and_validates_on_load_and_update() {
     use super::super::keyboard_resize::ResizeStep;
     let temporary = TemporaryDirectory::new("keyboard-resize-step");
@@ -1004,4 +828,44 @@ fn rotation_lock_external_enable_captures_current_not_editor_orientation() {
     let prepared = manager.prepare_external_reload().unwrap().unwrap();
     manager.commit(prepared).unwrap();
     assert_eq!(manager.locked_sensor_rotation(), None);
+}
+
+#[test]
+fn settings_of_the_removed_window_layouts_are_dropped_on_load() {
+    let temporary = TemporaryDirectory::new("settings-retired-layouts");
+    let path = temporary.settings_path();
+    let manager = SettingsManager::load_path(path.clone()).unwrap();
+    drop(manager);
+    let mut document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    document["layout"]["windowLayout"] = "scrolling".into();
+    document["layout"]["scrollingLayoutPreserveSwapSizes"] = true.into();
+    document["layout"]["scrollingLayoutWheelSpeed"] = 1.0.into();
+    document["layout"]["scrollingLayoutWheelUpDirection"] = "left".into();
+    document["touchpad"]["scrollingLayoutSwipeSpeedFactor"] = 1.0.into();
+    document["touchpad"]["scrollSpeedFactor"] = 2.0.into();
+    fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+
+    let manager = SettingsManager::load_path(path.clone()).unwrap();
+    assert_eq!(manager.touchpad().scroll_speed_factor, 2.0);
+    let saved = fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains("scrollingLayout"));
+    assert!(!saved.contains("windowLayout"));
+    assert_eq!(manager.workspace_settings().count, 4);
+}
+
+#[test]
+fn android_s_pointer_comes_at_its_own_size() {
+    for (size, chosen) in [(32, DEFAULT_CURSOR_SIZE), (48, 48)] {
+        let temporary = TemporaryDirectory::new("settings-retired-pointer");
+        let path = temporary.settings_path();
+        drop(SettingsManager::load_path(path.clone()).unwrap());
+        let mut document: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        document["appearance"]["cursorThemeId"] = "bibata_modern_ice".into();
+        document["appearance"]["cursorSize"] = size.into();
+        fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+
+        let manager = SettingsManager::load_path(path.clone()).unwrap();
+        assert_eq!(manager.cursor_size(), chosen);
+        assert!(!fs::read_to_string(&path).unwrap().contains("cursorThemeId"));
+    }
 }

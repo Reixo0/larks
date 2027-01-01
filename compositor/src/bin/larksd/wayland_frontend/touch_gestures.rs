@@ -11,11 +11,8 @@ use smithay::desktop::Window;
 use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size};
 
 use super::super::RuntimeState;
-use super::super::touchpad_gestures::{
-    ActiveSwipe, HorizontalScrollDirections, TouchpadGestureEvent,
-};
-use super::super::window_grab::{TileMoveGrab, constrain_dimension};
-use super::super::window_layout::LayoutResizeEdges;
+use super::super::touchpad_gestures::{ActiveSwipe, TouchpadGestureEvent};
+use super::super::window_grab::constrain_dimension;
 use super::super::wire::{WindowGeometry, WindowPlacementChange, WindowPlacementPhase};
 use super::managed_window::ManagedWindow;
 use super::window_management;
@@ -188,10 +185,7 @@ pub(super) struct TouchGestureState {
     contacts: HashMap<i32, Contact>,
     gesture: Option<Gesture>,
     placement_transform: Option<(u64, PlacementTransform)>,
-    layout_move: Option<TileMoveGrab>,
     swipe: Option<ActiveSwipe>,
-    swipe_directions: HorizontalScrollDirections,
-    last_timestamp_micros: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -221,10 +215,6 @@ impl PlacementTransform {
 }
 
 impl TouchGestureState {
-    pub(super) fn set_swipe_directions(&mut self, directions: HorizontalScrollDirections) {
-        self.swipe_directions = directions;
-    }
-
     pub(super) fn down(
         &mut self,
         slot: i32,
@@ -353,18 +343,11 @@ impl TouchGestureState {
         TouchGestureUpdate::default()
     }
 
-    #[cfg(test)]
-    fn motion(&mut self, slot: i32, position: Point<f64, Logical>) -> TouchGestureUpdate {
-        self.motion_at(slot, position, 0)
-    }
-
-    pub(super) fn motion_at(
+    pub(super) fn motion(
         &mut self,
         slot: i32,
         position: Point<f64, Logical>,
-        timestamp_micros: u64,
     ) -> TouchGestureUpdate {
-        self.last_timestamp_micros = timestamp_micros;
         let Some(contact) = self.contacts.get_mut(&slot) else {
             return TouchGestureUpdate::default();
         };
@@ -616,7 +599,7 @@ impl TouchGestureState {
                     let delta = center - *last_center;
                     *last_center = center;
                     if let Some(swipe) = self.swipe.as_mut() {
-                        match swipe.update(delta.x, delta.y, timestamp_micros) {
+                        match swipe.update(delta.x, delta.y) {
                             Ok(Some(event)) => update.actions.push(TouchWindowAction::Swipe {
                                 event,
                                 origin: *origin,
@@ -624,7 +607,7 @@ impl TouchGestureState {
                             Ok(None) => {}
                             Err(()) => {
                                 self.gesture = Some(gesture);
-                                if let Some(action) = self.finish_swipe(true) {
+                                if let Some(action) = self.finish_swipe() {
                                     update.actions.push(action);
                                 }
                                 gesture = Gesture::Blocked { window_id: None };
@@ -639,31 +622,8 @@ impl TouchGestureState {
         update
     }
 
-    #[cfg(test)]
-    fn up(&mut self, slot: i32) -> TouchGestureUpdate {
-        self.up_at(slot, 0)
-    }
-
-    pub(super) fn up_at(&mut self, slot: i32, timestamp_micros: u64) -> TouchGestureUpdate {
-        self.finish_contact(slot, false, timestamp_micros)
-    }
-
-    #[cfg(test)]
-    fn cancel(&mut self, slot: i32) -> TouchGestureUpdate {
-        self.cancel_at(slot, 0)
-    }
-
-    pub(super) fn cancel_at(&mut self, slot: i32, timestamp_micros: u64) -> TouchGestureUpdate {
-        self.finish_contact(slot, true, timestamp_micros)
-    }
-
-    fn finish_contact(
-        &mut self,
-        slot: i32,
-        cancelled: bool,
-        timestamp_micros: u64,
-    ) -> TouchGestureUpdate {
-        self.last_timestamp_micros = timestamp_micros;
+    /// One contact is gone, let go or taken away.
+    pub(super) fn up(&mut self, slot: i32) -> TouchGestureUpdate {
         let Some(contact) = self.contacts.remove(&slot) else {
             return TouchGestureUpdate::default();
         };
@@ -678,7 +638,7 @@ impl TouchGestureState {
             self.gesture = Some(gesture);
             return update;
         }
-        if let Some(action) = self.finish_swipe(cancelled) {
+        if let Some(action) = self.finish_swipe() {
             update.actions.push(action);
         }
         self.gesture = None;
@@ -709,19 +669,19 @@ impl TouchGestureState {
     }
 
     pub(super) fn cancel_all(&mut self) -> Vec<TouchWindowAction> {
-        let mut actions = self.finish_swipe(true).into_iter().collect::<Vec<_>>();
+        let mut actions = self.finish_swipe().into_iter().collect::<Vec<_>>();
         actions.extend(self.gesture.take().and_then(Gesture::finish_action));
         self.contacts.clear();
         actions
     }
 
-    fn finish_swipe(&mut self, cancelled: bool) -> Option<TouchWindowAction> {
+    fn finish_swipe(&mut self) -> Option<TouchWindowAction> {
         let swipe = self.swipe.take()?;
         let Some(Gesture::Swipe { origin, .. }) = self.gesture else {
             return None;
         };
         swipe
-            .end_event(cancelled, self.last_timestamp_micros)
+            .end_event()
             .map(|event| TouchWindowAction::Swipe { event, origin })
     }
 
@@ -816,7 +776,7 @@ impl TouchGestureState {
         let origin = self
             .swipe_center(&slots[..fingers])
             .expect("swipe contacts disappeared");
-        let mut actions = self.finish_swipe(true).into_iter().collect::<Vec<_>>();
+        let mut actions = self.finish_swipe().into_iter().collect::<Vec<_>>();
         actions.extend(self.gesture.take().and_then(Gesture::finish_action));
         // Closing is a window gesture: every contact must start on that window.
         // Translation is handled by the shared touchpad swipe recognizer.
@@ -841,7 +801,7 @@ impl TouchGestureState {
                 })
             })
             .flatten();
-        self.swipe = Some(ActiveSwipe::new(fingers as u32, self.swipe_directions));
+        self.swipe = Some(ActiveSwipe::new(fingers as u32));
         self.gesture = Some(Gesture::Swipe {
             slots: swipe_slots,
             fingers,
@@ -1080,22 +1040,6 @@ fn apply_placement(
     else {
         return;
     };
-    let layout_managed = state
-        .wayland
-        .as_ref()
-        .is_some_and(|frontend| frontend.window_is_layout_managed(&window));
-    if layout_managed {
-        match change {
-            WindowPlacementChange::Move => apply_layout_move_placement(state, &window, phase),
-            WindowPlacementChange::Resize => {
-                apply_layout_resize_placement(state, &window, phase, geometry)
-            }
-            WindowPlacementChange::LayoutPreview => {
-                unreachable!("touch gestures do not emit layout previews")
-            }
-        }
-        return;
-    }
     if phase == WindowPlacementPhase::Begin {
         // Use the same restore/state handshake as SUPER+LMB/RMB. Otherwise a
         // maximized or mobile target can survive until the next client commit.
@@ -1139,222 +1083,6 @@ fn apply_placement(
     window_management::queue_window_placement(state, &window, geometry, phase, change);
     if phase == WindowPlacementPhase::End {
         state.scene_sync.mark_dirty();
-    }
-}
-
-fn apply_layout_move_placement(
-    state: &mut RuntimeState,
-    window: &Window,
-    phase: WindowPlacementPhase,
-) {
-    let position = {
-        let frontend = state.frontend();
-        match frontend.touch_gestures.gesture {
-            Some(Gesture::Move { slot, origin, .. }) => {
-                if phase == WindowPlacementPhase::Begin {
-                    Some(origin)
-                } else {
-                    frontend
-                        .touch_gestures
-                        .contacts
-                        .get(&slot)
-                        .map(|contact| contact.position)
-                }
-            }
-            _ => None,
-        }
-    };
-    if phase == WindowPlacementPhase::Begin {
-        let Some(position) = position else {
-            return;
-        };
-        super::input::release_client_geometry_for_shell_grab(state, window);
-        window_management::activate_window(state, window, SERIAL_COUNTER.next_serial());
-        let frontend = state.frontend_mut();
-        let geometry = frontend.window_geometry_target(window);
-        frontend.touch_gestures.layout_move = Some(TileMoveGrab::new(
-            smithay::input::pointer::GrabStartData {
-                focus: None,
-                button: 0,
-                location: position,
-            },
-            window.clone(),
-            geometry,
-        ));
-        window_management::queue_transient_window_placement(
-            state,
-            window,
-            geometry,
-            phase,
-            WindowPlacementChange::Move,
-        );
-        return;
-    }
-    let Some(mut grab) = state.frontend_mut().touch_gestures.layout_move.take() else {
-        return;
-    };
-    if phase == WindowPlacementPhase::End
-        || position.is_some_and(|position| !grab.update(state, position))
-    {
-        grab.finish(state);
-    } else {
-        state.frontend_mut().touch_gestures.layout_move = Some(grab);
-    }
-}
-
-fn apply_layout_resize_placement(
-    state: &mut RuntimeState,
-    window: &Window,
-    phase: WindowPlacementPhase,
-    geometry: WindowGeometry,
-) {
-    match phase {
-        WindowPlacementPhase::Begin => {
-            super::input::release_client_geometry_for_shell_grab(state, window);
-            window_management::activate_window(state, window, SERIAL_COUNTER.next_serial());
-            let geometry = state.frontend().window_geometry_target(window);
-            window_management::queue_transient_window_placement(
-                state,
-                window,
-                geometry,
-                WindowPlacementPhase::Begin,
-                WindowPlacementChange::Resize,
-            );
-        }
-        WindowPlacementPhase::Update => {
-            // Layouts deliberately override client size hints, just like the
-            // pointer-driven tile resize path. The pinch size supplies a
-            // preferred boundary delta; the layout remains the final size
-            // authority and ignores translation of the gesture center.
-            let target = layout_pinch_target_size(geometry);
-            let affected = resize_layout_window_toward(state, window, target);
-            let placements = {
-                let frontend = state.frontend();
-                affected
-                    .into_iter()
-                    .map(|window| {
-                        let geometry = frontend.window_geometry_target(&window);
-                        (window, geometry)
-                    })
-                    .collect::<Vec<_>>()
-            };
-            for (affected_window, geometry) in placements {
-                window_management::queue_transient_window_placement(
-                    state,
-                    &affected_window,
-                    geometry,
-                    WindowPlacementPhase::Update,
-                    WindowPlacementChange::Resize,
-                );
-            }
-        }
-        WindowPlacementPhase::End => {
-            let placements = state.frontend().layout_window_geometries(window);
-            for (affected_window, geometry) in placements {
-                window_management::queue_transient_window_placement(
-                    state,
-                    &affected_window,
-                    geometry,
-                    WindowPlacementPhase::End,
-                    WindowPlacementChange::Resize,
-                );
-            }
-        }
-    }
-    state.scene_sync.mark_dirty();
-}
-
-fn resize_layout_window_toward(
-    state: &mut RuntimeState,
-    window: &Window,
-    target: Size<i32, Logical>,
-) -> Vec<Window> {
-    let mut affected = Vec::new();
-    for edge in [
-        LayoutPinchEdge::Right,
-        LayoutPinchEdge::Left,
-        LayoutPinchEdge::Bottom,
-        LayoutPinchEdge::Top,
-    ] {
-        let changed = {
-            let frontend = state.frontend_mut();
-            let current = frontend.window_geometry_target(window);
-            let (delta_x, delta_y) = layout_pinch_delta(edge, current.size, target);
-            if delta_x == 0.0 && delta_y == 0.0 {
-                Vec::new()
-            } else {
-                frontend.resize_layout_window(window, edge.layout_edges(), delta_x, delta_y)
-            }
-        };
-        for (changed_window, _) in changed {
-            if !affected
-                .iter()
-                .any(|candidate| candidate == &changed_window)
-            {
-                affected.push(changed_window);
-            }
-        }
-    }
-    affected
-}
-
-fn layout_pinch_target_size(geometry: WindowGeometry) -> Size<i32, Logical> {
-    let geometry = constrain_local_geometry(geometry, WindowPlacementChange::Resize);
-    Size::from((
-        rounded_i32(geometry.width).max(1),
-        rounded_i32(geometry.height).max(1),
-    ))
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum LayoutPinchEdge {
-    Left,
-    Right,
-    Top,
-    Bottom,
-}
-
-impl LayoutPinchEdge {
-    const fn layout_edges(self) -> LayoutResizeEdges {
-        match self {
-            Self::Left => LayoutResizeEdges {
-                top: false,
-                bottom: false,
-                left: true,
-                right: false,
-            },
-            Self::Right => LayoutResizeEdges {
-                top: false,
-                bottom: false,
-                left: false,
-                right: true,
-            },
-            Self::Top => LayoutResizeEdges {
-                top: true,
-                bottom: false,
-                left: false,
-                right: false,
-            },
-            Self::Bottom => LayoutResizeEdges {
-                top: false,
-                bottom: true,
-                left: false,
-                right: false,
-            },
-        }
-    }
-}
-
-fn layout_pinch_delta(
-    edge: LayoutPinchEdge,
-    current: Size<i32, Logical>,
-    target: Size<i32, Logical>,
-) -> (f64, f64) {
-    match edge {
-        LayoutPinchEdge::Left => (f64::from(current.w) - f64::from(target.w), 0.0),
-        LayoutPinchEdge::Right => (f64::from(target.w) - f64::from(current.w), 0.0),
-        LayoutPinchEdge::Top => (0.0, f64::from(current.h) - f64::from(target.h)),
-        LayoutPinchEdge::Bottom => (0.0, f64::from(target.h) - f64::from(current.h)),
     }
 }
 

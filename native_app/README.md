@@ -1,8 +1,8 @@
 # Minimal native Flutter app runner
 
 `larks-app` runs an existing release AOT bundle in its own Wayland process.
-It reuses Larks's raw engine host, text editor and cursor decoder. Settings,
-Welcome, Plugin Manager and the Polkit dialog use this runner for their windows
+It reuses Larks's raw engine host, text editor and cursor decoder. Plugin
+Manager and the Polkit dialog use this runner for their windows
 and input; none links a GTK runner. Flutter assets are assembled directly.
 
 The rendering path is Flutter → reusable RGBA8 framebuffer → GPU blit →
@@ -28,9 +28,9 @@ Run from an existing Wayland terminal:
 
 ```sh
 native_app/target/release/larks-app \
-  --bundle settings_app/build/linux/x64/release/bundle \
+  --bundle plugin_manager_app/build/linux/x64/release/bundle \
   --engine dart_shell/build/linux/x64/release/bundle/lib/libflutter_engine.so \
-  --app-id dev.larks.Settings --title Settings
+  --app-id dev.larks.PluginManager --title Plugins
 ```
 
 `--overlay` presents a centered, undecorated wlr-layer-shell surface on the
@@ -46,10 +46,6 @@ This repository builds Slimpeller, so Skia is unavailable in its engine.
 The runner supports one window/view and seat, integer display scaling, resize,
 pointer/buttons/scrolling, multi-touch, keyboard layout/compose/repeat, basic text
 editing, cursor shapes and window close. Dart entrypoint arguments follow `--`.
-Installed `larks-settings` and `larks-plugin-manager` executables find their
-adjacent bundles; Settings also accepts `--welcome`, `--autostart`, and `--page=`.
-Welcome retains its completion-marker check before opening a window.
-Plugin Manager retains its installation descriptor beside the runner.
 
 Settings file selection uses the external FileChooser portal, and Welcome web
 links use `xdg-open`. The portal backend can be supplied by any desktop toolkit;

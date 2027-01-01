@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::ffi::{OsStr, OsString};
 #[cfg(feature = "flutter")]
@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use larks_core::topology::{AtlasPlan, OutputId, OutputTransform, TopologySnapshot};
-use super::output_topology::ScrollingLayoutAxis;
 #[cfg(feature = "flutter")]
 use smithay::backend::allocator::Buffer as AllocatorBuffer;
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -125,12 +124,13 @@ use super::frame_scheduler::FrameTick;
 use super::local_windows::{LocalFlutterWindows, LocalWindowError};
 use super::native_shortcut::ShortcutManager;
 use super::settings::SettingsManager;
+#[cfg(feature = "flutter")]
+use super::window_grab::adopt_client_touch;
 #[cfg(feature = "xwayland")]
 use super::window_grab::pointer_grab_drives_window;
 use super::window_grab::{
     MoveSurfaceGrab, ResizeEdges, ResizeSurfaceGrab, checked_pointer_grab, constrain_dimension,
 };
-use super::window_layout::{WindowLayout, create_window_layout};
 use super::window_placement_store::{
     RestoredWindowPlacement, WindowIdentity, WindowPlacementState, WindowPlacementStore,
     default_state_path,
@@ -148,6 +148,9 @@ mod clipboard_io;
 mod color_management;
 #[path = "wayland_frontend/cursor_state.rs"]
 mod cursor_state;
+#[cfg(feature = "flutter")]
+#[path = "wayland_frontend/file_drag.rs"]
+mod file_drag;
 #[path = "wayland_frontend/focus.rs"]
 mod focus;
 #[cfg(feature = "flutter")]
@@ -241,10 +244,6 @@ mod topology;
 #[cfg(feature = "flutter")]
 #[path = "wayland_frontend/touch_gestures.rs"]
 mod touch_gestures;
-#[path = "wayland_frontend/window_layout.rs"]
-mod window_layout_adapter;
-#[cfg(feature = "flutter")]
-pub(crate) use window_layout_adapter::LayoutDropTarget;
 #[path = "wayland_frontend/shortcuts_inhibit.rs"]
 mod shortcuts_inhibit;
 #[path = "wayland_frontend/window_management.rs"]
@@ -281,6 +280,8 @@ use handlers::{MAX_WAYLAND_CLIENTS, WaylandClientBudget};
 use idle_inhibit::IdleInhibitors;
 #[cfg(feature = "flutter")]
 use input::{ClientInputRoute, RoutedPointerTarget};
+#[cfg(feature = "flutter")]
+pub(super) use input::adopt_touch_drag;
 pub(super) use input::{init_libinput, reset_all_input_devices};
 #[cfg(feature = "flutter")]
 pub(super) use input::{
@@ -303,9 +304,10 @@ use topology::{
 use window_management::SHELL_FRAME_BORDER;
 #[cfg(feature = "flutter")]
 pub(super) use window_management::{
-    apply_window_commands, finalize_topology_window_reconciliation, finish_desk_window_drag,
-    hand_over_focus, queue_local_flutter_window_placement, queue_transient_window_placement,
-    queue_window_placement,
+    refit_desk_windows,
+    apply_window_commands, drag_snap_zone, finalize_topology_window_reconciliation, finish_desk_window_drag, finish_snap_drag,
+    hand_over_focus, queue_local_flutter_window_placement, 
+    queue_window_action_for_window, queue_window_placement,
     synchronize_over_lock_window,
 };
 #[cfg(feature = "flutter")]
@@ -452,7 +454,7 @@ pub(super) struct WaylandFrontend {
     output_metadata_device: DrmDeviceFd,
     pub start_time: Instant,
     socket_name: OsString,
-    loop_handle: LoopHandle<'static, RuntimeState>,
+    pub(super) loop_handle: LoopHandle<'static, RuntimeState>,
     pub display_handle: DisplayHandle,
     pub space: Space<Window>,
     pub compositor_state: CompositorState,
@@ -536,9 +538,6 @@ pub(super) struct WaylandFrontend {
     surfaces_by_id: HashMap<u64, WlSurface>,
     next_surface_id: u64,
     window_registry: WindowRegistry,
-    window_layout: Box<dyn WindowLayout<ObjectId>>,
-    #[cfg(feature = "flutter")]
-    workspace_drop_preview: Option<window_management::WorkspaceDropPreview>,
     #[cfg(feature = "flutter")]
     input_layout: Option<InputLayoutSnapshot>,
     #[cfg(feature = "flutter")]
@@ -570,6 +569,12 @@ pub(super) struct WaylandFrontend {
     clipboard_drag_active: bool,
     #[cfg(feature = "flutter")]
     client_drag_active: bool,
+    /// The files of the drag, when it has some.
+    #[cfg(feature = "flutter")]
+    file_drag: Option<file_drag::FileDrag>,
+    /// What the shell is still to hear of them.
+    #[cfg(feature = "flutter")]
+    pub(super) pending_files_actions: Vec<file_drag::FilesAction>,
     #[cfg(feature = "flutter")]
     drag_icon: Option<WlSurface>,
     #[cfg(feature = "flutter")]
@@ -704,7 +709,6 @@ pub(super) struct WaylandFrontend {
     keyboard_insets: insets::KeyboardInsets,
     input_method: InputMethodManager,
     outputs: Vec<WaylandOutput>,
-    scrolling_layout_axes: BTreeMap<String, ScrollingLayoutAxis>,
     work_area: crate::options::WorkAreaOptions,
     ticker_output: Option<OutputId>,
     pub atlas_output: Output,
@@ -713,6 +717,12 @@ pub(super) struct WaylandFrontend {
     desktop_bounds: smithay::utils::Rectangle<i32, Logical>,
     #[cfg(feature = "flutter")]
     input_deck_output: Option<OutputId>,
+    /// The prompt on the phone that was given the keyboard when it came up.
+    #[cfg(feature = "flutter")]
+    focused_prompt: Option<smithay::reexports::wayland_server::backend::ObjectId>,
+    /// What asked for the keyboard while that prompt had it.
+    #[cfg(feature = "flutter")]
+    focus_after_prompt: Option<KeyboardFocusTarget>,
     touch_bounds: smithay::utils::Rectangle<i32, Logical>,
     touch_transform: OutputTransform,
     tablet_output_mappings: HashMap<String, String>,
@@ -789,9 +799,8 @@ struct PendingAuxiliaryToplevelPlacement {
 const fn should_place_auxiliary_toplevel_at_pointer(
     has_parent: bool,
     has_same_app_sibling: bool,
-    layout_managed: bool,
 ) -> bool {
-    !has_parent && has_same_app_sibling && !layout_managed
+    !has_parent && has_same_app_sibling
 }
 
 #[cfg(test)]
@@ -800,18 +809,9 @@ mod initial_toplevel_placement_tests {
 
     #[test]
     fn only_unparented_floating_siblings_follow_the_pointer() {
-        assert!(should_place_auxiliary_toplevel_at_pointer(
-            false, true, false
-        ));
-        assert!(!should_place_auxiliary_toplevel_at_pointer(
-            true, true, false
-        ));
-        assert!(!should_place_auxiliary_toplevel_at_pointer(
-            false, false, false
-        ));
-        assert!(!should_place_auxiliary_toplevel_at_pointer(
-            false, true, true
-        ));
+        assert!(should_place_auxiliary_toplevel_at_pointer(false, true));
+        assert!(!should_place_auxiliary_toplevel_at_pointer(true, true));
+        assert!(!should_place_auxiliary_toplevel_at_pointer(false, false));
     }
 }
 
@@ -883,7 +883,6 @@ enum WindowGeometryReassertionAction {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum WindowGeometryAuthority {
     Pending,
-    Layout,
     ClientState,
     Shell,
     Exact,
@@ -901,14 +900,13 @@ impl WindowGeometryAuthority {
 
 fn committed_size_requires_reassertion(
     target: Size<i32, Logical>,
-    preview: Option<Size<i32, Logical>>,
     committed: Size<i32, Logical>,
 ) -> bool {
     // Initial and unmapped surface trees have no usable content geometry.
     // In particular, a client building its subsurface tree may commit several
     // times before its first non-empty window. Those commits do not reject a
     // configure and must not spend the contract's single resize reassertion.
-    committed.w > 0 && committed.h > 0 && preview.is_none() && committed != target
+    committed.w > 0 && committed.h > 0 && committed != target
 }
 
 #[cfg(test)]
@@ -927,7 +925,6 @@ mod window_geometry_intent_tests {
     fn matching_commit_releases_only_one_shot_geometry() {
         let committed = Size::from((800, 600));
         assert!(!intent(WindowGeometryAuthority::Pending).retained_after_commit(committed));
-        assert!(intent(WindowGeometryAuthority::Layout).retained_after_commit(committed));
         assert!(intent(WindowGeometryAuthority::ClientState).retained_after_commit(committed));
         assert!(intent(WindowGeometryAuthority::Shell).retained_after_commit(committed));
         assert!(intent(WindowGeometryAuthority::Exact).retained_after_commit(committed));
@@ -938,7 +935,6 @@ mod window_geometry_intent_tests {
         let committed = Size::from((1920, 1080));
         for authority in [
             WindowGeometryAuthority::Pending,
-            WindowGeometryAuthority::Layout,
             WindowGeometryAuthority::ClientState,
             WindowGeometryAuthority::Shell,
             WindowGeometryAuthority::Exact,
@@ -948,29 +944,11 @@ mod window_geometry_intent_tests {
     }
 
     #[test]
-    fn layout_preview_suppresses_authoritative_size_reassertion() {
-        let target = Size::from((800, 600));
-        let preview = Size::from((400, 600));
-
-        assert!(!committed_size_requires_reassertion(
-            target,
-            Some(preview),
-            preview,
-        ));
-        assert!(!committed_size_requires_reassertion(
-            target,
-            Some(preview),
-            Size::from((640, 600)),
-        ));
-        assert!(committed_size_requires_reassertion(target, None, preview,));
-    }
-
-    #[test]
     fn empty_startup_commits_preserve_the_first_real_resize_retry() {
-        let mut intent = intent(WindowGeometryAuthority::Layout);
+        let mut intent = intent(WindowGeometryAuthority::Shell);
         for committed in [(0, 0), (0, 600), (800, 0), (0, 0)] {
             let committed = Size::from(committed);
-            if committed_size_requires_reassertion(intent.target.size, None, committed) {
+            if committed_size_requires_reassertion(intent.target.size, committed) {
                 intent.claim_reassertion();
             }
             assert_eq!(intent.reassertion, WindowGeometryReassertion::Available);
@@ -980,7 +958,6 @@ mod window_geometry_intent_tests {
         let first_content = Size::from((1024, 768));
         assert!(committed_size_requires_reassertion(
             intent.target.size,
-            None,
             first_content,
         ));
         assert_eq!(
@@ -991,7 +968,6 @@ mod window_geometry_intent_tests {
         // follows it. Preserve the configure-loop protection for live clients.
         assert!(!committed_size_requires_reassertion(
             intent.target.size,
-            None,
             Size::from((0, 0)),
         ));
         assert_eq!(
@@ -1005,7 +981,6 @@ mod window_geometry_intent_tests {
         let intent = intent(WindowGeometryAuthority::Pending);
         assert!(!committed_size_requires_reassertion(
             intent.target.size,
-            None,
             intent.target.size,
         ));
         assert!(!intent.retained_after_commit(intent.target.size));
@@ -1013,7 +988,7 @@ mod window_geometry_intent_tests {
 
     #[test]
     fn one_geometry_contract_can_only_reassert_once() {
-        let mut intent = intent(WindowGeometryAuthority::Layout);
+        let mut intent = intent(WindowGeometryAuthority::Shell);
         assert_eq!(
             intent.claim_reassertion(),
             WindowGeometryReassertionAction::Send
@@ -1032,7 +1007,7 @@ mod window_geometry_intent_tests {
     fn unchanged_geometry_contract_preserves_its_reassertion_guard() {
         let target = Rectangle::new((10, 20).into(), (800, 600).into());
         let mut previous =
-            WindowGeometryIntent::for_contract(target, WindowGeometryAuthority::Layout, None);
+            WindowGeometryIntent::for_contract(target, WindowGeometryAuthority::Shell, None);
         assert_eq!(
             previous.claim_reassertion(),
             WindowGeometryReassertionAction::Send
@@ -1040,14 +1015,14 @@ mod window_geometry_intent_tests {
 
         let unchanged = WindowGeometryIntent::for_contract(
             target,
-            WindowGeometryAuthority::Layout,
+            WindowGeometryAuthority::Shell,
             Some(previous),
         );
         assert_eq!(unchanged.reassertion, WindowGeometryReassertion::Sent);
 
         let changed = WindowGeometryIntent::for_contract(
             Rectangle::new((10, 20).into(), (900, 600).into()),
-            WindowGeometryAuthority::Layout,
+            WindowGeometryAuthority::Shell,
             Some(previous),
         );
         assert_eq!(changed.reassertion, WindowGeometryReassertion::Available);

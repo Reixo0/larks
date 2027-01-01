@@ -69,6 +69,8 @@ export 'src/settings/weather_settings.dart'
     show ShellWeatherSettings, WeatherPlace;
 export 'src/settings/display_settings.dart'
     show ScreenSaverKind, ShellDisplaySettings;
+export 'src/settings/taskbar_settings.dart'
+    show ShellTaskbarSettings, TaskbarItem, TaskbarLayout, TaskbarSize;
 export 'src/settings/power_menu_settings.dart'
     show PowerMenuAction, PowerMenuLayout, PowerMenuSettings, PowerMenuTile;
 export 'src/settings/shell_settings.dart'
@@ -77,9 +79,9 @@ export 'src/settings/shell_settings.dart'
         ClipboardTrayEdge,
         PhoneRingerMode,
         DesktopColorSchemePreference,
-        DesktopWindowLayout,
         MinimizedWindowPlacement,
-        ScrollingLayoutWheelUpDirection,
+        MonitorAccent,
+        MonitorTheme,
         ShellAccentSource,
         ScreenOffAnimation,
         ShellAnimationSettings,
@@ -136,10 +138,7 @@ export 'src/settings/shell_settings.dart'
         isValidApplicationEnvironmentVariableName,
         launcherOverlayMinimumHeight,
         maximumWorkspaceCount,
-        minimumWorkspaceCount,
-        scrollingLayoutWheelSpeedDefault,
-        scrollingLayoutWheelSpeedMaximum,
-        scrollingLayoutWheelSpeedMinimum;
+        minimumWorkspaceCount;
 export 'src/settings/lights/rgb_lights.dart'
     show
         RgbLightEffect,
