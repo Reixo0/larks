@@ -88,6 +88,9 @@ class _MobileBackGestureLayerState extends ConsumerState<MobileBackGestureLayer>
   _Dimens _springs = _Dimens.entry;
   Curve _inactiveWidth = _entryWidth;
   bool _predictiveEligible = false;
+
+  /// Kept for [dispose], where `ref` cannot be used any more.
+  late final ValueNotifier<PredictiveBackState> _predictiveBack;
   double _predictiveTarget = 0.0;
   double _predictiveCurrent = 0.0;
   double _predictiveDeltaY = 0.0;
@@ -98,6 +101,7 @@ class _MobileBackGestureLayerState extends ConsumerState<MobileBackGestureLayer>
   @override
   void initState() {
     super.initState();
+    _predictiveBack = ref.read(predictiveBackProvider);
     ref.listenManual(shellSettingsProvider.select((s) => s.gestures), (
       previous,
       next,
@@ -144,7 +148,7 @@ class _MobileBackGestureLayerState extends ConsumerState<MobileBackGestureLayer>
   void dispose() {
     _zonePreviewTimer?.cancel();
     if (_predictiveCurrent > 0.0 || _predictiveEligible) {
-      ref.read(predictiveBackProvider).value = PredictiveBackState.idle;
+      _predictiveBack.value = PredictiveBackState.idle;
     }
     _ticker.dispose();
     _arrow.dispose();

@@ -79,6 +79,9 @@ class _MobileNotificationBannerViewState
   /// card hands over (the card's own detector goes with the heads-up).
   int? _pointer;
   int? _shadePointer;
+
+  /// Kept for [dispose], where `ref` cannot be used any more.
+  late final ShadeExpansionHandle _shade;
   VelocityTracker? _shadeVelocity;
 
   /// One per card: the leaving and the arriving card are built together.
@@ -88,6 +91,7 @@ class _MobileNotificationBannerViewState
   @override
   void initState() {
     super.initState();
+    _shade = ref.read(shadeExpansionProvider);
     _armTimeout();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _ready = true);
@@ -447,7 +451,7 @@ class _MobileNotificationBannerViewState
   void dispose() {
     if (_shadePointer != null) {
       _stopFollowingShade();
-      ref.read(shadeExpansionProvider).current?.endDrag(0);
+      _shade.current?.endDrag(0);
     }
     _timeout?.cancel();
     _seen?.cancel();

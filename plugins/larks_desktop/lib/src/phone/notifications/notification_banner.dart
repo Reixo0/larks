@@ -44,7 +44,8 @@ import '../shade/magnetic_notification_swipe.dart'
     show MagneticNotificationSwipeManager, MagneticSwipeRow;
 import '../shade/quick_settings_panel.dart' show PixelShadeViewport;
 import '../shade/shade_expansion_motion.dart' show androidDuration;
-import '../shade/shade_progress.dart' show shadeExpansionProvider;
+import '../shade/shade_progress.dart'
+    show ShadeExpansionHandle, shadeExpansionProvider;
 import '../../core/output/phone_desk.dart';
 import '../shade/shade_launch.dart' show LaunchSource;
 

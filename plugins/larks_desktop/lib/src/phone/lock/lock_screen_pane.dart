@@ -133,6 +133,10 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
   /// on Android, instead of moving the face.
   bool _pullsShade = false;
 
+  /// The shade it pulls. Kept here: [dispose] lets go of it, and `ref` cannot
+  /// be used any more by then.
+  late final ShadeExpansionHandle _shade;
+
   /// How far the finger has pulled the shade from the lock screen.
   double _pulled = 0;
   bool _directionKnown = false;
@@ -199,6 +203,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
   @override
   void initState() {
     super.initState();
+    _shade = ref.read(shadeExpansionProvider);
     _motion = createTicker(_syncMotion);
     widget.ambient.addStatusListener(_ambientStatusChanged);
     _screenPowerOffChanges = ref
@@ -947,8 +952,7 @@ class _LockScreenPaneState extends ConsumerState<_LockScreenPane>
   bool _releaseShadePull([double velocity = 0.0]) {
     if (!_pullsShade) return false;
     _pullsShade = false;
-    final opens =
-        ref.read(shadeExpansionProvider).current?.endDrag(velocity) ?? false;
+    final opens = _shade.current?.endDrag(velocity) ?? false;
     RemoteNotificationPull.instance.end(opens: opens);
     LockShadeHandover.held.value = false;
     return opens;
