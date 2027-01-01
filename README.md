@@ -1,154 +1,60 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/larks-dark.svg">
-    <img alt="Larks" src="assets/branding/larks.svg" width="768">
-  </picture>
-</h1>
+# Larks
 
-<p align="center"><strong>A Wayland compositor. We got a little carried away.</strong></p>
+A phone and desktop shell for Linux: a Wayland compositor written in Rust, with
+an interface written in Flutter.
 
-<p align="center">
-  <a href="https://github.com/denialwm/denial/tags"><img alt="Latest tagged version" src="https://img.shields.io/github/v/tag/denialwm/denial?sort=semver&amp;style=flat-square&amp;label=version&amp;color=8b5cf6"></a>
-  <a href="https://github.com/denialwm/denial/actions/workflows/branch-validation.yml?query=branch%3Amain"><img alt="Main branch build status" src="https://img.shields.io/github/actions/workflow/status/denialwm/denial/branch-validation.yml?branch=main&amp;style=flat-square&amp;label=build"></a>
-  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square"></a>
-  <a href="https://sponsor.denialwm.org/en"><img alt="Sponsor Larks" src="https://img.shields.io/badge/%E2%99%A5-Sponsor-ea4aaa?style=flat-square"></a>
-</p>
+On a phone it aims to look and work like Android. Plug in a monitor and it adds
+a desktop with a taskbar, a launcher and windows, while the phone stays usable.
 
-<p align="center"><strong>English</strong> | <a href="README.zh-CN.md" lang="zh-CN">简体中文</a></p>
+> [!NOTE]
+> This README is a placeholder. Larks is early work by one person and is
+> developed and tested on a single device, the RedMagic 11 Pro. Expect rough
+> edges, and expect things to change.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/poem-dark.svg">
-    <img src="assets/branding/poem.svg" width="540" alt="Let windows glide and catch the light; make every little detail right. No config files to steal your night, no beauty you must lose to might. We built the windows. You decide the view. The finishing touch was always you.">
-  </picture>
-</p>
+## What's in it
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#edit-the-shell">Edit the shell</a> ·
-  <a href="docs/README.md">Documentation</a>
-</p>
-
-https://github.com/user-attachments/assets/2c7335bb-7363-46b1-8e3a-0d98c36c64b1
-
-## Features
-
-- Stacking, tiling, and scrolling tiling layouts.
-- Workspaces and touchpad gestures. Plenty of room for projects you'll
-  definitely finish someday.
-- Smooth animations and transitions.
-- Blur and customizable glass. Subtlety is available in Settings.
-- Light and dark themes. Pick an accent color or borrow one from your wallpaper.
-- Settings for layouts, displays, input, shortcuts, and appearance.
-  It's a desktop. You should be able to configure it with a mouse.
-- [Live shell editing and hot reload](#edit-the-shell).
-- Wayland apps, optional X11 support through Xwayland, multiple monitors, screenshots,
-  and screen sharing.
-
-Hyprland and niri users are welcome. We won't tell.
-
-| Glass dashboard | Another mood |
-| --- | --- |
-| [![Larks desktop with a translucent dashboard and terminal visualizers](assets/screenshots/glass-dashboard.png)](assets/screenshots/glass-dashboard.png) | [![Larks desktop with a purple wallpaper, btop, app launcher, and audio visualizer](assets/screenshots/desktop-purple.png)](assets/screenshots/desktop-purple.png) |
-| **Launcher, up close** | **Wuthering Waves, with company** |
-| [![Glass application launcher over the desktop wallpaper](assets/screenshots/glass-launcher.png)](assets/screenshots/glass-launcher.png) | [![Wuthering Waves running with floating lava lamp and audio visualizer terminals](assets/screenshots/wuthering-waves.png)](assets/screenshots/wuthering-waves.png) |
-
-## Support Larks
-
-There are easier hobbies than writing a compositor. Unfortunately, we like this one.
-
-If you like where Larks is going, help fund its development.
-
-**[Sponsor Larks](https://sponsor.denialwm.org/en)**
+- **Phone:** home screen with widgets, app drawer, notifications and quick
+  settings, lock screen, gesture navigation, and an on-screen keyboard.
+- **Desktop:** movable and resizable windows, a taskbar with several layouts,
+  and the phone as touchpad and keyboard.
+- **Games:** a side menu with performance profiles, a stats overlay and an
+  on-screen controller that is set up per game.
+- **Apps:** Wayland apps, X11 apps through Xwayland, and Android apps through
+  [LarksDroid](https://github.com/Reixo0/larks-droid).
 
 ## Install
 
-Larks is in **public beta**. It runs on Linux. Someone got it running on
-StarryOS's [starry-kernel](https://github.com/rcore-os/tgoskits/tree/dev/os/StarryOS/kernel)
-too. Apparently one kernel wasn't enough.
-Linux builds support **x86-64 and ARM64**.
-Configuration and developer interfaces may change before 1.0.
-
 Packages for the RedMagic 11 Pro come from
-[nx809j-mainline](https://github.com/Reixo0/nx809j-mainline). On other machines,
-[build Larks from source](docs/BUILDING.md) and choose **Larks** from your
-display manager's session menu.
+[nx809j-mainline](https://github.com/Reixo0/nx809j-mainline), which has the
+kernel, the install guide and the list of what works.
 
-[Session setup and renderer options](docs/SESSION_STARTUP.md)
+Other devices are untested. To try anyway, [build Larks from source](docs/BUILDING.md).
 
-## Edit the shell
+## Related repositories
 
-The shell's UI is editable Flutter code. With the development tools installed,
-change a widget, save, and watch your desktop update while your Wayland apps
-keep running. Try to remember what you were supposed to be working on.
-
-The Flutter 3.47.5 generation ships only the release engine. The optional
-`larks-ui-development` package is paused for this generation; its source
-tooling remains available for an explicitly requested future development
-engine refresh.
-
-When a compatible development package is published again, setup remains:
-
-```sh
-larksctl ui setup
-```
-
-Open the generated workspace's `dart_shell` directory in VSCodium for hot reload
-on save. If an edit goes wrong, `larksctl ui restore` gets you back to the
-packaged shell, even when Settings can't open.
-
-[Live development guide](docs/UI_DEVELOPMENT.md) ·
-[Custom shell framework](docs/CUSTOM_SHELLS.md)
-
-## Under the hood
-
-Rust and Smithay handle Wayland, input, and displays. Flutter draws the shell
-and application windows together. Yes, that Flutter. It got promoted.
-
-[Explore the architecture](docs/architecture.md) ·
-[Build from source](docs/BUILDING.md)
-
-## Why Larks
-
-**Larks** is an English word. The name contains **Denia**, followed by one
-last letter.
-
-It is a quiet reference to Denia from *Wuthering Waves*. Her story never gives
-a simple answer to what she originally was, and that uncertainty is important.
-What is clear is that others treated her as an asset: something selected,
-shaped, and assigned a purpose that was not her own. She was meant to remain a
-vessel. Instead, by observing people and learning to live among them, she grew
-a heart and gained the ability to choose what she would become.
-
-Her story reflects Larks's central idea: what something was made to be does
-not have to determine what it can become.
-
-## Made through dialogue
-
-Larks was conceived, architected, directed, and tested by Doctor Logix, and
-developed in continuous collaboration with AI models, mostly Sol 6.1 and
-Opus 5.5. Its initial implementation was generated through that dialogue.
-
-Doctor Logix made the design and technical decisions, tested the results on
-real hardware, and sent the work back when it wasn't right. The models
-investigated problems, proposed solutions, and wrote the code.
-
-Authorship is more than typing source code.
+| Repository | Contents |
+|---|---|
+| [nx809j-mainline](https://github.com/Reixo0/nx809j-mainline) | Linux for the RedMagic 11 Pro: kernel, device files, packages |
+| [larks-apps](https://github.com/Reixo0/larks-apps) | Settings, Files, Gallery, Camera, Calls, Messages and more |
+| [larks-droid](https://github.com/Reixo0/larks-droid) | Runs Android apps as Linux windows |
+| [larks-phone](https://github.com/Reixo0/larks-phone) | Modem, call audio and other phone services |
 
 ## Documentation
 
-[All guides](docs/README.md) · [Control and recovery](docs/LARKSCTL.md) ·
-[Screenshots and screen sharing](docs/SCREEN_CAPTURE.md)
+[All guides](docs/README.md) · [Architecture](docs/architecture.md) ·
+[Building](docs/BUILDING.md) · [Control and recovery](docs/LARKSCTL.md)
 
-[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) ·
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+Some guides date from before the fork and still describe Denial.
+
+## Credits
+
+Larks started as a fork of [Denial](https://github.com/denialwm/denial) by
+Doctor Logix, and much of its foundation is their work. Larks is now developed
+separately: please report problems with Larks to
+[nx809j-mainline](https://github.com/Reixo0/nx809j-mainline/issues),
+not to Denial.
 
 ## License
 
-Larks's original source code is licensed under
-[GPL-3.0-or-later](LICENSE). Bundled third-party components and media retain
-their own licenses and attribution notices.
-
-## Origin
-
-Larks started as a fork of [Denial](https://github.com/denialwm/denial) by Doctor Logix and is distributed under the same licence (GPL-3.0, see LICENSE).
+[GPL-3.0-or-later](LICENSE), the same as Denial. Bundled third-party components
+and media keep their own licenses and attribution notices.
