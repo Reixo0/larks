@@ -132,13 +132,21 @@ class FlashlightController extends Notifier<FlashlightState> {
     state = _read();
   }
 
+  List<File>? _cachedFiles;
+  DateTime? _sliderMtime;
+  int _cachedLevel = (1 + _defaultStrength * (maxLevel - 1)).round();
+
   List<File> _files() {
+    final cached = _cachedFiles;
+    if (cached != null) return cached;
     try {
-      return <File>[
+      final found = <File>[
         for (final entry in _leds.listSync())
           if (entry.path.split('/').last.contains(':flash-'))
             File('${entry.path}/brightness'),
       ];
+      _cachedFiles = found;
+      return found;
     } on FileSystemException {
       return const <File>[];
     }
@@ -152,21 +160,33 @@ class FlashlightController extends Notifier<FlashlightState> {
       try {
         if ((int.tryParse(file.readAsStringSync().trim()) ?? 0) > 0) on = true;
       } on FileSystemException {
-        // Unreadable: count it as off.
+        // Unreadable: invalidate cache once and count as off.
+        _cachedFiles = null;
       }
     }
     return FlashlightState(available: true, on: on, level: _level());
   }
 
   int _level() {
-    var strength = _defaultStrength;
+    final file = _sliderFile();
+    if (file == null) return _cachedLevel;
     try {
-      final settings = jsonDecode(_sliderFile()!.readAsStringSync());
+      final stat = file.statSync();
+      if (stat.type == FileSystemEntityType.notFound) {
+        _sliderMtime = null;
+        _cachedLevel = (1 + _defaultStrength * (maxLevel - 1)).round();
+        return _cachedLevel;
+      }
+      if (_sliderMtime == stat.modified) return _cachedLevel;
+      _sliderMtime = stat.modified;
+      var strength = _defaultStrength;
+      final settings = jsonDecode(file.readAsStringSync());
       final value = settings is Map ? settings['strength'] : null;
       if (value is num) strength = value.toDouble();
+      _cachedLevel = (1 + strength.clamp(0.0, 1.0) * (maxLevel - 1)).round();
     } on Object {
-      // No slider settings: the default strength.
+      // No slider settings: keep the cached/default strength.
     }
-    return (1 + strength.clamp(0.0, 1.0) * (maxLevel - 1)).round();
+    return _cachedLevel;
   }
 }

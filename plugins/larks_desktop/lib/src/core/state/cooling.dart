@@ -70,7 +70,8 @@ class CoolingController extends Notifier<CoolingState> {
     _load();
     _restore();
     // Game Mode (and a root shell) may change them; sysfs sends no event.
-    final timer = Timer.periodic(const Duration(seconds: 2), (_) => refresh());
+    // gamePerformanceProvider triggers an immediate refresh on profile changes.
+    final timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
     ref.onDispose(timer.cancel);
     Timer? soon;
     ref.onDispose(() => soon?.cancel());
