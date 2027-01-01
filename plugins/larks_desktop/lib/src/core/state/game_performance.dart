@@ -70,7 +70,7 @@ class GpuLoadWatch {
       );
       link.write('{"gpu": true}\n');
       if (!await answers.moveNext().timeout(const Duration(seconds: 2))) {
-        _drop();
+        drop();
         return null;
       }
       final now = gpuTime(answers.current);
@@ -78,12 +78,13 @@ class GpuLoadWatch {
       _last = now;
       return load;
     } on Object {
-      _drop();
+      drop();
       return null;
     }
   }
 
-  void _drop() {
+  /// Closes the idle socket without marking this watcher permanently closed.
+  void drop() {
     _link?.destroy();
     _link = null;
     _answers = null;
@@ -92,7 +93,7 @@ class GpuLoadWatch {
 
   void close() {
     _gone = true;
-    _drop();
+    drop();
   }
 }
 

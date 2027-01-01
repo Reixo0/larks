@@ -217,17 +217,22 @@ class GameStatsWatch extends Notifier<GameStats> {
       };
       _whole = !_whole;
       if (!_whole) {
+        if (ref.read(gameInFrontProvider) == null &&
+            state.fps == null &&
+            state.frameTimes.isEmpty) {
+          return;
+        }
         final fps = await _fps();
         if (ref.mounted) state = _with(state, fps);
         return;
       }
+      final wantGpuLoad = shown.contains(GameStat.gpuLoad);
+      if (!wantGpuLoad) _gpu.drop();
       final battery = _battery?.path;
       final (cpuSlowed, gpuSlowed, gpuLoad, percent, tenths) = await (
         _slowed(_cpuBrakes),
         _slowed(_gpuBrakes),
-        shown.contains(GameStat.gpuLoad)
-            ? _gpu.look()
-            : Future<double?>.value(),
+        wantGpuLoad ? _gpu.look() : Future<double?>.value(),
         _number(battery == null ? null : File('$battery/capacity')),
         _number(battery == null ? null : File('$battery/temp')),
       ).wait;
