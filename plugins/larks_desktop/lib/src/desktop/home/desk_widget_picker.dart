@@ -55,17 +55,24 @@ class _PickerState extends ConsumerState<_Picker> {
     _asked = true;
     final grid = ref.read(deskItemsProvider.notifier).grid;
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final cells = (
-      width: grid.cell.width * ratio,
-      height: grid.cell.height * ratio,
-      gap: 0.0,
-      padding: 0.0,
-      columns: grid.cells.columns,
-      rows: grid.cells.rows,
-    );
+    final widgets = ref.read(androidWidgetsProvider);
     unawaited(
-      ref.read(androidWidgetsProvider).providers().then((offered) {
-        if (mounted) setState(() => _apps = pickerApps(offered, cells));
+      widgets.providers().then((offered) {
+        if (!mounted) return;
+        final displayDpi = widgets.displayDpi > 0 ? widgets.displayDpi : 460;
+        final deskDpi = AndroidWidgets.desktopDpi(ratio);
+        // AndroidWidgetInfo sizes are in Android's default display pixels;
+        // scale monitor cells into the same pixel space so spans match dp.
+        final scale = displayDpi / deskDpi;
+        final cells = (
+          width: grid.cell.width * ratio * scale,
+          height: grid.cell.height * ratio * scale,
+          gap: 0.0,
+          padding: 0.0,
+          columns: grid.cells.columns,
+          rows: grid.cells.rows,
+        );
+        setState(() => _apps = pickerApps(offered, cells));
       }),
     );
   }
@@ -486,6 +493,7 @@ class _AndroidPreviewState extends ConsumerState<_AndroidPreview> {
       _id,
       (full.width * ratio).round(),
       (full.height * ratio).round(),
+      dpi: AndroidWidgets.desktopDpi(ratio),
     );
     final scale = math.min(1.0, math.min(240 / full.width, 220 / full.height));
     return _Preview(

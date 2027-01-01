@@ -16,8 +16,11 @@ import 'package:larks_flutter_sdk/services.dart';
 import 'package:larks_flutter_sdk/shell_theme.dart';
 import 'package:larks_flutter_sdk/state.dart';
 import 'package:larks_flutter_sdk/taskbar.dart' show normalizedAppId;
+import 'package:larks_flutter_sdk/tokens.dart';
 
+import '../../core/motion/android_motion.dart';
 import '../../launcher/android_widgets.dart';
+import '../../launcher/launcher_tones.dart';
 import '../../launcher/widgets/home_android_widget.dart';
 import '../../phone/theme/phone_scheme.dart';
 import '../desktop_menu.dart';
@@ -322,7 +325,6 @@ class _DesktopHomeState extends ConsumerState<DesktopHome>
         !item.id.contains('-');
     final sized =
         item.kind == DeskItemKind.clock || item.kind == DeskItemKind.widget;
-    if (sized && !locked) setState(() => _framed = item.id);
     showDesktopMenu(
       ref,
       anchor: anchor,
@@ -348,6 +350,12 @@ class _DesktopHomeState extends ConsumerState<DesktopHome>
               icon: Icons.delete_forever_outlined,
               label: l10n.deskMenuTrashEmpty,
               onSelected: () => _emptyTrash(anchor),
+            ),
+          if (sized && !locked)
+            DesktopMenuItem(
+              icon: Icons.open_in_full_rounded,
+              label: l10n.homeResizeWidget,
+              onSelected: () => setState(() => _framed = item.id),
             ),
           if (adjustable)
             DesktopMenuItem(
@@ -577,7 +585,7 @@ class _DesktopHomeState extends ConsumerState<DesktopHome>
         if (_framed != null && dragged == null)
           for (final (item, place) in shown)
             if (item.id == _framed)
-              _Frame(
+              _DeskAndroidResizeFrame(
                 key: ValueKey('frame:${item.id}'),
                 grid: grid,
                 place: place,
@@ -587,6 +595,13 @@ class _DesktopHomeState extends ConsumerState<DesktopHome>
                   for (final MapEntry(:key, :value) in places.entries)
                     if (key != item.id) value,
                 ],
+                adjustable:
+                    HomeWidget.fromJson(item.widget)?.adjustable == true &&
+                    !item.id.contains('-'),
+                onAdjust: () {
+                  final id = HomeWidget.fromJson(item.widget)?.id;
+                  if (id != null) unawaited(_widgets.setup(id));
+                },
                 onResize: (place) => _desk.change(
                   (items) => [
                     for (final other in items)
@@ -1227,15 +1242,20 @@ class _Movable extends StatelessWidget {
   static Offset _start = Offset.zero;
 }
 
-/// The frame of a widget with a handle on each side, which moves by cells.
-class _Frame extends StatefulWidget {
-  const _Frame({
+/// Android Launcher3-style widget resize frame (AppWidgetResizeFrame) for the
+/// monitor desktop: 24 px rounded accent outline, 16 px circular edge handles
+/// that fade the other handles while one is dragged, translucent target-cell
+/// preview beneath a live-tracking border, and 150 ms snap-back on release.
+class _DeskAndroidResizeFrame extends StatefulWidget {
+  const _DeskAndroidResizeFrame({
     super.key,
     required this.grid,
     required this.place,
     required this.least,
     required this.most,
     required this.others,
+    required this.adjustable,
+    required this.onAdjust,
     required this.onResize,
   });
 
@@ -1244,18 +1264,111 @@ class _Frame extends StatefulWidget {
   final DeskCells least;
   final DeskCells most;
   final List<DeskPlace> others;
+  final bool adjustable;
+  final VoidCallback onAdjust;
   final ValueChanged<DeskPlace> onResize;
 
+  static const double _handleExtent = 48;
+  static const double _dotSize = 16;
+  static const double _strokeWidth = 2;
+  static const double _radius = 24;
+
   @override
-  State<_Frame> createState() => _FrameState();
+  State<_DeskAndroidResizeFrame> createState() =>
+      _DeskAndroidResizeFrameState();
 }
 
-class _FrameState extends State<_Frame> {
+class _DeskAndroidResizeFrameState extends State<_DeskAndroidResizeFrame>
+    with TickerProviderStateMixin {
+  late final _settle = AnimationController(
+    vsync: this,
+    duration: androidDuration(150),
+    value: 1,
+  );
+  late final _appear = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  )..forward();
+  late final _fill = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+  );
+  late final _appearOpacity = _appear.drive(CurveTween(curve: Curves.easeOut));
+  late final _fillOpacity = _fill.drive(CurveTween(curve: Curves.easeOut));
+  late final _others = CurvedAnimation(
+    parent: _settle,
+    curve: AndroidInterpolators.accelerateDecelerate,
+  );
+
+  Alignment? _heldSide;
   DeskPlace? _from;
   Offset _moved = Offset.zero;
+  Rect? _liveRect;
+  Rect? _releasedRect;
+
+  @override
+  void dispose() {
+    _others.dispose();
+    _settle.dispose();
+    _appear.dispose();
+    _fill.dispose();
+    super.dispose();
+  }
+
+  Rect _draggedRect(Alignment side, Rect base) {
+    final area = widget.grid.area;
+    final cell = widget.grid.cell;
+    final minW = widget.least.columns * cell.width;
+    final maxW = widget.most.columns * cell.width;
+    final minH = widget.least.rows * cell.height;
+    final maxH = widget.most.rows * cell.height;
+    var left = base.left;
+    var top = base.top;
+    var right = base.right;
+    var bottom = base.bottom;
+    if (side.x < 0) {
+      left = (base.left + _moved.dx).clamp(
+        math.max(area.left, base.right - maxW),
+        base.right - minW,
+      );
+    } else if (side.x > 0) {
+      right = (base.right + _moved.dx).clamp(
+        base.left + minW,
+        math.min(area.right, base.left + maxW),
+      );
+    }
+    if (side.y < 0) {
+      top = (base.top + _moved.dy).clamp(
+        math.max(area.top, base.bottom - maxH),
+        base.bottom - minH,
+      );
+    } else if (side.y > 0) {
+      bottom = (base.bottom + _moved.dy).clamp(
+        base.top + minH,
+        math.min(area.bottom, base.top + maxH),
+      );
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  void _begin(Alignment side) {
+    setState(() {
+      _heldSide = side;
+      _from = widget.place;
+      _moved = Offset.zero;
+      _liveRect = widget.grid.rect(widget.place);
+      _releasedRect = null;
+    });
+    _settle.value = 0;
+    _fill.forward();
+  }
 
   void _drag(Alignment side, Offset delta) {
+    if (_from == null) return;
     _moved += delta;
+    final base = widget.grid.rect(_from!);
+    final live = _draggedRect(side, base);
+    setState(() => _liveRect = live);
     final cell = widget.grid.cell;
     final columns = (_moved.dx / cell.width).round();
     final rows = (_moved.dy / cell.height).round();
@@ -1273,66 +1386,175 @@ class _FrameState extends State<_Frame> {
     if (place != null && place != widget.place) widget.onResize(place);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.shellTheme.accent;
-    final across = widget.least.columns < widget.most.columns;
-    final down = widget.least.rows < widget.most.rows;
-    return AnimatedPositioned.fromRect(
-      rect: widget.grid.rect(widget.place).inflate(12),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: accent, width: 2),
+  void _end() {
+    setState(() {
+      _releasedRect = _liveRect;
+      _liveRect = null;
+      _heldSide = null;
+      _from = null;
+      _moved = Offset.zero;
+    });
+    _settle.forward(from: 0);
+    _fill.reverse();
+  }
+
+  Widget _handle(Alignment side, Rect frame, Color accent) {
+    final center = switch (side) {
+      Alignment.centerLeft => frame.centerLeft,
+      Alignment.centerRight => frame.centerRight,
+      Alignment.topCenter => frame.topCenter,
+      _ => frame.bottomCenter,
+    };
+    return Positioned.fromRect(
+      rect: Rect.fromCenter(
+        center: center,
+        width: _DeskAndroidResizeFrame._handleExtent,
+        height: _DeskAndroidResizeFrame._handleExtent,
+      ),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: MouseRegion(
+          cursor: side.x == 0
+              ? SystemMouseCursors.resizeUpDown
+              : SystemMouseCursors.resizeLeftRight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (_) => _begin(side),
+            onPanUpdate: (details) => _drag(side, details.delta),
+            onPanEnd: (_) => _end(),
+            onPanCancel: _end,
+            child: Semantics(
+              label: context.l10n.homeResizeWidget,
+              child: Center(
+                child: FadeTransition(
+                  opacity: side == _heldSide
+                      ? kAlwaysCompleteAnimation
+                      : _others,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const SizedBox.square(
+                      dimension: _DeskAndroidResizeFrame._dotSize,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-          for (final side in [
-            if (across) ...[Alignment.centerLeft, Alignment.centerRight],
-            if (down) ...[Alignment.topCenter, Alignment.bottomCenter],
-          ])
-            Align(
-              alignment: side,
-              child: Listener(
-                // Not a click beside the frame, which puts it away.
-                behavior: HitTestBehavior.opaque,
-                child: MouseRegion(
-                  cursor: side.x == 0
-                      ? SystemMouseCursors.resizeUpDown
-                      : SystemMouseCursors.resizeLeftRight,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: (_) {
-                      _from = widget.place;
-                      _moved = Offset.zero;
-                    },
-                    onPanUpdate: (details) => _drag(side, details.delta),
-                    child: SizedBox.square(
-                      dimension: 26,
-                      child: Center(
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+
+  Widget _adjustButton(Rect frame) {
+    final tones = LauncherTones.of(context);
+    const size = 36.0;
+    return Positioned(
+      left: frame.right - size - 12,
+      top: frame.bottom - size - 12,
+      width: size,
+      height: size,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: Semantics(
+          button: true,
+          label: context.l10n.homeWidgetAdjust,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onAdjust,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tones.pickerButton,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                Icons.edit_outlined,
+                color: tones.pickerButtonText,
+                size: size - 12,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = LauncherTones.of(context).workspaceAccent;
+    final across = widget.least.columns < widget.most.columns;
+    final down = widget.least.rows < widget.most.rows;
+    final span = widget.grid.rect(widget.place);
+    return Positioned.fill(
+      child: FadeTransition(
+        opacity: _appearOpacity,
+        child: AnimatedBuilder(
+          animation: _settle,
+          builder: (context, _) {
+            final frame = _liveRect != null
+                ? _liveRect!
+                : _releasedRect != null && _settle.isAnimating
+                ? Rect.lerp(
+                    _releasedRect!,
+                    span,
+                    Curves.easeOutCubic.transform(_settle.value),
+                  )!
+                : span;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedPositioned.fromRect(
+                  rect: span,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  child: IgnorePointer(
+                    child: FadeTransition(
+                      opacity: _fillOpacity,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: ShellMediaColors.lightForeground.withValues(
+                            alpha: 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(
+                            _DeskAndroidResizeFrame._radius,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+                Positioned.fromRect(
+                  rect: frame,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          _DeskAndroidResizeFrame._radius,
+                        ),
+                        border: Border.all(
+                          color: accent,
+                          width: _DeskAndroidResizeFrame._strokeWidth,
+                          strokeAlign: BorderSide.strokeAlignCenter,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (widget.adjustable) _adjustButton(frame),
+                if (across) ...[
+                  _handle(Alignment.centerLeft, frame, accent),
+                  _handle(Alignment.centerRight, frame, accent),
+                ],
+                if (down) ...[
+                  _handle(Alignment.topCenter, frame, accent),
+                  _handle(Alignment.bottomCenter, frame, accent),
+                ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }

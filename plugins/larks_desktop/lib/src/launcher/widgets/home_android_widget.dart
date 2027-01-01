@@ -90,6 +90,7 @@ class _HomeAndroidWidgetState extends ConsumerState<HomeAndroidWidget> {
                 _id,
                 (size.width * ratio).round(),
                 (size.height * ratio).round(),
+                dpi: widget.onDesk ? AndroidWidgets.desktopDpi(ratio) : 0,
               );
             }
             return RawGestureDetector(

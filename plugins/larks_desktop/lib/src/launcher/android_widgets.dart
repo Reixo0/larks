@@ -33,6 +33,13 @@ class AndroidWidgets {
   static const _linger = Duration(seconds: 2);
   static const _answer = Duration(seconds: 10);
 
+  /// Desktop widgets run at 160 dpi per unit of logical scale (1 dp = 1 lp),
+  /// matching ChromeOS / CapivaOS and LarksDroid's external-monitor density.
+  static const int desktopDpiPerScale = 160;
+
+  static int desktopDpi(double devicePixelRatio) =>
+      (desktopDpiPerScale * devicePixelRatio).round().clamp(72, 1280);
+
   late final AndroidWidgetLink _link;
   final _shown = <int, _Shown>{};
   final _removed = <int>{};
@@ -46,9 +53,14 @@ class AndroidWidgets {
   int _tag = 0;
   int _pending = 0;
   int _pictures = 0;
+  int _displayDpi = 0;
   bool _visible = true;
   bool _deskVisible = false;
   bool _disposed = false;
+
+  /// Android's default display density, in which [AndroidWidgetInfo] pixel
+  /// sizes are expressed; 0 before the first [providers] response.
+  int get displayDpi => _displayDpi;
 
   /// Told when Android has no such widget any more.
   final onGone = <void Function(int id)>{};
@@ -95,14 +107,18 @@ class AndroidWidgets {
     _link.open();
   }
 
-  /// Draws [id] in [width] x [height] pixels.
-  void resize(int id, int width, int height) {
+  /// Draws [id] in [width] x [height] pixels, optionally at [dpi] (0 uses
+  /// Android's default display density).
+  void resize(int id, int width, int height, {int dpi = 0}) {
     final shown = _shown[id];
     if (shown == null) return;
-    if (shown.width == width && shown.height == height) return;
+    if (shown.width == width && shown.height == height && shown.dpi == dpi) {
+      return;
+    }
     shown
       ..width = width
-      ..height = height;
+      ..height = height
+      ..dpi = dpi;
     _show(id, shown);
   }
 
@@ -225,10 +241,17 @@ class AndroidWidgets {
         'provider': provider,
         'w': shown.width,
         'h': shown.height,
+        if (shown.dpi > 0) 'dpi': shown.dpi,
       });
       return;
     }
-    _link.send({'op': 'show', 'id': id, 'w': shown.width, 'h': shown.height});
+    _link.send({
+      'op': 'show',
+      'id': id,
+      'w': shown.width,
+      'h': shown.height,
+      if (shown.dpi > 0) 'dpi': shown.dpi,
+    });
   }
 
   void _flushRemoved() {
@@ -291,6 +314,8 @@ class AndroidWidgets {
           }
         }
       case 'providers':
+        final dpi = message['dpi'];
+        if (dpi is int && dpi > 0) _displayDpi = dpi;
         final items = message['items'];
         final all = [
           if (items is List)
@@ -387,6 +412,7 @@ class _Shown {
   int number = 0;
   int width = 0;
   int height = 0;
+  int dpi = 0;
   bool scrolls = false;
   Timer? leaving;
 }
