@@ -78,6 +78,9 @@ pub(super) mod flutter_route;
 #[path = "input/tablet.rs"]
 mod tablet;
 #[cfg(feature = "flutter")]
+#[path = "input/touch_long_press.rs"]
+pub(super) mod touch_long_press;
+#[cfg(feature = "flutter")]
 #[path = "input/touch_pointer.rs"]
 pub(super) mod touch_pointer;
 #[path = "input/wayland_route.rs"]
@@ -134,6 +137,9 @@ pub(super) fn cancel_touch_for_surface(state: &mut RuntimeState, surface: &WlSur
             let frontend = state.frontend_mut();
             frontend.client_touch_routes.clear();
             frontend.client_touch_frame_pending = false;
+            if let Some(token) = frontend.touch_long_press.reset() {
+                frontend.loop_handle.remove(token);
+            }
         }
     }
     affected
@@ -2262,6 +2268,9 @@ fn reset_input_devices(state: &mut RuntimeState, reset: InputDeviceReset) {
             frontend.flutter_keyboard_authorizing_slots.clear();
             frontend.client_touch_routes.clear();
             frontend.client_touch_frame_pending = false;
+            if let Some(token) = frontend.touch_long_press.reset() {
+                frontend.loop_handle.remove(token);
+            }
         }
     }
 

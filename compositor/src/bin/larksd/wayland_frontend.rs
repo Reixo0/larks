@@ -633,6 +633,9 @@ pub(super) struct WaylandFrontend {
     /// Contacts on clients without touch, driving the pointer instead.
     #[cfg(feature = "flutter")]
     touch_pointer: input::touch_pointer::TouchPointer,
+    /// Single-finger long-press right-click for Linux apps that bind `wl_touch`.
+    #[cfg(feature = "flutter")]
+    touch_long_press: input::touch_long_press::TouchLongPress,
     /// Client contacts that started in a shell edge-swipe region and may
     /// still be claimed by Flutter.
     #[cfg(feature = "flutter")]

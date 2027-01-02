@@ -58,6 +58,9 @@ pub(in super::super) fn cancel_captured_touch_routes(
         if cancel_client {
             frontend.client_touch_routes.clear();
             frontend.client_touch_frame_pending = false;
+            if let Some(token) = frontend.touch_long_press.reset() {
+                frontend.loop_handle.remove(token);
+            }
         }
         let touch = cancel_client.then(|| frontend.seat.get_touch().expect("seat has no touch"));
         (flutter_slots, cancel_client, touch)
@@ -118,6 +121,119 @@ fn client_lacks_touch(touch: &TouchHandle<RuntimeState>, surface: &WlSurface) ->
     surface
         .client()
         .is_some_and(|client| touch.client_touch(&client).next().is_none())
+}
+
+#[cfg(feature = "flutter")]
+fn disarm_touch_long_press(frontend: &mut WaylandFrontend) {
+    if let Some(token) = frontend.touch_long_press.disarm() {
+        frontend.loop_handle.remove(token);
+    }
+}
+
+#[cfg(feature = "flutter")]
+fn reset_touch_long_press(frontend: &mut WaylandFrontend) {
+    if let Some(token) = frontend.touch_long_press.reset() {
+        frontend.loop_handle.remove(token);
+    }
+}
+
+#[cfg(feature = "flutter")]
+fn route_allows_long_press(
+    frontend: &WaylandFrontend,
+    route: &ClientInputRoute,
+    surface: &WlSurface,
+) -> bool {
+    use smithay::reexports::wayland_server::Resource;
+    let app_id = route
+        .window
+        .as_ref()
+        .and_then(|window| frontend.window_identity(window))
+        .map(|identity| identity.app_id().to_owned());
+    let client_comm = surface
+        .client()
+        .and_then(|client| client.get_credentials(&frontend.display_handle).ok())
+        .and_then(|cred| std::fs::read_to_string(format!("/proc/{}/comm", cred.pid)).ok())
+        .map(|comm| comm.trim().to_owned());
+    super::touch_long_press::allows_long_press_right_click(
+        app_id.as_deref(),
+        client_comm.as_deref(),
+    )
+}
+
+#[cfg(feature = "flutter")]
+fn arm_touch_long_press(state: &mut RuntimeState, slot: i32, position: Point<f64, Logical>) {
+    use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+    let (generation, loop_handle) = {
+        let frontend = state.frontend_mut();
+        let (generation, old_token) = frontend.touch_long_press.arm(slot, position);
+        if let Some(token) = old_token {
+            frontend.loop_handle.remove(token);
+        }
+        (generation, frontend.loop_handle.clone())
+    };
+    match loop_handle.insert_source(
+        Timer::from_duration(super::touch_long_press::LONG_PRESS_DELAY),
+        move |_, _, state| {
+            fire_touch_long_press(state, generation);
+            TimeoutAction::Drop
+        },
+    ) {
+        Ok(token) => {
+            let frontend = state.frontend_mut();
+            if let Some(stale) = frontend.touch_long_press.set_token(generation, token) {
+                frontend.loop_handle.remove(stale);
+            }
+        }
+        Err(error) => {
+            warn!(%error, "could not schedule touch long-press right-click timer");
+            disarm_touch_long_press(state.frontend_mut());
+        }
+    }
+}
+
+#[cfg(feature = "flutter")]
+fn fire_touch_long_press(state: &mut RuntimeState, generation: u64) {
+    let Some((slot, position)) = state
+        .wayland
+        .as_mut()
+        .and_then(|frontend| frontend.touch_long_press.fire(generation))
+    else {
+        return;
+    };
+    let still_active = state
+        .wayland
+        .as_ref()
+        .is_some_and(|frontend| frontend.client_touch_routes.contains_key(&slot));
+    if !still_active {
+        if let Some(frontend) = state.wayland.as_mut() {
+            frontend.touch_long_press.release_consumed(slot);
+        }
+        return;
+    }
+    let touch = state
+        .frontend()
+        .seat
+        .get_touch()
+        .expect("seat has no touch");
+    touch.cancel(state);
+    {
+        let frontend = state.frontend_mut();
+        frontend.client_touch_routes.clear();
+        frontend.edge_swipe_candidates.clear();
+        frontend.client_touch_frame_pending = false;
+    }
+    if let Some(authentication) = state.authentication.as_ref() {
+        authentication.haptic_feedback(crate::haptics::Kind::Tick);
+    }
+    let time = InputTime::now();
+    move_touch_pointer(state, position, time);
+    route_pointer_button(state, BTN_RIGHT, ButtonState::Pressed, time);
+    route_pointer_button(state, BTN_RIGHT, ButtonState::Released, time);
+    if let Some(frontend) = state.wayland.as_mut()
+        && let Err(error) = frontend.display_handle.flush_clients()
+    {
+        warn!(%error, "failed to flush Wayland clients after touch long-press right-click");
+    }
 }
 
 /// Drives the pointer for contacts on clients without touch.
@@ -420,6 +536,7 @@ pub(super) fn process_flutter_input_event(
             match target {
                 InputTarget::Flutter => {
                     let frontend = state.frontend_mut();
+                    disarm_touch_long_press(frontend);
                     if !software_keyboard_touch {
                         frontend.text_input.note_flutter_touch();
                         frontend.flutter_keyboard_authorizing_slots.insert(slot);
@@ -486,6 +603,8 @@ pub(super) fn process_flutter_input_event(
                         }
                         return true;
                     }
+                    let allow_long_press =
+                        !edge_swipe && route_allows_long_press(state.frontend(), &route, &focus.0);
                     touch.down(
                         state,
                         Some(focus),
@@ -496,19 +615,27 @@ pub(super) fn process_flutter_input_event(
                             time: touch_event.time(),
                         },
                     );
-                    let frontend = state.frontend_mut();
-                    frontend.client_touch_routes.insert(slot, route);
-                    frontend.client_touch_frame_pending = true;
-                    let candidate = frontend.input_layout.as_ref().and_then(|layout| {
-                        super::edge_swipe::EdgeSwipeCandidate::at(
-                            &layout.edge_swipe_regions,
-                            scene_position,
-                            position,
-                            touch_event.time().micros(),
-                        )
-                    });
-                    if let Some(candidate) = candidate {
-                        frontend.edge_swipe_candidates.insert(slot, candidate);
+                    let single_finger = {
+                        let frontend = state.frontend_mut();
+                        frontend.client_touch_routes.insert(slot, route);
+                        frontend.client_touch_frame_pending = true;
+                        let candidate = frontend.input_layout.as_ref().and_then(|layout| {
+                            super::edge_swipe::EdgeSwipeCandidate::at(
+                                &layout.edge_swipe_regions,
+                                scene_position,
+                                position,
+                                touch_event.time().micros(),
+                            )
+                        });
+                        if let Some(candidate) = candidate {
+                            frontend.edge_swipe_candidates.insert(slot, candidate);
+                        }
+                        frontend.client_touch_routes.len() == 1
+                    };
+                    if allow_long_press && single_finger {
+                        arm_touch_long_press(state, slot, position);
+                    } else {
+                        disarm_touch_long_press(state.frontend_mut());
                     }
                     if scene_changed {
                         state.scene_sync.mark_dirty();
@@ -558,6 +685,12 @@ pub(super) fn process_flutter_input_event(
                     touch_event.time().micros(),
                 );
                 return apply_touch_pointer(state, actions, touch_event.time());
+            }
+            if state.frontend().touch_long_press.is_consumed(slot) {
+                return false;
+            }
+            if let Some(token) = state.frontend_mut().touch_long_press.motion(slot, position) {
+                state.frontend_mut().loop_handle.remove(token);
             }
             let flutter_target = state.frontend().flutter_touch_slots.contains(&slot);
             if flutter_target {
@@ -630,6 +763,10 @@ pub(super) fn process_flutter_input_event(
                     .touch_pointer
                     .up(slot, touch_event.time().micros());
                 return apply_touch_pointer(state, actions, touch_event.time());
+            }
+            disarm_touch_long_press(state.frontend_mut());
+            if state.frontend_mut().touch_long_press.release_consumed(slot) {
+                return false;
             }
             let flutter_target = state.frontend_mut().flutter_touch_slots.remove(&slot);
             if flutter_target {
@@ -706,6 +843,10 @@ pub(super) fn process_flutter_input_event(
                 let actions = state.frontend_mut().touch_pointer.cancel(slot);
                 return apply_touch_pointer(state, actions, touch_event.time());
             }
+            disarm_touch_long_press(state.frontend_mut());
+            if state.frontend_mut().touch_long_press.release_consumed(slot) {
+                return false;
+            }
             state
                 .frontend_mut()
                 .flutter_keyboard_authorizing_slots
@@ -729,6 +870,7 @@ pub(super) fn process_flutter_input_event(
                 let frontend = state.frontend_mut();
                 frontend.client_touch_routes.clear();
                 frontend.client_touch_frame_pending = false;
+                reset_touch_long_press(frontend);
                 true
             } else {
                 false
