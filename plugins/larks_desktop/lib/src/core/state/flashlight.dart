@@ -145,7 +145,8 @@ class FlashlightController extends Notifier<FlashlightState> {
           if (entry.path.split('/').last.contains(':flash-'))
             File('${entry.path}/brightness'),
       ];
-      _cachedFiles = found;
+      // None yet: the LED driver may load after Larks, so look again.
+      if (found.isNotEmpty) _cachedFiles = found;
       return found;
     } on FileSystemException {
       return const <File>[];
